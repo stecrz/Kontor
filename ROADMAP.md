@@ -2452,6 +2452,32 @@ anhängen – nie löschen.
   dann daneben), die feinere Wahl gilt auch gegen den Namen. Fertig, wenn ein Test dasselbe Leben einer Immobilie und einer Beteiligung
   grob und fein, mit sprechenden und beliebigen Namen schreibt und überall dieselben Zahlen bekommt (`CoarseIsEnough`).
   (umgesetzt in 3.18.455)
+- **Empfohlene Kategorien kurz, nach den Ordnern eines Baums; drei statt fünf, keine „Finanzierung“** (Nutzer, 2026-12-28): Die Karte
+  nennt nur die Ordner, die ein Baum braucht – Einnahmen, Ausgaben, je Immobilie und Beteiligung ein Ordner mit Einnahmen, Ausgaben und
+  Kauf & Verkauf –, dazu die wenigen Kategorien mit eigener Zeile (Umbuchung, Sparen & Anlegen, Tilgung nur ohne Konto; geschäftlich
+  Umsatzsteuer und Gesellschafter): neun bis elf Zeilen statt 34, keine Überschriften. Was unter Einnahmen und Ausgaben liegt, ist frei –
+  Kontor liest die Zeile des Cashflows am Namen, die Tabelle darunter legt sie fest; „Bei dir“ nennt den Ordner statt jeder Kategorie
+  darin. Für eine Anlage reichen drei Grundpositionen: Zinsen sind eine ihrer Ausgaben (Summen, Steuer und Rechnung der Anlage gleich;
+  im Cashflow stehen sie dann im Überschuss statt unter Finanzierung). Nur die Tilgung eines Darlehens ohne Konto ist keine Ausgabe und
+  braucht eine eigene Kategorie; wer Zinsen und Tilgung eigens führen will, wählt sie im Menü unter „Darlehen ohne Konto“. Dazu: Eine
+  für einen Ordner gewählte Einnahmen- oder Ausgaben-Position ist dort der Normalfall – eine Ebene darunter, deren Name Tilgung, Zinsen,
+  Kauf oder Verkauf, Umsatzsteuer oder Gesellschafter sagt, zählt weiter als das (sichtbar an ihrer Zeile als „… (automatisch)“), die
+  Wahl an der Kategorie selbst gilt immer, eine feinere Wahl am Ordner auch gegen die Namen. Grund: „super hässlich … voll
+  unverständlich, was bei empfohlenen Kategorien erwartet wird. Viel zu aufgebläht, viel zu groß. Man muss auf einen Blick checken, was
+  man jetzt kategorisieren soll“; „orientiere dich jetzt mal an meiner Struktur“ (je Bereich Einnahmen und Ausgaben, je Immobilie ein Ast
+  mit Einnahmen, Ausgaben, Kauf/Verkauf); „Checke auch nicht, wofür ‚Finanzierung‘ gut sein soll, Zinsen habe ich doch bereits unter
+  Ausgaben kategorisiert“. Löst ab: von „Fünf Positionen reichen immer“ (darüber) Zinsen und Tilgung als eigene Grundpositionen – der
+  Rest gilt weiter (eine Tabelle für Menü und Karte, der Name überstimmt die Wahl nie); von „alle eigenen Kategorien untereinander“
+  (2026-12-14) die Zeile je Kategorie, wo ein Ordner sie alle enthält – untereinander und ungekürzt bleibt; die Zeile je Cashflow-Position
+  und die Zeilen „Darlehen › Tilgung/Zinsen“ der Karte („was angelegt sein muss, je eine Zeile“, 2026-11-24: bleibt erfüllt – jede Zeile
+  der Karte ist jetzt ein Ordner oder eine Kategorie zum Anlegen, die Beispiele stehen grau dahinter). Fertig, wenn `CoarseIsEnough` das
+  Leben einer Immobilie und einer Beteiligung auch mit drei Ordnern schreibt und dieselben Summen bekommt und ein Ordner „Ausgaben“ mit
+  „Tilgung“ und „Zinsen“ darin richtig zählt. Zusammen mit „Eine Kategoriengruppe gibt den Ton an“ (3.18.458): Die Wahl für
+  einen Ordner gilt für alles darin und sperrt es – deren fachliche Ausnahme reicht dafür eine Ebene tiefer: Einnahmen oder Ausgaben
+  für einen Ordner im Ast einer Anlage sperren nicht, was dem Namen nach Tilgung, Zinsen, Kauf oder Verkauf, Umsatzsteuer, Kaution
+  oder Geld der Gesellschafter ist (eine Tilgung ist keine Ausgabe); das zählt als das und bleibt einzeln wählbar. Umsatzsteuer, für
+  eine Gruppe gewählt, gilt für alle darin (kein Normalfall wie Einnahmen und Ausgaben): Seite und Cashflow sagten dort
+  Verschiedenes. (umgesetzt in 3.18.460)
 - **Auslagen zählen am Tag, an dem jemand sie zahlt** (Nutzer, 2026-12-28: privat für die GbR bezahlt, übers Kapitalkonto gespiegelt, Monate
   später erstattet): Eine Buchung mit echter Kategorie auf dem Kapitalkonto oder einem Darlehens-, Verbindlichkeits- oder
   Forderungskonto IST die Zahlung – Cashflow, Investition, Anlagenverzeichnis, Steuer und Voranmeldung zählen sie an diesem Tag (§ 11 EStG: Zahlt ein

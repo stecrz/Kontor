@@ -165,50 +165,48 @@ made in MoneyMoney (known by its id): a category renamed or moved, or a new grou
 Kontor kept this are not named.
 
 ### accounts.positions.needs — Empfohlene Kategorien
-A folded card (also during setup), for information only – no count or score, since not every row applies to everyone (no
-business: no Umsatzerlöse). The recommended category tree for MoneyMoney – one category per position –, grouped like the position menu (Einnahmen, Ausgaben,
-"Immobilien & Beteiligungen", Investitionen, Finanzierung, Sonstiges), each group with one line on how it is best set up.
-A first line gives the rule: one tree for every kind of area (private, sole trader, GbR, GmbH …) – the account decides the
-area, the category only the purpose; a name meaning different things by side (receiving or paying a salary) needs two. A
-switch **Privat | Geschäftlich** shows one side at a time (remembered; at first Geschäftlich only for someone with companies
-alone): rows for both (Kapitalerträge, Versicherungen, Steuern, Auslagen, Darlehen, Umbuchung, Immobilien & Beteiligungen …) on each side, private-only
-rows (Gehalt, Sonstige Einnahmen › Verkäufe, Lebenshaltung, Gesundheit, Freizeit, Unterhalt …) and business-only rows (Umsatzerlöse, Wareneinkauf, Personal,
-Betriebskosten, Umsatzsteuer, Gesellschafter) only on theirs, each side with its own names ("Wohnen" / "Raumkosten", "Sparen &
-Anlegen" / "Investitionen") and tips; "Bei dir" names the user's categories of that side (a category counts as business when
+A folded card (also during setup), for information only – no count or score, since not every row applies to everyone. The
+shortest tree for MoneyMoney that works: the folders a tree needs, one row each -- not a row per position of the cash flow.
+A first line gives the rule: this is enough, below it as fine as wanted; the account decides the area (private, sole trader,
+GbR, GmbH …), the category only the purpose; what has an account of its own in MoneyMoney (a loan, a depot) needs no category.
+A switch **Privat | Geschäftlich** shows one side at a time (remembered; at first Geschäftlich only for someone with companies
+alone): the same rows, on the business side also Umsatzsteuer and Gesellschafter, each side with its own examples and names
+("Sparen & Anlegen" / "Investitionen"); "Bei dir" names the user's categories of that side (a category counts as business when
 most of its bookings are in a company's accounts).
 The rows and columns: accounts.positions.needs.rows.
 
 ### accounts.positions.needs.rows — Zeilen und Spalten der Empfehlungen
-"Immobilien & Beteiligungen" right after Ausgaben: per investment (a rented property, an equity stake) one branch, linked on
-its page under Investitionen, row "‹Name der Anlage›"; indented below it the five that are always enough:
-Einnahmen (whatever it brings: rent, distributions, refunds, interest), Kosten, Kauf & Verkauf (price, purchase costs,
-modernisation, extension, the sale and what selling cost -- in one), Zinsen and Tilgung.
-They are the five choices the menu of every category of an investment leads with, under the same names, in the same order
-(accounts.positions.purpose; one table for both: core.INVESTMENT_BASE) -- what is recommended can always be chosen. Subcategories
-below them are free, none is needed.
-Only the levels below the branch say what a category is for; the
-levels above it (a group, the GbR's name) are free. Rent and costs count
-under Einnahmen and Ausgaben (own rows per property; without subcategories by the sign of each booking, a subcategory by its
-total), the purchase under Investitionen, a loan under Finanzierung -- the same for a property and a company bought.
-Investitionen and Finanzierung: best every investment and loan as an account in MoneyMoney; Sparen & Anlegen best one
-subcategory per investment (grey: "Depot ‹Bank› · Rentenversicherung ‹Anbieter›"), each with its account under Anlage. Darlehen: a parent row without a
-mark, Tilgung and Zinsen indented below it (two positions, two categories).
-Column **Empfohlen in MoneyMoney** (tooltip): every row with ✓ or ○ is one category to create; indented rows are subcategories
-counting in another position; grey names after "›" are only examples of finer subcategories, never required.
-Column **Bedarf**: accounts.positions.needs.need.
-Column **Bei dir**: ✓ = at least one of the user's categories counts there (all of them named, one below the other); ○ with "keine" = none of
-the user's categories counts there – neutral, no warning. For an investment's rows: its linked branch, and below it each
-category by what it counts as: Zinsen, Tilgung, Kauf & Verkauf (its price, purchase costs, building work, its sale, selling
-costs -- chosen, or read from the name), Einnahmen or Kosten (by its position; nothing said: the side of its bookings);
-a VAT category there counts under Umsatzsteuer, a deposit and a change in worth in none of the five. It follows the table below live.
+The rows, in this order:
+- "Einnahmen", "Ausgaben": whatever comes in and goes out. Below them free -- each category gets its row of the cash flow from
+  its name (Gehalt, Wohnen, Steuern, Zinsen …) or the choice in the table below; no name says it: Sonstige Einnahmen / Ausgaben.
+  Interest is an expense. Auslagen (paid for others, refunded): payment and refund in one category.
+- "Umsatzsteuer" (business only): payments to and refunds from the tax office, apart from other taxes.
+- "Je Immobilie und Beteiligung ein Ordner": one branch per investment, linked on its page under Investitionen; only the levels
+  below it say what a category is for, those above (a group, the GbR's name) are free. Indented, its three folders: "Einnahmen"
+  (rent, service charges, distributions, refunds), "Ausgaben" (what it costs as it runs, its loan's interest too), "Kauf &
+  Verkauf" (price, purchase costs, building work, sale, selling costs -- investing, never a cost) -- the three choices the menu
+  of every category of an investment leads with, same names and order (accounts.positions.purpose; core.INVESTMENT_BASE).
+- "Gesellschafter" (business only): contributions and withdrawals. "Umbuchung": money between the user's own accounts.
+- "Sparen & Anlegen" / "Investitionen": best every investment as an account in MoneyMoney; else one subcategory per investment
+  (grey: "Depot ‹Bank› · Rentenversicherung ‹Anbieter›"), each with its account under Anlage.
+- "Tilgung": only for a loan without an account, its repayment paid apart -- no expense, so a category of its own, wherever
+  it lies (also inside an investment's "Ausgaben"). With an account Kontor splits every rate.
+Column **Empfohlen in MoneyMoney** (tooltip): every row is a folder or a category to create; grey after "›": examples of
+subcategories, never required. Column **Bedarf**: accounts.positions.needs.need.
+Column **Bei dir**: ✓ = at least one of the user's categories counts there, each on its own line -- a folder in place of
+everything in it, where it holds nothing of another of these folders (never above an investment's branch); ○ "keine" = none,
+no warning. An investment's three folders: named once, as they lie below its branch ("… › Einnahmen"; "2 von 3": not every
+investment of that side has one). Its category counts by what it is: its branch; Kauf & Verkauf (chosen, or read from the
+name); else Einnahmen or Ausgaben (by its position, else the side of its bookings; interest and a repayment under Ausgaben, the
+repayment also under Tilgung); VAT under Umsatzsteuer, a deposit and a change in worth nowhere. Live.
 
 ### accounts.positions.needs.need — Spalte Bedarf
 How urgent each row is (tooltip): "nötig" (bold) = the minimum once it occurs for the user -- without the category money counts in
-the wrong place (a purchase as an expense, a repayment as a cost, a transfer as income); the row's "?" says when: Sparen &
-Anlegen, Gesellschafter, Umbuchung, the branch of an investment, its Kauf & Verkauf. "nur ohne
-Konto" (grey) = Tilgung and Zinsen, an investment's too: only for a loan without an account -- with one (also offline, with the
-rule Darlehen) Kontor splits every rate itself. "empfohlen" (grey) = the recommended minimum: less works, Kontor then estimates the
-position from name and purpose or puts things together (a property without subcategories: income and costs by the sign).
+the wrong place (a purchase as an expense, a transfer as income); the row's "?" says when: the folder of an investment, its
+Kauf & Verkauf, Umbuchung, Sparen & Anlegen, Gesellschafter. "nur ohne Konto" (grey) = Tilgung: only for a loan without an
+account -- with one (also offline, with the rule Darlehen) Kontor splits every rate itself. "empfohlen" (grey) = less works:
+Kontor then estimates the position from name and purpose or puts things together (a property without subfolders: income and
+costs by the sign).
 
 ### accounts.positions.table — Kategorien und Positionen
 One row per category, indented under its parent (parents in bold).
@@ -237,30 +235,36 @@ Its first choice is always "Je Unterkategorie (automatisch)" = each subcategory 
 holds for every category in it, over their own choices: they are locked and say "… (wie ‹Gruppe›)"; their own choices are kept and
 count again once the group is back to "Je Unterkategorie". With groups in groups the topmost chosen rules. Exception: income or a
 running cost chosen for a property's or equity stake's branch, or above it, locks none of its categories (its purchase is no rent) –
-there it is only what counts where they say nothing themselves. The account under Anlage stays a choice of each subcategory.
+there it is only what counts where they say nothing themselves. One level down the same, narrower: Einnahmen or Ausgaben chosen for a
+folder in such a branch (one of the Grundpositionen, no finer purpose) hold for all in it but the level whose name says its loan
+(Tilgung, Zinsen), its purchase or sale, its VAT, a deposit or money of its partners – a repayment is no cost: that one keeps what
+its name says ("Tilgung (automatisch)"), is not locked, and a choice made for it counts. Umsatzsteuer chosen for a group is no
+running cost in this sense: it holds for all in it. The account under Anlage stays a choice of each subcategory.
 
 ### accounts.positions.purpose — Wofür eine Zahlung ist (Immobilie, Beteiligung)
 The menu of a category of a property or an equity stake. Kontor proposes from the name; a choice counts everywhere, whatever the
-category is called and wherever it lies (below the property's own category or one of its "Weitere Kategorien", also a flat list):
+category is called and wherever it lies (below its own category, one of its "Weitere Kategorien", a flat list):
 cash flow, the investment's account, its register, the tax.
-First group "Reicht immer": five choices that are enough for every payment, however coarse or fine the tree -- the rows of the
-recommended categories (accounts.positions.needs.rows), same names, same order:
-- "Einnahmen": whatever it brings -- rent, service charges, refunds, interest, distributions (cash flow: the property's row
-  "… · Miete"; an equity stake's: Kapitalerträge).
-- "Kosten": whatever it costs as it runs (the property's row "… · Kosten"; an equity stake's: Sonstige Ausgaben).
+First group "Grundpositionen": three choices, enough for every payment -- the folders of the recommended categories
+(accounts.positions.needs.rows), same names, same order:
+- "Einnahmen": whatever it brings (cash flow: the property's row "… · Miete"; an equity stake's: Kapitalerträge).
+- "Ausgaben": whatever it costs as it runs, its loan's interest too (the property's row "… · Kosten"; an equity stake's:
+  Sonstige Ausgaben).
 - "Kauf & Verkauf": price, purchase costs, building work, the sale (by the sign), selling costs (investing, no cost).
-- "Zinsen", "Tilgung": of its loan without an account (financing).
 Then "Genauer: …" -- never needed, only where a form or a statement has a line of its own:
 - Einnahmen: "Miete", "Nebenkosten vom Mieter", "Nebenkostenabrechnung (Nachzahlung, Erstattung)".
-- Kosten: "Hausgeld", "Instandhaltung (sofort abziehbar)", "Erhaltungsrücklage" (tax: deductible only when the association spends
-  it), "Einrichtung" (written off on its own), "Laufende Kosten" (an expense of the year, whatever the name says).
+- Ausgaben: "Hausgeld", "Instandhaltung (sofort abziehbar)", "Erhaltungsrücklage" (tax: deductible only when the association
+  spends it), "Einrichtung" (written off on its own), "Laufende Kosten" (an expense of the year, whatever its name).
 - Kauf & Verkauf: "Kaufpreis", "Kaufnebenkosten", "Modernisierung & Ausbau" (all written off), "Verkauf", "Verkaufskosten".
+"Darlehen ohne Konto": "Zinsen" (under financing, not the costs -- sums and tax the same), "Tilgung" (no expense).
 "Sonstiges": "Umsatzsteuer", "Mietkaution" (owed back), "Einlagen & Entnahmen", "Wertanpassung" (no money moved), "Sparen &
 Anlegen", "Umbuchung", "Nicht berücksichtigen". An equity stake: no finer income or costs, but every general position.
-A name never overrules a choice: one of the five says what a category counts as, its name only which of them more exactly
-("Rücklage" chosen as "Kosten": shown as "Kosten · Erhaltungsrücklage"); a finer choice counts against the name.
-The empty choice names Kontor's reading in the menu's words ("Hausgeld (automatisch)"; nothing named: "Einnahmen (automatisch)",
-"Kosten (automatisch)"); "Immobilie …" = the property's category itself: each level below it on its own. Renamed or moved in
+A name never overrules a choice at the category itself: one of the three says what it counts as, its name only which more
+exactly ("Rücklage" as "Ausgaben": shown "Ausgaben · Erhaltungsrücklage"); a finer choice counts against the name.
+Chosen for a folder, Einnahmen or Ausgaben hold for all in it but a level named Tilgung, Zinsen, Kauf or Verkauf, Umsatzsteuer,
+Kaution, Gesellschafter ("Tilgung (automatisch)" on its row, still a choice of its own): accounts.positions.groups.
+The empty choice names Kontor's reading in the menu's words ("Hausgeld (automatisch)"; nothing named: "Einnahmen" or
+"Ausgaben (automatisch)"); "Immobilie …" = the property's category itself: each level below it on its own. Renamed or moved in
 MoneyMoney, a category keeps what it was (the name Kontor first read) until a choice is made here.
 
 ### accounts.positions.forms — passt nicht zur Rechtsform

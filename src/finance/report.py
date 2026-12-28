@@ -2413,24 +2413,63 @@ def position_of(path: str, config: dict, totals: Dict[str, float], company: bool
     Cashflow-Positionen; whose choice counts: ruling), otherwise Kontor's proposal (company: for a company's area; form: its legal form; in_property: the
     category lies in a property's -- given as that category, its branch). Your choice counts where the area's form can have it
     (FORM_ONLY) -- elsewhere the proposal: "Gehalt" chosen as work income is staff in your company's accounts. Below a
-    property's branch a choice of income or expenses made for the branch or above it is the default for its levels, not for
-    the ones whose names say more (STRUCTURAL: its purchase and sale, its loan, its VAT, money of its partners) -- "Vermietung"
-    chosen as rent never makes its purchase price rent."""
+    property's branch a choice of income or expenses made for the branch or above it is the default for its levels, not for the
+    ones whose names say more (STRUCTURAL: its purchase and sale, its loan, its VAT, money of its partners) -- "Vermietung" chosen
+    as rent never makes its purchase price rent. The same one level down: income or expenses chosen for a folder in the branch
+    (a position, no finer purpose) hold for all in it but the levels that name such a thing (says_itself) -- "Ausgaben" chosen as
+    its costs never makes the repayment of its loan a cost; those keep what they say, or what is chosen for them."""
     mine = my_positions(config)
     income, name = totals.get(path, 0.0) > 0, called(path, config, in_property)
-    p = ruling(config)(path)
+    rules = ruling(config)
+    p = rules(path)
     if p and fits(mine[p], form, company):
-        if isinstance(in_property, str) and below(path, in_property) and len(p) <= len(in_property) and plain_choice(mine[p]):
-            pos = propose_position(name, income, company, form, in_property)
-            if pos in STRUCTURAL:
-                return pos, False
+        if isinstance(in_property, str) and below(path, in_property) and p != path:
+            if len(p) <= len(in_property) and plain_choice(mine[p]):
+                pos = propose_position(name, income, company, form, in_property)
+                if pos in STRUCTURAL:
+                    return pos, False
+            elif len(p) > len(in_property) and rules.default(path):
+                # (a folder below the branch: the levels in it, without its own name)
+                return propose_position(in_property + " / " + levels_below(path, p, in_property, names_kept(config)), income, company, form, in_property), False
         return mine[p], True
     return propose_position(name, income, company, form, in_property), False
 
 
 # what a level below a property's branch can name besides its rent and costs: it counts apart from them (classify.place), and a
-# choice of rent or costs for the whole branch does not take it (position_of)
+# choice of rent or costs for a level above it does not take it (position_of)
 STRUCTURAL = ("saving", "repayment", "loan_interest", "vat", "partners")
+
+
+def default_from_above(path: str, config: dict) -> str:
+    """The folder above a category whose choice of income or expenses -- a position, no finer purpose -- is only its default
+    ("": none, or the folder rules it -- ruling): the category names what it is for itself."""
+    rules = ruling(config)
+    p = rules(path)
+    return p if p and p != path and rules.default(path) and coarse_choice(my_choices(config)[p]) else ""
+
+
+def coarse_choice(choice: str) -> bool:
+    """Income or a running cost chosen as a position, no finer purpose: for a folder in an investment's branch it leaves the levels
+    that say what they are for to themselves (says_itself)."""
+    return choice in POS and plain_choice(choice)
+
+
+def says_itself(path: str, folder: str, branch: str, names: Dict[str, str]) -> bool:
+    """Does a category in a folder of an investment's branch name what it is for apart from rent and costs -- its purchase or
+    sale, its loan, its VAT, a deposit, money of its partners -- by the levels below the folder? Income or a running cost chosen for
+    the folder is then not chosen for it."""
+    under = branch + " / " + levels_below(path, folder, branch, names)
+    return any(property_part(under, branch, i) for i in (True, False))
+
+
+def levels_below(cat: str, folder: str, branch: str, names: Dict[str, str]) -> str:
+    """The levels of a category below a folder above it (branch: the investment's both lie in, "" for none), by the names Kontor
+    first read (names_kept): the folder's own name is no word of the levels in it -- "Tilgung" chosen as costs keeps what is in it."""
+    first = lambda c: names[c] if c in names else (below(c, branch) if branch else c) or ""
+    its, top = first(cat), first(folder)
+    if branch and len(folder) <= len(branch):
+        return its
+    return its[len(top) + 3:] if top and its.startswith(top + " / ") else its if cat in names else cat[len(folder) + 3:]
 
 
 def property_branch(cat: str, branches: Iterable[str]) -> str:
@@ -2480,21 +2519,40 @@ def my_choices(config: dict) -> Dict[str, str]:
 
 
 def plain_choice(choice: str) -> bool:
-    """A choice of income or a running cost (a position or a purpose): for an investment's whole branch only the default of its levels."""
-    return (POS.get(PURPOSES[choice][0] if choice in PURPOSES else choice) or ("",))[0] in ("income", "expenses")
+    """A choice of income or a running cost (a position or a purpose): for an investment's whole branch only the default of its levels.
+    Not its VAT: a pass-through, counted apart (STRUCTURAL) -- chosen for a group it is chosen for all in it."""
+    pos = PURPOSES[choice][0] if choice in PURPOSES else choice
+    return pos not in STRUCTURAL and (POS.get(pos) or ("",))[0] in ("income", "expenses")
 
 
 @lru_cache(maxsize=32)
-def _ruling(chosen: tuple, branches: tuple) -> Callable[[str], str]:
-    mine, main = dict(chosen), set(branches)
+def _ruling(chosen: tuple, branches: tuple, before: tuple = ()) -> Callable[[str], str]:
+    mine, main, names = dict(chosen), set(branches), dict(before)
 
     @lru_cache(maxsize=None)
-    def of(path: str) -> str:
+    def both(path: str) -> Tuple[str, bool]:
         parts = path.split(" / ")
         ups = [q for q in (" / ".join(parts[:i]) for i in range(1, len(parts) + 1)) if q in mine]
         branch = property_branch(path, main) if ups else ""
-        return next((q for q in ups if q == path or not (branch and len(q) <= len(branch) and plain_choice(mine[q]))), ups[-1] if ups else "")
+
+        def loose(q: str) -> bool:                       # (only the default for this category)
+            if q == path or not branch:
+                return False
+            return plain_choice(mine[q]) if len(q) <= len(branch) else coarse_choice(mine[q]) and says_itself(path, q, branch, names)
+        q = next((q for q in ups if not loose(q)), None)
+        return (q, False) if q else (ups[-1], True) if ups else ("", False)
+
+    def of(path: str) -> str:
+        return both(path)[0]
+    of.default = lambda path: both(path)[1]              # type: ignore[attr-defined]
     return of
+
+
+def _no_ruling(path: str) -> str:
+    return ""
+
+
+_no_ruling.default = lambda path: False                  # type: ignore[attr-defined]
 
 
 def ruling(config: dict) -> Callable[[str], str]:
@@ -2502,9 +2560,12 @@ def ruling(config: dict) -> Callable[[str], str]:
     transactions of its own: chosen for it is chosen for every category in it, over what these say themselves (kept, and theirs
     again once the group is back to each on its own) -- so the topmost one chosen. Only income or a running cost chosen for an
     investment's branch, or above it, does not rule its levels: they say what they are for (its purchase is no rent), and where they
-    say nothing it is their default."""
+    say nothing it is their default. One level down likewise: income or a running cost chosen for a folder in the branch -- a
+    position, no finer purpose -- rules all in it but the levels that name its loan, its purchase or sale, its VAT, a deposit,
+    money of its partners (says_itself; a repayment is no cost): for those it is the default their name overrides, and their own
+    choice counts. .default(path): is what is named only the category's default?"""
     chosen = my_choices(config)
-    return _ruling(tuple(sorted(chosen.items())), tuple(sorted(_main_branches(config)))) if chosen else lambda path: ""
+    return _ruling(tuple(sorted(chosen.items())), tuple(sorted(_main_branches(config))), tuple(sorted(names_kept(config).items()))) if chosen else _no_ruling
 
 
 # What a payment for an investment can be for, finer than the positions it counts in (key: (position, the name it is read by)). A
@@ -2558,7 +2619,7 @@ def _main_branches(config: dict) -> Set[str]:
 @lru_cache(maxsize=32)
 def _reader(chosen: tuple, props: tuple, branches: tuple, named: tuple, before: tuple) -> Callable[[str], str]:
     mine, objects, main, further, names = dict(chosen), set(props), set(branches), set(named), dict(before)
-    rules = _ruling(chosen, branches)
+    rules = _ruling(chosen, branches, before)
 
     @lru_cache(maxsize=None)
     def said(cat: str) -> str:
@@ -2577,7 +2638,7 @@ def _reader(chosen: tuple, props: tuple, branches: tuple, named: tuple, before: 
             return path
         pos = PURPOSES[v][0] if v in PURPOSES else v
         spent = (POS.get(pos) or ("",))[0] in ("income", "expenses")
-        if branch and spent and len(p) <= len(branch) and not ((v in PURPOSES or alone) and cat == branch):
+        if branch and plain_choice(v) and len(p) <= len(branch) and not ((v in PURPOSES or alone) and cat == branch):
             return path                                  # (the default of the whole branch: the levels below it say what they are for)
         inside: Union[bool, str] = alone or branch or bool(property_branch(cat, further))
         branch = "" if alone else branch
@@ -2588,6 +2649,10 @@ def _reader(chosen: tuple, props: tuple, branches: tuple, named: tuple, before: 
             low = fold_text(rel)                         # ("Rücklage", "Hausgeld" chosen as administration: neither of the two)
             costly = ("ruecklage" in low and "zins" not in low) or any(w in low for w in ("hausgeld", "wohngeld"))
             other = pos not in ("property_costs", "rental", "housing") and costly
+            if inside and p != cat:                      # (a folder's choice is the default in it: a level below it that names its purchase, its loan, its VAT, a deposit is read so -- as position_of)
+                under = at + levels_below(cat, p, branch, names)
+                if any(property_part(under, inside, i) for i in (True, False)):
+                    return under
             if inside and (POS.get(pos) or ("",))[0] == "income" and not costly:      # (chosen as what it brings, called like a cost -- "Einbauküche", "Reparatur": what it brings)
                 from depreciation import default_kind
                 costly = default_kind(low, "", "")[0] in ("repair", "inventory")
@@ -2622,13 +2687,15 @@ def read_for(path: str, config: dict, income: Optional[bool], company: bool = Fa
     mine = my_choices(config)
     main = {norm_cat(str(im["category"])) for im in config.get("real_estate") or [] if isinstance(im, dict) and im.get("category")}
     branch = property_branch(path, main | investment_branches(config))
-    p = ruling(config)(path)
-    if p and not (branch and len(p) <= len(branch) and path != p):
+    rules = ruling(config)
+    p = rules(path)
+    inner = bool(p and branch and path != p and len(p) > len(branch) and rules.default(path))     # (only the default of a folder in the branch: ruling)
+    if p and not (branch and path != p and (len(p) <= len(branch) or inner)):
         return mine[p]
     if transfer_check(config)(path):
         return "transfer"
     inside: Union[bool, str] = branch or bool(property_branch(path, further_categories(config)))
-    path = called(path, config, branch)
+    path = branch + " / " + levels_below(path, p, branch, names_kept(config)) if inner else called(path, config, branch)      # (without the folder's own name)
     rel = (below(path, branch) if branch else path) or ""
     buy, low = purchase_kind(path, inside), fold_text(rel)
     if inside and "ruecklage" in low and "zins" not in low:      # (paid into the association's reserve, whatever else it says: tax.reserve_category)
@@ -3049,9 +3116,12 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             # what selling it cost are an investment, also in a category below the property's own)
             if obj and apart_from_property(pos, yours, buy_kind(cat)):
                 obj = None
-            if not branch and not yours:                 # (below an investment you set up)
+            if not branch and (not yours or default_from_above(cat, config)):      # (below an investment you set up)
                 b = property_branch(cat, inv_branches)
-                pos = investment_position(called(cat, config, b), b, totals.get(cat, 0.0) > 0, company, form) or pos
+                # (a folder's choice: the default in it, as position_of -- its levels read without the folder's own name)
+                read = b + " / " + levels_below(cat, default_from_above(cat, config), b, names_kept(config)) if yours and b else called(cat, config, b)
+                named = investment_position(read, b, totals.get(cat, 0.0) > 0, company, form)
+                pos = pos if yours and named not in STRUCTURAL else named or pos
             r = pos_memo[cat] = (pos, obj)
         return r
 

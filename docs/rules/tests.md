@@ -92,8 +92,12 @@ Tests prüfen den gedachten Fall, der Nachtlauf die Fälle, an die niemand gedac
   Buchungen liest, muss dieselbe Wahrheit zeigen – oder fragen („unklar“), nie still falsch sein. Ein gemeldeter Fehler dieser Art
   bekommt nicht seinen einen Fall, sondern die fehlende Schreibweise in der Liste oder das fehlende Ereignis in `life`; eine neue
   Stelle, die Buchungen liest, eine Zeile in `Notations.check` und eine in `AnyTree.read` (nach dem Umbenennen dieselben Zahlen).
-  Was sich für eine Kategorie einer Investition wählen lässt, steht in einer Tabelle (`core.INVESTMENT_BASE`, `INVESTMENT_FINER`): eine
-  neue Wahl dort eintragen – `CoarseIsEnough` prüft, dass Auswahl und Empfehlung dieselben fünf nennen und jede grobe Wahl genügt.
+  Was sich für eine Kategorie einer Investition wählen lässt, steht in einer Tabelle (`core.INVESTMENT_BASE`, `INVESTMENT_FINER`,
+  `INVESTMENT_LOAN`): eine neue Wahl dort eintragen – `CoarseIsEnough` prüft, dass Auswahl und Empfehlung dieselben drei nennen und
+  jede grobe Wahl genügt. Eine neue Art, einen Ordner zu deuten (die Wahl am Ordner gilt für alles darin, nur nicht für die Ebene,
+  die Tilgung, Zinsen, Kauf oder Umsatzsteuer nennt – `report.ruling`, `says_itself`, `position_of`, `levels_below`): dort einen Weg
+  in `written()`, einen Fall in `test_a_folder_is_the_default_in_it` und eine Kategorie in der Welt von
+  `GroupPositionBrowserTest` (`FOLDER`: die Seite sperrt und zeigt je Zufallswahl, was der Rechenkern zählt).
 - **Anfragen, Zahlen, Listen, Suche** (was eine Seite vom Dienst liest): `tests/test_data_worlds.py` (`check_requests` und die
   Prüfungen daneben, z. B. `check_transaction_list`) – Eigenschaften, die in jeder Welt gelten müssen (Summen gehen auf, jede
   Sortierung hält dieselben Zeilen, eine Suche findet, was sie finden soll, und nur das); neue Felder in den Welten selbst
@@ -179,9 +183,11 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   Zuordnung zählt, nicht der Name – beliebig benannt, verschoben, flach; `AnyTree`: jede Kategorie von Privat und Gesellschaft in MoneyMoney
   umbenannt, zweimal gelesen (auch durch den Dienst selbst: Abgleich, Prüfen, Neustart), jede Zahl jeder Stelle gleich; `PaidForYou`: Auslagen – von jemand anderem bezahlt, ganz, in Teilen, später oder
   nie erstattet; `RefundsInEveryWay`: dieselben Auslagen verspätet, zu früh, gesammelt erstattet, neben eigenen, gleich hohen Zahlungen, Spiegelbuchungen und Zinsen der Bank, privat mit Kreditkarte (Abrechnung unter eigener Kategorie) und Tagesgeld; `Deposits`: Mietkaution, mit jeder Kategorie auf jeder Seite, erstattet oder teils einbehalten; `TwoHouses`: GbR mit zwei Objekten, eine Umsatzsteuer für beide, Nebenkostenabrechnung, Formular und Voranmeldung;
-  `CoarseIsEnough`: fünf Positionen reichen – dasselbe Leben einer Immobilie und einer Beteiligung grob und fein, mit sprechenden und
-  beliebigen Namen, als Ordner oder einzeln zugeordnet: Seite der Investition, Cashflow und Steuer gleich; ohne Kategorie, alles in
-  einer oder falsch zugeordnet geht kein Cent verloren; die Auswahl und die empfohlenen Kategorien nennen dieselben fünf)
+  `CoarseIsEnough`: drei Ordner reichen – dasselbe Leben einer Immobilie und einer Beteiligung grob und fein, mit sprechenden und
+  beliebigen Namen, als Ordner oder einzeln zugeordnet: fein auf die Zeile dieselben Zahlen; grob (drei Ordner, Zinsen bei den
+  Ausgaben) dieselben Summen auf der Seite der Investition und in der Steuer, im Cashflow nur die Zinsen im Überschuss statt in der
+  Finanzierung; ein Ordner „Ausgaben“ mit „Tilgung“ und „Zinsen“ darin zählt beide als das, was sie sind; ohne Kategorie, alles in
+  einer oder falsch zugeordnet geht kein Cent verloren; die Auswahl und die empfohlenen Kategorien nennen dieselben drei)
 - `test_partners` (Gesellschafter durch das Jahr: Anteile auf den Cent, Jahr mit Wechsel von Hand nachgerechnet – Zahlungen nach Tag,
   AfA nach Monaten, der Rest gleichmäßig –, Jahre davor und danach, Steuerseite und Anlage V, Einstellungen und ihre Fehler; Zufallsläufe
   mit eigenem Nachtjob, jede Zahlung ein zweites Mal Tag für Tag gezählt)

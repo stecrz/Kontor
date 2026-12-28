@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.460 (2026-12-28 23:17)
+- Konten & Regeln: Empfohlene Kategorien kurz – nur die Ordner, die ein Baum braucht
+- Konten & Regeln: je Immobilie und Beteiligung reichen Einnahmen, Ausgaben, Kauf & Verkauf; Zinsen zählen unter Ausgaben
+- Konten & Regeln: Tilgung, Zinsen und Kauf in einem Ordner „Ausgaben“ zählen weiter als das, auch wenn der Ordner eine Position hat
+- Konten & Regeln: Umsatzsteuer für eine Gruppe gewählt gilt für alle Kategorien darin
+
 ## 3.18.459 (2026-12-28 22:29)
 - Gesamtprüfung vor 3.19.0: Auslagen: Eine Rückzahlung unter „Auslagen“, „Rückzahlung“ oder „Kreditkarte“ gilt dem, was an diesem Tag offen war – spätere Zahlungen oder Entnahmen lassen sie nicht mehr doppelt zählen
 - Gesamtprüfung vor 3.19.0: Auslagen: In einer Summe zurückgezahlt, einzeln gebucht (oder umgekehrt) wird erkannt, auch wenn am selben Tag eine eigene Rechnung oder Einnahme dazwischen steht; bei zwei Gesellschaftern zählt sie bei dem, der bezahlt hat

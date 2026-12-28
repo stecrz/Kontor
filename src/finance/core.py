@@ -39,7 +39,7 @@ import service_charges
 import accounting
 import valuation
 import categorize
-from report import _main_branches, ASSET_ROLES, COST_WORDS, FORMS, INCOME_NAMES, PARTNERSHIPS, plain_choice, POS, PROPERTY_CONTEXT, PURPOSES, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_choices, my_positions, property_branch, property_part, purchase_kind, reader, ruling, shareholder_ids, transfer_check
+from report import _main_branches, ASSET_ROLES, COST_WORDS, FORMS, INCOME_NAMES, PARTNERSHIPS, POS, PROPERTY_CONTEXT, PURPOSES, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_choices, my_positions, property_branch, property_part, purchase_kind, reader, ruling, shareholder_ids, transfer_check
 import rules
 from rules import Proposal, parse_start, plan_all
 from storage import Store, plain_copy
@@ -2455,23 +2455,26 @@ def merged_groups(config: dict, ledger: Optional[Ledger]) -> List[dict]:
 
 
 # What a category of an investment (a property, an equity stake) can be for -- one table for the menu under Cashflow-Positionen and
-# for the recommended categories there, so that the two never differ (tests: CoarseIsEnough, Positions). The five of INVESTMENT_BASE
-# are enough for every figure, whatever MoneyMoney's categories are called, however fine or coarse they are: (the key of its texts
-# kb_<key>, what it counts as for a property, for any other investment). The finer ones say more only where a form or a statement
-# has a line of its own (the form for letting, the service charges, what is written off) -- never needed: without one Kontor reads
-# it from the category's name, else it stands in the general line there.
-INVESTMENT_BASE = (("inv_income", "rental", "capital_income"), ("inv_costs", "property_costs", "other_expenses"), ("inv_price", "invested", "invested"),
-                   ("inv_interest", "loan_interest", "loan_interest"), ("inv_repayment", "repayment", "repayment"))
+# for the recommended categories there, so that the two never differ (tests: CoarseIsEnough, Positions). The three of INVESTMENT_BASE
+# are the folders a tree needs below an investment -- what it brings, what it costs, its purchase and sale -- and enough for every
+# figure, whatever MoneyMoney's categories are called, however fine or coarse they are: (the key of its texts kb_<key>, what it
+# counts as for a property, for any other investment). The finer ones say more only where a form or a statement has a line of its
+# own (the form for letting, the service charges, what is written off) -- never needed: without one Kontor reads it from the
+# category's name, else it stands in the general line there. Interest is one of its costs (in the cash flow under financing, the
+# sum the same); INVESTMENT_LOAN only for a loan without an account: its repayment is no cost, so that one needs a category of its own.
+INVESTMENT_BASE = (("inv_income", "rental", "capital_income"), ("inv_costs", "property_costs", "other_expenses"), ("inv_price", "invested", "invested"))
 INVESTMENT_FINER = (("inv_income", ("rent", "advances_in", "settle")), ("inv_costs", ("hoa", "upkeep", "reserve", "inventory", "running")),
                     ("inv_price", ("purchase_price", "purchase_costs", "improvement", "sale", "sale_costs")))
+INVESTMENT_LOAN = ("loan_interest", "repayment")
 INVESTMENT_OTHER = ("vat", "deposit", "partners", "value", "saving", "transfer", "ignore")
 
 
 def investment_menu(is_property: bool) -> dict:
     """The choices for a category of a property (or of another investment): {"base": [[key, value]], "finer": [[key, [values]]],
-    "other": [values]} -- an equity stake has no finer income or costs (those are a property's), and every general position besides."""
+    "loan": [values], "other": [values]} -- an equity stake has no finer income or costs (those are a property's), and every general
+    position besides."""
     return {"base": [[k, a if is_property else b] for k, a, b in INVESTMENT_BASE],
-            "finer": [[k, list(vs)] for k, vs in INVESTMENT_FINER if is_property or k == "inv_price"],
+            "finer": [[k, list(vs)] for k, vs in INVESTMENT_FINER if is_property or k == "inv_price"], "loan": list(INVESTMENT_LOAN),
             "other": list(INVESTMENT_OTHER) if is_property else ["value", "transfer", "ignore"]}
 
 
@@ -2494,7 +2497,7 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     them: bookings, sum of the last 12 months (also apart: what came in, what went out -- each booking by its sign), Kontor's
     proposal, what you chose, the property it belongs to, the account saving goes into, transfer category."""
     from report import called, categories_beside, category_totals, foreign_currency, form_positions, further_categories, investment_branches, investment_position, POSITIONS, propose_position, read_for, read_in, value_change
-    from report import below, fold_text
+    from report import STRUCTURAL, below, fold_text, levels_below, names_kept, says_itself
     config = with_property_categories(config, ledger)
     bereiche = bereiche_for(ledger, config)
     keep = {a.uuid for b in bereiche for a in b["leaves"]}
@@ -2609,7 +2612,9 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         buy = purchase_kind(said(p), branch or read_in(p, config, *(area[4] for area in per_area)) or bool(property_branch(p, further)))
         inv = [c for c in anlagen if p == c or p.startswith(c + " / ")]
         by, top = rules(p), property_branch(p, main)
-        default = by != p and bool(top) and len(by) <= len(top) and plain_choice(mine.get(by) or "")     # (chosen for an investment's whole branch: its levels say themselves)
+        # (only its default: income or a cost chosen for an investment's whole branch, or for a folder in it above a level that
+        # names its loan, its purchase, its VAT -- these say themselves; report.ruling)
+        default = by != p and bool(top) and rules.default(p)
         also: List[str] = []
         company = 2 * sum(in_firm[q] for q in sub) > sum(count[q] for q in sub)
         if count.get(p):
@@ -2637,6 +2642,19 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         if (branch or inv) and p != branch and p not in above and not only_worth(p):      # what Kontor reads from an investment's category by its name (its proposal there)
             b = branch or max(inv, key=len, default="")
             out[-1]["reads"] = shown_reading(read_for(p, names_only, out[-1]["side"] == "in", company), (below(said(p), b) if b else None) or said(p), bool(obj))
+            # a position chosen for a folder is the default in it: a level there that names its loan, its purchase, its VAT counts as
+            # that (report.position_of) -- per folder above it (by its number of levels) what the levels below that one say, if so
+            parts, gets_in = p.split(" / "), out[-1]["side"] == "in"
+            for i in range(len(b.split(" / ")) + 1 if branch else 1, len(parts)):      # (a property's branch and above: its levels say it anyway)
+                folder, inner = " / ".join(parts[:i]), i > len(b.split(" / "))
+                read = b + " / " + levels_below(p, folder, b, names_kept(config))
+                pos = propose_position(read, gets_in, company, "", b) if branch else investment_position(read, b, gets_in, company, "")
+                # (in the branch: the levels report.ruling leaves to themselves -- the page must not lock them; an equity stake's that
+                # names nothing Kontor counts apart keeps the folder's: "")
+                if says_itself(p, folder, b, names_kept(config)) if inner else pos in STRUCTURAL:
+                    out[-1].setdefault("deep", {})[str(i)] = (shown_reading(read_for(read, names_only, gets_in, company), below(read, b) or read, bool(obj)) or pos or "") if branch or pos in STRUCTURAL else ""
+            if default and (out[-1].get("deep") or {}).get(str(by.count(" / ") + 1)):      # (the default it does not take: it says itself)
+                out[-1]["counts"] = None
         if p in mixed:                  # payments that stand out from the rest (a purchase beside the rent?): a hint
             out[-1]["mixed"] = {"ids": mixed[p]["ids"], "sum": mixed[p]["sum"]}
     return {"categories": out, "positions": [[k, sec] for k, sec, _ in POSITIONS], "purposes": {k: pos for k, (pos, _) in PURPOSES.items()}, "fits": form_positions(),

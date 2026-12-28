@@ -426,8 +426,9 @@ UMS_TABLE = r"""(() => { const t = document.querySelector('#ums-table'); if (!t 
   return out.slice(0, 4); })()"""
 
 # Konten & Regeln → "Empfohlene Kategorien", open: as wide as its rows need, up to the whole card -- all of your categories, one
-# below the other (no "und 2 weitere"), a name onto a second line only once it fills the card (it stopped at 780 px, they ran
-# over three lines), never beside the card; a section's words a readable line (100 characters)
+# below the other (no "und 2 weitere"; a folder for what is in it), a name onto a second line only once it fills the card (it
+# stopped at 780 px, they ran over three lines), never beside the card; a section's words a readable line (100 characters; the
+# short card has no sections any more)
 KB_TABLE = r"""(() => { const t = document.querySelector('details.kb[open] .kb-table'); if (!t || !t.getClientRects().length) return [];
   const card = t.closest('details.kb'), cs = getComputedStyle(card), room = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), w = t.getBoundingClientRect().width, out = [];
   if (w > room + 0.5 || card.scrollWidth > card.clientWidth + 1) out.push('breiter als die Karte: ' + Math.round(w) + ' px bei ' + Math.round(room) + ' px');

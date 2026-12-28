@@ -11187,49 +11187,45 @@ class BrowserTest(unittest.TestCase):
                     self.assertIn(opt[1], first(kid))
                     self.assertTrue(pg.is_disabled('.kp-table tr[data-p="%s"] .kp-pos' % kid)); self.assertEqual(first(par), "Je Unterkategorie (automatisch)")      # (the group rules; its own menu says the same as before)
                     pg.select_option('.kp-table tr[data-p="%s"] .kp-pos' % par, ""); pg.wait_for_timeout(100); self.assertEqual(first(par), "Je Unterkategorie (automatisch)")
-                # the recommended categories: for information only (no count, nothing "missing"), following a change in the table at once
+                # the recommended categories: for information only (no count of rows, nothing "missing"), following a change in the table at
+                # once. Short (decided 2026-12-28 -- 34 rows, a row per position of the cash flow under six headings, were "aufgebläht,
+                # unverständlich": what was asserted of those rows here went with them): the folders a tree needs, a row each -- income,
+                # expenses, a folder per investment with its three (the choices its menu leads with, same names), then the few categories
+                # of their own. No headings, no "Finanzierung": interest is an expense, only the repayment of a loan without an account
+                # a category of its own. The grey names after "›" only examples
                 pg.evaluate("document.querySelector('details.kb').open = true")
                 self.assertEqual(pg.inner_text("details.kb > summary").strip(), "Empfohlene Kategorien"); self.assertEqual(pg.locator("#kb-sum").count(), 0)
                 n0 = pg.locator(".kb-table tr.kb-ok").count()
-                kb = pg.inner_text(".kb-table"); self.assertIn("Finanzierung", kb); self.assertIn("Am besten jedes Darlehen", kb); self.assertIn("Empfohlen in MoneyMoney", kb); self.assertNotIn("Umsatzerlöse", kb); self.assertIn("Wohnen", kb)   # private side first
-                self.assertIn("Sonstige Einnahmen", kb); self.assertIn("Auslagen", kb); self.assertIn("Tantieme · Nebeneinkünfte", kb)
-                pg.click(".kb-side button[data-side='f']"); kb = pg.inner_text(".kb-table")                 # business: its rows and names
-                self.assertIn("Umsatzerlöse", kb); self.assertIn("Gesellschafter", kb); self.assertIn("Raumkosten", kb); self.assertNotIn("Lebenshaltung", kb)
-                self.assertIn("Auslagen", kb); self.assertNotIn("Sonstige Einnahmen", kb)
-                pg.click(".kb-side button[data-side='p']"); self.assertIn("Lebenshaltung", pg.inner_text(".kb-table"))   # rows of the companies too
-                # every category to create is a row of its own (✓/○): Darlehen only their parent, Tilgung and Zinsen indented below it
-                # (two positions, two categories); the grey names after "›" only examples. Each investment one branch right after the
-                # expenses ("Immobilien & Beteiligungen"), a category per line of its account below it -- a property and a company alike.
-                # The column "Bedarf": nötig (the minimum, once it occurs), nur ohne Konto (a loan's rows: only for a loan without an
-                # account -- with one Kontor splits every rate) or empfohlen (the recommended minimum); a parent only: nothing
-                kr = pg.evaluate("""[...document.querySelectorAll('.kb-table tbody tr')].map(r => ({sec: r.classList.contains('kb-sec'),
-                    mark: r.cells[0].textContent.trim(), name: r.cells.length > 1 ? r.cells[1].childNodes[0].textContent.trim() : r.textContent.trim(),
-                    below: !!r.querySelector('td.kb-below'), need: r.cells.length > 3 ? r.cells[2].textContent.trim() : '', mine: r.cells.length > 3 ? r.cells[3].textContent.trim() : ''}))""")
-                at = next(i for i, r in enumerate(kr) if r["name"] == "Darlehen" and not r["sec"])
-                self.assertEqual((kr[at]["mark"], kr[at]["below"], kr[at]["mine"], kr[at]["need"]), ("", False, "", ""))
-                self.assertEqual([(r["name"], r["below"], r["mark"] in "✓○" and r["mark"] != "", r["need"]) for r in kr[at + 1:at + 3]], [("Tilgung", True, True, "nur ohne Konto"), ("Zinsen", True, True, "nur ohne Konto")])
-                secs = [r["name"] for r in kr if r["sec"]]
-                self.assertLess(secs.index(next(x for x in secs if x.startswith("Ausgaben"))), secs.index(next(x for x in secs if x.startswith("Immobilien & Beteiligungen"))))
-                self.assertLess(secs.index(next(x for x in secs if x.startswith("Immobilien & Beteiligungen"))), secs.index(next(x for x in secs if x.startswith("Investitionen"))))
-                im = next(i for i, r in enumerate(kr) if r["name"] == "‹Name der Anlage›")
-                # (the five that are always enough -- the choices its menu leads with, under the same names: purchase costs and selling
-                # costs are no rows of their own any more, they are part of "Kauf & Verkauf" as in the menu)
-                self.assertEqual([(r["name"], r["below"], r["need"]) for r in kr[im:im + 6]],
-                                 [("‹Name der Anlage›", False, "nötig"), ("Einnahmen", True, "empfohlen"), ("Kosten", True, "empfohlen"), ("Kauf & Verkauf", True, "nötig"),
-                                  ("Zinsen", True, "nur ohne Konto"), ("Tilgung", True, "nur ohne Konto")])
-                self.assertTrue(kr[im + 6]["sec"]); self.assertFalse(any(r["name"] in ("Kauf", "Erträge", "Kaufnebenkosten", "Verkaufskosten") for r in kr))
-                need = {r["name"]: r["need"] for r in kr if not r["sec"]}
-                self.assertEqual((need["Gehalt"], need["Wohnen"], need["Sparen & Anlegen"], need["Umbuchung"], need["Kapitalerträge"]), ("empfohlen", "empfohlen", "nötig", "nötig", "empfohlen"))
-                self.assertTrue(all(r["need"] in ("nötig", "nur ohne Konto", "empfohlen") for r in kr if not r["sec"] and r["mark"]))   # every category: one of the three
+                rows = """[...document.querySelectorAll('.kb-table tbody tr')].map(r => ({k: r.dataset.k, mark: r.cells[0].textContent.trim(), name: r.cells[1].childNodes[0].textContent.trim(),
+                    sub: (r.cells[1].querySelector('.muted') || {textContent: ''}).textContent, below: !!r.querySelector('td.kb-below'), need: r.cells[2].textContent.trim(),
+                    mine: [...r.cells[3].children].map(e => e.textContent), tip: r.querySelector('.hq').dataset.tip}))"""
+                kb, kr = pg.inner_text(".kb-table"), pg.evaluate(rows)                                      # private side first
+                self.assertEqual([(r["k"], r["name"], r["below"], r["need"]) for r in kr],
+                                 [("in", "Einnahmen", False, "empfohlen"), ("out", "Ausgaben", False, "empfohlen"), ("inv", "Je Immobilie und Beteiligung ein Ordner", False, "nötig"),
+                                  ("inv_income", "Einnahmen", True, "empfohlen"), ("inv_costs", "Ausgaben", True, "empfohlen"), ("inv_price", "Kauf & Verkauf", True, "nötig"),
+                                  ("transfer", "Umbuchung", False, "nötig"), ("saving", "Sparen & Anlegen", False, "nötig"), ("repayment", "Tilgung", False, "nur ohne Konto")])
+                self.assertEqual(pg.locator(".kb-table tr.kb-sec").count(), 0); self.assertIn("Empfohlen in MoneyMoney", kb)
+                self.assertFalse(any("Finanzierung" in r["name"] + r["sub"] for r in kr), kr)             # (recommended: none of that name -- one of yours may be called so)
+                self.assertTrue(all(r["mark"] in ("✓", "○") and r["tip"] for r in kr), kr)             # every row: a category of yours or none, and its "?"
+                by = {r["k"]: r for r in kr}
+                self.assertIn("Gehalt", by["in"]["sub"]); self.assertIn("Wohnen", by["out"]["sub"]); self.assertIn("Zinsen", by["out"]["sub"]); self.assertIn("Auslagen", by["out"]["tip"])
+                self.assertEqual(pg.get_attribute(".kb-table tr[data-k='out'] .hq", "data-help"), "categories-advances")
+                self.assertIn("Zinsen", by["inv_costs"]["sub"]); self.assertNotIn("Umsatzerlöse", kb)
+                self.assertIn("Am besten jedes Darlehen", by["repayment"]["tip"]); self.assertIn("keine Ausgabe", by["repayment"]["tip"])      # a loan: best of all an account
+                self.assertIn("Am besten jede Anlage als Konto", by["saving"]["tip"]); self.assertIn("je Anlage eine Unterkategorie", by["saving"]["tip"]); self.assertIn("Immobilie", by["saving"]["tip"])
+                self.assertIn("› Depot ‹Bank› · Rentenversicherung ‹Anbieter›", by["saving"]["sub"])     # one per investment, its account as target
+                self.assertIn("Tilgung", by["inv_costs"]["tip"])                                          # (the one thing that is no expense: said where one would put it)
+                pg.click(".kb-side button[data-side='f']"); kb, kf = pg.inner_text(".kb-table"), pg.evaluate(rows)      # business: its rows and names
+                self.assertEqual([r["k"] for r in kf], ["in", "out", "vat", "inv", "inv_income", "inv_costs", "inv_price", "partners", "transfer", "saving", "repayment"])
+                self.assertIn("Umsatzerlöse", kb); self.assertIn("Gesellschafter", kb); self.assertIn("Raumkosten", kb); self.assertNotIn("Wohnen ·", kb); self.assertNotIn("Gehalt", kb)
+                self.assertEqual(({r["k"]: r["need"] for r in kf}["partners"], {r["k"]: r["name"] for r in kf}["saving"]), ("nötig", "Investitionen"))
+                pg.click(".kb-side button[data-side='p']"); self.assertIn("Wohnen ·", pg.inner_text(".kb-table"))        # (and back)
                 self.assertEqual(pg.get_attribute(".kb-table thead th:nth-child(3) .hq", "data-help"), "categories-tree")
-                self.assertIn("Mindestanforderung", pg.get_attribute(".kb-table thead th:nth-child(3) .hq", "data-tip"))
-                self.assertIn("Immobilie", pg.evaluate("[...document.querySelectorAll('.kb-table tr')].find(r => r.cells[1] && r.cells[1].childNodes[0].textContent.trim() === 'Sparen & Anlegen').querySelector('.hq').dataset.tip"))   # its purchase there
-                sav = pg.evaluate("(r => [r.cells[1].textContent, r.querySelector('.hq').dataset.tip])([...document.querySelectorAll('.kb-table tr')].find(r => r.cells[1] && r.cells[1].childNodes[0].textContent.trim() === 'Sparen & Anlegen'))")
-                self.assertIn("› Depot ‹Bank› · Rentenversicherung ‹Anbieter›", sav[0]); self.assertIn("je Anlage eine Unterkategorie", sav[1])   # one per investment, its account as target
-                self.assertTrue(all(r["mark"] for r in kr if not r["sec"] and r["name"] != "Darlehen"))    # every other row: a category
+                self.assertIn("sobald es bei dir vorkommt", pg.get_attribute(".kb-table thead th:nth-child(3) .hq", "data-tip"))
                 self.assertNotIn("keine für", pg.inner_text(".kb-table"))
                 self.assertEqual(pg.get_attribute(".kb-table thead th:nth-child(2) .hq", "data-help"), "categories-tree")
                 self.assertIn("erkennt Kontor am Konto", pg.inner_text("#kb-body")); self.assertEqual(pg.locator(".kb-table .tag").count(), 0)   # the rule; one tree, no tags
+                # yours in a row, each on a line of its own; a change in the table shows at once
                 pg.select_option('.kp-table tr[data-p="Umbuchung"] .kp-pos', "living")          # (saved at once)
                 until(pg, "document.querySelectorAll('.kb-table tr.kb-ok').length === %d" % (n0 - 1)); kb = pg.inner_text(".kb-table"); self.assertIn("keine", kb); self.assertNotIn("fehlt", kb); self.assertNotIn("bei Bedarf", kb)
                 pg.select_option('.kp-table tr[data-p="Umbuchung"] .kp-pos', ""); until(pg, "document.querySelectorAll('.kb-table tr.kb-ok').length === %d" % n0)
@@ -13009,10 +13005,12 @@ class WhatItIsForBrowserTest(unittest.TestCase):
         store = new_store(d); store.save("config.json", cfg)
         reset_mock(); patch_today()
         MockBridge.extra_cats = [("Vermietung", 0, True, {}), ("Parkweg", 1, True, {}), ("Mieteinnahmen", 2, False, {}), ("Hausgeld", 2, False, {}), ("Topf 1", 2, False, {}), ("Topf 2", 2, False, {}),
-                                 ("Rücklage", 2, False, {}), ("Topf 9", 0, False, {}), ("Firma Alpha", 0, True, {}), ("Topf 3", 1, False, {}), ("Topf 4", 1, False, {})]
+                                 ("Rücklage", 2, False, {}), ("Ausgaben", 2, True, {}), ("Tilgung", 3, False, {}), ("Grundsteuer", 3, False, {}),
+                                 ("Topf 9", 0, False, {}), ("Firma Alpha", 0, True, {}), ("Topf 3", 1, False, {}), ("Topf 4", 1, False, {})]
         MockBridge.state["txs"] += [F.tx("ga.kk", date(2026, m, 5), 950.0, "Mieter", "Miete", "Vermietung\\Parkweg\\Mieteinnahmen") for m in range(1, 6)] \
             + [F.tx("ga.kk", date(2026, 4, 2), 61.0, "Erika Beispiel", "", "Vermietung\\Parkweg\\Topf 2"), F.tx("ga.kk", date(2026, 4, 3), -55.0, "Hausverwaltung", "", "Vermietung\\Parkweg\\Rücklage"),
-               F.tx("ga.kk", date(2026, 4, 7), 410.0, "Firma Alpha", "", "Firma Alpha\\Topf 3"), F.tx("ga.kk", date(2026, 4, 8), -35.0, "Firma Alpha", "", "Firma Alpha\\Topf 4")] \
+               F.tx("ga.kk", date(2026, 4, 7), 410.0, "Firma Alpha", "", "Firma Alpha\\Topf 3"), F.tx("ga.kk", date(2026, 4, 8), -35.0, "Firma Alpha", "", "Firma Alpha\\Topf 4"),
+               F.tx("ga.kk", date(2026, 4, 9), -300.0, "Max Muster", "", "Vermietung\\Parkweg\\Ausgaben\\Tilgung"), F.tx("ga.kk", date(2026, 4, 10), -120.0, "Stadtkasse", "", "Vermietung\\Parkweg\\Ausgaben\\Grundsteuer")] \
             + [F.tx("ga.kk", date(2026, 2, 6), -80.0, "Hausverwaltung", "Hausgeld", "Vermietung\\Parkweg\\Hausgeld"),
                F.tx("ga.kk", date(2026, 3, 6), -40000.0, "Max Muster", "", "Vermietung\\Parkweg\\Topf 1"), F.tx("ga.kk", date(2026, 3, 9), -700.0, "Erika Beispiel", "", "Topf 9")]
         app = App(store, d, bridge_factory=MockBridge)
@@ -13030,15 +13028,18 @@ class WhatItIsForBrowserTest(unittest.TestCase):
                 pg.goto("http://127.0.0.1:%d/#accounts/positions" % port); pg.wait_for_selector(".kp-table tr[data-p]")
                 first = lambda c: pg.evaluate("s => document.querySelector(s).options[0].textContent", row(c))
                 said = {c: first(c) for c in ("Vermietung / Parkweg / Mieteinnahmen", "Vermietung / Parkweg / Hausgeld", "Vermietung / Parkweg / Topf 1", "Topf 9")}
-                # (a cost nothing names is the property's "Kosten" -- the menu's own word, no finer one Kontor could not know)
-                for c, want in zip(said, ("Miete (automatisch)", "Hausgeld (automatisch)", "Kosten (automatisch)", "Kosten (automatisch)")):
+                # (a cost nothing names is the property's "Ausgaben" -- the menu's own word, no finer one Kontor could not know; "Kosten"
+                # until 3.18.455: the menu and the card name the folder a tree has for it)
+                for c, want in zip(said, ("Miete (automatisch)", "Hausgeld (automatisch)", "Ausgaben (automatisch)", "Ausgaben (automatisch)")):
                     self.assertEqual(want, said[c], said)
                 self.assertEqual((first("Vermietung / Parkweg / Topf 2"), first("Vermietung / Parkweg / Rücklage")), ("Einnahmen (automatisch)", "Erhaltungsrücklage (automatisch)"))
                 self.assertEqual(first("Firma Alpha / Topf 3"), "Einnahmen (automatisch)")
                 offered = pg.evaluate("s => [...document.querySelector(s).querySelectorAll('optgroup')].map(g => [g.label, [...g.querySelectorAll('option')].map(o => o.value)])", row("Topf 9"))
-                self.assertEqual([g for g, _ in offered], ["Reicht immer", "Genauer: Einnahmen", "Genauer: Kosten", "Genauer: Kauf & Verkauf", "Sonstiges"])
+                # (three lead it -- five until 3.18.455: interest is one of its expenses, both of its loan stand apart, "only without an account")
+                self.assertEqual([g for g, _ in offered], ["Grundpositionen", "Genauer: Einnahmen", "Genauer: Ausgaben", "Genauer: Kauf & Verkauf", "Darlehen ohne Konto", "Sonstiges"])
+                self.assertEqual(dict(offered)["Darlehen ohne Konto"], ["loan_interest", "repayment"]); self.assertEqual(len(dict(offered)["Grundpositionen"]), 3)
                 self.assertTrue(set(__import__("report").PURPOSES) <= {v for _, vs in offered for v in vs})
-                # What is recommended is what can be chosen: the five rows of an investment in the recommended categories are the five
+                # What is recommended is what can be chosen: the three rows of an investment in the recommended categories are the three
                 # choices every category of a property or an equity stake leads with -- same names, same order (core.INVESTMENT_BASE)
                 import core as K
                 pg.evaluate("document.querySelector('details.kb').open = true"); pg.wait_for_selector(".kb-table tbody tr[data-k='inv']")
@@ -13052,9 +13053,14 @@ class WhatItIsForBrowserTest(unittest.TestCase):
                 loose = pg.evaluate("""[...document.querySelectorAll('.kp-pos[data-kind]')].map(s => [s.closest('tr').dataset.p, s.options[0].textContent, [...s.options].slice(1).map(o => o.textContent)])
                     .filter(([, a, os]) => / \\(automatisch\\)$/.test(a) && !/^(Immobilie |Je Unterkategorie)/.test(a) && !os.includes(a.replace(/ \\(automatisch\\)$/, '').split(' · ')[0])).map(x => x.slice(0, 2))""")
                 self.assertEqual(loose, [])
-                # each of the five, chosen for a category of any name, stands under its row of the card at once ("Bei dir")
+                # each of the three, chosen for a category of any name, stands under its row of the card at once ("Bei dir")
                 mine = lambda k: pg.evaluate("k => document.querySelector(`.kb-table tr[data-k=\"${k}\"]`).cells[3].textContent", k)
                 pg.click(".kb-side button[data-side='f']")                     # (the categories of a company: its side of the card)
+                # (the folder "Ausgaben" in place of what is in it -- the repayment too: money out of the property, and the one category
+                # a loan without an account needs, so also in its own row)
+                # (an investment's folders as they lie below its branch -- the branch stands in the row above; one of two has it: "1 von 2")
+                self.assertIn("… › Ausgaben", mine("inv_costs")); self.assertNotIn("Grundsteuer", mine("inv_costs")); self.assertIn("Tilgung", mine("repayment"))
+                self.assertNotIn("Vermietung › Parkweg ›", mine("inv_costs")); self.assertIn("Vermietung › Parkweg", mine("inv")); self.assertIn("1 von 2", mine("inv_costs"))
                 for c, col in (("Vermietung / Parkweg / Topf 1", 1), ("Firma Alpha / Topf 4", 2)):
                     for key, *vals in K.INVESTMENT_BASE:
                         pg.select_option(row(c), vals[col - 1]); until(pg, "document.querySelector('.kb-table tr[data-k=%s]').cells[3].textContent.includes(%s)" % (json.dumps(key), json.dumps(c.split(" / ")[-1])))
@@ -13063,11 +13069,34 @@ class WhatItIsForBrowserTest(unittest.TestCase):
                 # a name may say more within a choice, never other: "Rücklage" chosen as a cost is shown as the reserve it is read as --
                 # a finer choice counts against the name
                 pg.select_option(row("Vermietung / Parkweg / Rücklage"), "property_costs")
-                self.assertEqual(pg.evaluate("s => document.querySelector(s).selectedOptions[0].textContent", row("Vermietung / Parkweg / Rücklage")), "Kosten · Erhaltungsrücklage")
+                self.assertEqual(pg.evaluate("s => document.querySelector(s).selectedOptions[0].textContent", row("Vermietung / Parkweg / Rücklage")), "Ausgaben · Erhaltungsrücklage")
                 pg.select_option(row("Vermietung / Parkweg / Topf 1"), "property_costs")
-                self.assertEqual(pg.evaluate("s => document.querySelector(s).selectedOptions[0].textContent", row("Vermietung / Parkweg / Topf 1")), "Kosten")
+                self.assertEqual(pg.evaluate("s => document.querySelector(s).selectedOptions[0].textContent", row("Vermietung / Parkweg / Topf 1")), "Ausgaben")
                 pg.select_option(row("Vermietung / Parkweg / Rücklage"), ""); pg.select_option(row("Vermietung / Parkweg / Topf 1"), "")
                 until(pg, "document.querySelector('#kp-save').disabled")
+                # a folder's choice is the default in it: "Ausgaben" given the property's expenses leaves the repayment in it a repayment
+                # -- shown on its own row, counted so on the investment's account; chosen for that category itself, it is an expense
+                # (all else in the folder is the folder's: 3.18.458, GroupPositionBrowserTest)
+                fold, rep = "Vermietung / Parkweg / Ausgaben", "Vermietung / Parkweg / Ausgaben / Tilgung"
+                acct = lambda: {k: v["total"] for k, v in next(i for i in store.load("dataset.json")["investments"] if i["name"] == "Parkweg")["lines"].items() if k in ("costs", "repayment")}
+                base = acct(); self.assertEqual(base["repayment"], -300.0)
+                self.assertEqual((first(rep), first(fold + " / Grundsteuer")), ("Tilgung (automatisch)", "Ausgaben (automatisch)"))
+
+                def choose(c, what, want):
+                    pg.wait_for_selector(row(c)); pg.select_option(row(c), what); pg.click("#kp-save")
+                    for _ in range(150):
+                        if ((store.load("config.json")["cashflow"].get("positions") or {}).get(c) or "") == what and acct() == want:
+                            break
+                        pg.wait_for_timeout(100)
+                    self.assertEqual((((store.load("config.json")["cashflow"].get("positions") or {}).get(c) or ""), acct()), (what, want))
+                    until(pg, "document.querySelector(%s).closest('tr').dataset.init === %s" % (json.dumps(row(c)), json.dumps(what)))
+                choose(fold, "property_costs", base)
+                # (the group's choice holds for all in it, locked -- but the level that names its loan: that one stays its own)
+                self.assertEqual((first(rep), first(fold + " / Grundsteuer")), ("Tilgung (automatisch)", "Ausgaben (wie Ausgaben)"))
+                self.assertEqual([pg.evaluate("s => document.querySelector(s).disabled", row(c)) for c in (rep, fold + " / Grundsteuer")], [False, True])
+                choose(rep, "property_costs", {"costs": base["costs"] - 300.0, "repayment": 0})
+                self.assertEqual(pg.evaluate("s => document.querySelector(s).selectedOptions[0].textContent", row(rep)), "Ausgaben")
+                choose(rep, "", base); choose(fold, "", base)
                 lines = lambda: {k: v["total"] for k, v in next(i for i in store.load("dataset.json")["investments"] if i["name"] == "Parkweg")["lines"].items() if k in ("income", "costs", "price", "purchase_costs")}
                 was = lines(); self.assertEqual((was["price"], was["purchase_costs"]), (0, 0))
                 for c, what in (("Vermietung / Parkweg / Topf 1", "purchase_price"), ("Topf 9", "purchase_costs")):
@@ -13101,6 +13130,9 @@ class GroupPositionBrowserTest(unittest.TestCase):
     be changed one by one, and what was chosen for them is kept for when the group is back to each on its own."""
     CATS = [("Haushalt", 0, True, {}), ("Werkzeug", 1, False, {}), ("Garten", 1, True, {}), ("Pflanzen", 2, False, {}), ("Urlaub", 0, False, {}), ("Kaufpreis", 0, False, {})]
     TREE = [("Mieteinnahmen", 2, False, {}), ("Hausgeld", 2, False, {}), ("Kaufpreis Wohnung", 2, False, {})]
+    # a folder in an investment's branch, as a tree by folders has it: its loan and its purchase lie among its costs
+    FOLDER = [("Ausgaben", 2, True, {}), ("Tilgung", 3, False, {}), ("Zinsen", 3, False, {}), ("Grundsteuer", 3, False, {}), ("Kaufnebenkosten", 3, False, {}),
+              ("Firma Alpha", 0, True, {}), ("Ausgaben", 1, True, {}), ("Tilgung", 2, False, {}), ("Beratung", 2, False, {}), ("Einnahmen", 1, False, {})]
 
     def setUp(self):
         try:
@@ -13110,15 +13142,20 @@ class GroupPositionBrowserTest(unittest.TestCase):
         d = tempfile.mkdtemp(prefix="kontor-ui-")
         cfg = config_for_test(os.path.join(d, "Belege"))
         cfg["real_estate"] = [{"id": "pw", "name": "Parkweg", "area": F.uid("ga"), "category": "Anlagen\\Parkweg"}]
+        cfg["investments"] = [{"id": "fa", "name": "Firma Alpha", "kind": "participation", "area": F.uid("ga"), "accounts": [], "categories": ["Firma Alpha"]}]
         cfg["cashflow"] = dict(cfg.get("cashflow") or {}, positions={"Haushalt": "leisure", "Haushalt / Werkzeug": "other_expenses"})
         self.store = new_store(d); self.store.save("config.json", cfg)
         reset_mock(); patch_today()
-        MockBridge.extra_cats = self.CATS + [("Anlagen", 0, True, {}), ("Parkweg", 1, True, {})] + self.TREE
+        MockBridge.extra_cats = self.CATS + [("Anlagen", 0, True, {}), ("Parkweg", 1, True, {})] + self.TREE + self.FOLDER
         self.addCleanup(setattr, MockBridge, "extra_cats", [])
         MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 2, 3 + i), -10.0 * (i + 1), "Laden %d" % i, "", cat)
                                     for i, cat in enumerate(("Haushalt\\Werkzeug", "Haushalt\\Garten\\Pflanzen", "Urlaub"))] \
             + [F.tx("ga.kk", date(2026, 3, 5), 950.0, "Mieter", "Miete", "Anlagen\\Parkweg\\Mieteinnahmen"),
-               F.tx("ga.kk", date(2026, 3, 6), -40000.0, "Max Muster", "", "Anlagen\\Parkweg\\Kaufpreis Wohnung")]
+               F.tx("ga.kk", date(2026, 3, 6), -40000.0, "Max Muster", "", "Anlagen\\Parkweg\\Kaufpreis Wohnung")] \
+            + [F.tx("ga.kk", date(2026, 3, 9 + i), -100.0 * (i + 1), "Bank Muster", "", cat) for i, cat in enumerate(
+                ("Anlagen\\Parkweg\\Ausgaben\\Tilgung", "Anlagen\\Parkweg\\Ausgaben\\Zinsen", "Anlagen\\Parkweg\\Ausgaben\\Grundsteuer",
+                 "Anlagen\\Parkweg\\Ausgaben\\Kaufnebenkosten", "Firma Alpha\\Ausgaben\\Tilgung", "Firma Alpha\\Ausgaben\\Beratung"))] \
+            + [F.tx("ga.kk", date(2026, 3, 20), 700.0, "Firma Alpha", "", "Firma Alpha\\Einnahmen")]
         self.app = App(self.store, d, bridge_factory=MockBridge)
         self.app.do_run(False, True)
         srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.app)); self.port = srv.server_address[1]
@@ -13212,6 +13249,18 @@ class GroupPositionBrowserTest(unittest.TestCase):
                         self.assertEqual(r["eff"], c["counts"], (mine, r, c["by"]))
                         if r["locked"]:
                             self.assertTrue(r["first"].endswith("(wie %s)" % c["by"].split(" / ")[-1]), (mine, r))
+                # a property's categories count on the page as in the cash flow (report.position_of): income or a cost chosen for a folder
+                # in its branch never takes the level that names its loan or its purchase -- that one stays free, all else is the folder's
+                cfg = core.with_property_categories(cfg, self.app.ledger)
+                rules = report.ruling(cfg)
+                for r in got:
+                    c = want[r["p"]]
+                    if c["branch"] and r["p"] != c["branch"] and not r["group"] and r["eff"]:
+                        pos = report.position_of(r["p"], cfg, {r["p"]: 1.0 if c["side"] == "in" else -1.0}, c["company"], "", c["branch"])[0]
+                        # (its rent and its costs are the property's by the booking, whatever position is named: what counts apart must agree)
+                        apart = lambda p: p if p in report.STRUCTURAL + ("ignore", "transfer", "umbuchung") else "the property's"
+                        self.assertEqual(apart(report.PURPOSES[r["eff"]][0] if r["eff"] in report.PURPOSES else r["eff"]).replace("umbuchung", "transfer"), apart(pos).replace("umbuchung", "transfer"), (mine, r, pos))
+                    self.assertEqual(r["locked"], bool(rules(r["p"])) and rules(r["p"]) != r["p"] and not rules.default(r["p"]), (mine, r))
         self.assertEqual(self.errors, [])
 
 
@@ -18685,8 +18734,8 @@ class PageLogicBrowserTest(unittest.TestCase):
             return {table: t.getBoundingClientRect().width, room, over: card.scrollWidth - card.clientWidth, page: document.documentElement.scrollWidth - innerWidth,
                     yours: names.map(lines), longest: Math.max(...names.map(e => e.textContent.length)),
                     shown: rows.map(r => [...r.cells[3].children].map(e => e.textContent)), stacked: rows.every(r => [...r.cells[3].children].every((e, i, a) => !i || e.getBoundingClientRect().top >= a[i - 1].getBoundingClientRect().bottom - 0.5)),
-                    more: rows.some(r => /weitere|more/.test(r.cells[3].textContent)),
-                    secs: [...t.querySelectorAll('tr.kb-sec .kb-h')].map(e => e.getBoundingClientRect().width), ch: (() => { const h = t.querySelector('tr.kb-sec .kb-h'), s = document.createElement('span');
+                    more: rows.some(r => /weitere|more/.test(r.cells[3].textContent)), keys: rows.map(r => r.dataset.k),
+                    secs: [...card.querySelectorAll('.kb-rule')].map(e => e.getBoundingClientRect().width), ch: (() => { const h = card.querySelector('.kb-rule'), s = document.createElement('span');
                       s.style.cssText = 'position:absolute; white-space:nowrap; visibility:hidden'; s.textContent = '0'.repeat(100); h.appendChild(s); const w = s.getBoundingClientRect().width; s.remove(); return w / 100; })()}; }"""
         try:
             with sync_playwright() as p:
@@ -18696,18 +18745,25 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.goto(url); self._sign_in(pg, first=True)
                 pg.evaluate("location.hash = '#accounts/positions'"); pg.wait_for_selector(".kp-table tr[data-p]"); quiet(pg)
                 pg.evaluate("document.querySelector('details.kb').open = true"); pg.wait_for_selector(".kb-table tbody tr")
-                # your categories with long names, five per row (once two named, "und 3 weitere"): all of them, one below the
-                # other, each on one line
-                pg.evaluate("kbRefresh(window.KB0 = window.KB0 || KB_EFF.slice())"); n = [len(x) for x in pg.evaluate(geo)["shown"]]
+                # your categories, one below the other, none left out (once two named, "und 3 weitere") -- a folder for what is in it
+                # (the short card, decided 2026-12-28: five categories below each of yours used to be five lines each; now the folder
+                # stands for them, the card as short as before -- only an investment's own branches each keep their line)
+                pg.evaluate("kbRefresh(window.KB0 = window.KB0 || KB_EFF.slice())"); g0 = pg.evaluate(geo); n = [len(x) for x in g0["shown"]]
                 self.assertTrue(n and min(n) >= 1, n)
                 pg.evaluate("""kbRefresh(window.KB0.flatMap(r => [1, 2, 3, 4, 5].map(i => Object.assign({}, r, {path: r.path + ' / Nebenkosten der Ferienwohnung am See, Posten ' + i}))))""")
                 g = pg.evaluate(geo)
+                rest = lambda x: [(k, v) for k, v in zip(x["keys"], x["shown"]) if k != "inv"]
+                self.assertEqual(rest(g), rest(g0), g)
+                self.assertEqual([len(v) for k, v in zip(g["keys"], g["shown"]) if k == "inv"], [5 * len(v) for k, v in zip(g0["keys"], g0["shown"]) if k == "inv"], g)
+                # ... with long names: all of them, one below the other, each on one line
+                pg.evaluate("""kbRefresh(window.KB0.map(r => Object.assign({}, r, {path: 'Nebenkosten der Ferienwohnung am See und der Garage dazu, Sammelposten / ' + r.path})))""")
+                g = pg.evaluate(geo)
                 self.assertGreater(g["longest"], 70, g)                                                      # (long enough to have run over three lines before)
-                self.assertEqual([len(x) for x in g["shown"]], [5 * k for k in n], g); self.assertTrue(all(len(set(x)) == len(x) for x in g["shown"]), g)
+                self.assertEqual([len(x) for x in g["shown"]], n, g); self.assertTrue(all(len(set(x)) == len(x) for x in g["shown"]), g)
                 self.assertTrue(g["stacked"], g); self.assertFalse(g["more"], g)
                 self.assertGreater(g["table"], 780, g); self.assertLessEqual(g["table"], g["room"] + 0.5, g)
                 self.assertEqual(set(g["yours"]), {1}, g)
-                self.assertTrue(g["secs"] and all(w <= 100 * g["ch"] + 1 for w in g["secs"]), g)            # a section's words: a readable line
+                self.assertTrue(g["secs"] and all(w <= 100 * g["ch"] + 1 for w in g["secs"]), g)            # the card's words: a readable line (it has no headings any more)
                 self.assertLessEqual(g["over"], 0, g); self.assertLessEqual(g["page"], 0, g)
                 # longer still: a name on a second line only once the table fills the card
                 pg.evaluate("""kbRefresh(window.KB0.flatMap(r => [1, 2, 3].map(i => Object.assign({}, r, {path: 'Privat / ' + r.path + ' / Nebenkosten der Ferienwohnung am See und der Garage dazu, Sammelposten ' + i}))))""")
