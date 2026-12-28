@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.451 (2026-12-28 17:11)
+- Gesamtprüfung vor 3.19.0: Buchhaltungsdateien: Steht neben „Saldo September“ nur eine Spalte Soll oder Haben und nennt die Datei keinen Monat, fragt Kontor nach, statt den Saldo ungefragt zu übernehmen
+
 ## 3.18.450 (2026-12-28 15:06)
 - Gesamtprüfung vor 3.19.0: Mietkonto und Umsatzsteuer: Zahlt jemand für mehrere Mietverträge, deckt eine Zahlung erst begonnene Monate, dann kommende – bisher konnte ein Monat als bezahlt gelten und nach dem Monatswechsel wieder offen sein
 - Gesamtprüfung vor 3.19.0: Umsatzsteuer: Eine Miete, die im Verwendungszweck „Abrechnung“ und ihren Monat nennt, zählt für diesen Monat, auch wenn eine Nebenkostennachzahlung offen ist

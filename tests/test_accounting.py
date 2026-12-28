@@ -1306,6 +1306,20 @@ class Random(unittest.TestCase):
             r = A.read(as_file(rows, random.Random(1))[1], "Liste.csv", seen="2026-11")
             self.assertEqual(r["lines"], [], halves); self.assertTrue(r["unsure"], halves)
 
+    def test_a_dated_balance_beside_one_side_of_what_was_booked(self):
+        """"Saldo Sep 2026", then debit and credit, in a file that names no month: September's end, or what October began with? Asked -- also
+        where one of the two has no figure on any line and is no column. Without them it is September's."""
+        t = lambda *v: [("t", x) for x in v]
+        def made(sides):
+            rows = [t("Beispiel GmbH"), t("Summen- und Saldenliste"), t("Konto", "Bezeichnung", "Saldo Sep 2026", "Soll", "Haben")]
+            for no, name, b, x in (("0420", "Büroeinrichtung", 6377, 77), ("0800", "Gezeichnetes Kapital", -17500, 0), ("1200", "Bank", 60666, 18666), ("4120", "Gehälter", 17500, 0)):
+                rows.append([("a", no), ("t", name), ("c", b)] + [("c", x) if x and s else None for s in sides])
+            return A.read(as_file(rows, random.Random(1))[1], "Liste.csv", seen="2026-11")
+        for sides in ((0, 1), (1, 0), (1, 1)):
+            r = made(sides)
+            self.assertEqual((r["lines"], bool(r.get("which_columns"))), ([], True), sides)
+        self.assertEqual([(e["no"], e["b"]) for e in made((0, 0))["lines"]], [("0420", 6377), ("0800", -17500), ("1200", 60666), ("4120", 17500)])
+
     def test_random_headings(self):
         """An income statement and a statement of values under any headings (accounting_worlds.any_statement, any_proof): every figure under its
         own period and account; a column whose period nobody can tell is named."""

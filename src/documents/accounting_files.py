@@ -849,6 +849,7 @@ class _Said:
         self.halves: List[Pair] = [(c, None) for c in nets if c.c not in paired]          # (Saldo Monat Soll, its Haben without a figure anywhere: no column)
         rest = [c for c in use if not is_open(c) and not is_bal(c)]
         self.moves: List[Pair] = _pairs(rest, head)[:6]
+        self.booked = [c for c in rest if _SOLL.search(said[c.c]) or _HABEN.search(said[c.c])]          # (also one of the two alone, the other without a figure anywhere)
         known = {c.c for p in self.opens + self.bals for c in p if c}
         self.whole = all(c.c in known for c in opens + bals)          # (every column headed as a balance found its place)
         self.plain: List[Pair] = [(c, None) for c in rest if both(said[c.c]) and not is_net(c)]          # (one column of figures, headed by a date, a word, nothing)
@@ -954,9 +955,8 @@ class _Said:
         if adds is not None:
             return adds, True
         booked = [x for m in self.moves for x in [_Layout(None, m, pick).prove(lines)] if x.proven() or x.ok == x.count and x.ok]
-        # (debit and credit under one another's heading: on a page of a PDF where one of the two stays empty)
-        merged = [p for p in self.plain if _SOLL.search(self.text(p)) and _HABEN.search(self.text(p))]
-        if not self.to and self.on(pick)[1] and any(m[0].c > pick[0].c for m in self.moves + merged):
+        # (debit and credit under one another's heading, or only one of the two a column: where the other stays empty)
+        if not self.to and self.on(pick)[1] and any(c.c > pick[0].c for c in [m[0] for m in self.moves] + self.booked):
             return None, False                           # (Saldo 30.09.2026, then debit and credit, in a file that names no month: what the month after began with?)
         if stands is None and (booked or not strong(pick)):          # every balance is what was booked: of the month alone? without what was before?
             return None, False
