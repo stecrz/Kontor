@@ -1294,6 +1294,18 @@ class Random(unittest.TestCase):
                 self.assertIsNone(A.read(book, name, fixes={"columns": c["id"]}).get("which_columns"), say)
         self.assertGreater(counts, 0)
 
+    def test_the_month_alone_beside_a_half_of_its_balance(self):
+        """A list titled January to October whose debit and credit are October's: the balance of the month beside them says so -- also where
+        one half of it (Haben) has no figure on any line and is no column. Never the opening balance and one month for October's."""
+        t = lambda *v: [("t", x) for x in v]
+        for halves in (True, False):
+            rows = [t("Beispiel GmbH"), t("Summen- und Saldenliste Januar - Oktober 2026"), t("Konto", "Bezeichnung", "Eröffnungssaldo", "Soll", "Haben", "Saldo Monat Soll", "Saldo Monat Haben")]
+            for no, name, o, d, c in (("0650", "Darlehen Bank", -800000, 21428, 0), ("0800", "Gezeichnetes Kapital", -250000, 0, 0), ("1200", "Bank", 500000, 385714, 88888), ("4920", "Telefon", 0, 5142, 0)) \
+                    + (() if halves else (("8400", "Erlöse 19 % USt", 0, 0, 90000),)):
+                rows.append([("a", no), ("t", name)] + [("c", v) if v else None for v in (o, d, c, max(d - c, 0), max(c - d, 0))])
+            r = A.read(as_file(rows, random.Random(1))[1], "Liste.csv", seen="2026-11")
+            self.assertEqual(r["lines"], [], halves); self.assertTrue(r["unsure"], halves)
+
     def test_random_headings(self):
         """An income statement and a statement of values under any headings (accounting_worlds.any_statement, any_proof): every figure under its
         own period and account; a column whose period nobody can tell is named."""

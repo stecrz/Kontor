@@ -711,7 +711,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
                  known: Optional[List[Optional[date]]] = None, extras: Optional[List[List[dict]]] = None) -> List[dict]:
     """Soll and Ist: each month's rent due (frm..to, months up to today's) against the payments of the tenants. Leases with a
     payer in common are reckoned together: a payment goes to the months its text names (months_named) of the leases it is
-    from, else to the oldest due of them not yet paid in full -- of the lease it names (lease_named; of one day those first) or is meant for (_meant) before the others -- what is left over is credit (of the first lease it is from). Rent paid ahead, its text naming a month to come, is that month's: credit
+    from, else to the oldest due of them not yet paid in full -- of the lease it names (lease_named; of one day those first, then those naming a month) or is meant for (_meant) before the others -- what is left over is credit (of the first lease it is from). Rent paid ahead, its text naming a month to come, is that month's: credit
     until it begins, never an older month's (the tenant says what a payment is for, § 366 (1) BGB). A text that names the same
     month time after time ("Miete Juni 2025"), or came before too early to mean it (taken), names none. Left out: a payment that went back
     (gone_back), one that is no rent by its text (not_rent), one naming only months before frm, and one that paid the month
@@ -761,7 +761,8 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
         if id(t) not in gone:
             came.append((t, tuple(who), months_named(t, refs)))
     names = {t.id: lease_named(group, who, t) for t, who, _ in came if len(who) > 1}
-    came.sort(key=lambda x: (x[0].booking_date, len(x[1]) > 1 and names[x[0].id] is None))
+    # (one day's of several leases: those that name their lease, then those that name their month -- as the tax return, vat_rent._turn)
+    came.sort(key=lambda x: (x[0].booking_date, len(x[1]) > 1 and names[x[0].id] is None, len(x[1]) > 1 and not x[2]))
     called = {names[t.id] for t, _, _ in came if names.get(t.id) is not None}
     again: Dict[tuple, set] = {}                                  # in which months the same text, or the same months named, came
     ahead: Dict[tuple, set] = {}                                  # ... and on which days too long before the month it names to mean it

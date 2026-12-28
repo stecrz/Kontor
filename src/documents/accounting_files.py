@@ -845,6 +845,8 @@ class _Said:
         self.opens: List[Pair] = alone(opens)
         self.bals: List[Pair] = alone(bals)
         self.nets: List[Pair] = alone(nets)
+        paired = {c.c for p in self.nets for c in p if c}
+        self.halves: List[Pair] = [(c, None) for c in nets if c.c not in paired]          # (Saldo Monat Soll, its Haben without a figure anywhere: no column)
         rest = [c for c in use if not is_open(c) and not is_bal(c)]
         self.moves: List[Pair] = _pairs(rest, head)[:6]
         known = {c.c for p in self.opens + self.bals for c in p if c}
@@ -864,7 +866,7 @@ class _Said:
         if _CUMULATED.search(t) or how == "range":
             seen = [p for p in periods(self.head.get(m[0].c, "")) if p[2] == "range"]
             return "month" if seen and all(p[0] == p[1] for p in seen) else "year"
-        if _MONTHLY.search(t) or how in ("month", "day") or any(re.search(r"monat|\bmvz\b", self.text(n)) and _alike(n, m, lines, abs) for n in self.nets):
+        if _MONTHLY.search(t) or how in ("month", "day") or any(re.search(r"monat|\bmvz\b", self.text(n)) and _alike(n, m, lines, abs) for n in self.nets + self.halves):
             return "month"
         if not w["to"] or w.get("year") or w.get("end") or w["assumed"]:
             return ""

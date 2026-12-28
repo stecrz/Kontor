@@ -8534,7 +8534,7 @@ function vInvestment(id) {
 
 // ---------------------------------------------------------------- Immobilien
 const IM = {edit: null, res: null, tab: 'calc', view: 'account', kalk: null, timer: null, named: null,          // (named: the page of one just made, invCreate)
-  name: '', refs: [], base: null, was: {}, save: null, saver: 0};          // (the scenario's name and its loans' accounts beside its inputs, edit; base: all three as saved, was: as they stood when the property was opened)
+  name: '', refs: [], base: null, was: {}, past: {}, save: null, saver: 0};          // (the scenario's name and its loans' accounts beside its inputs, edit; base: all three as saved, was: as they stood when the property was opened)
 const immoOf = id => (S.CFG.real_estate || []).find(x => String(x.id) === String(id));
 const immoData = id => ((S.DATA && S.DATA.real_estate) || []).find(x => String(x.id) === String(id));
 function vImmobilien(id) {
@@ -8553,9 +8553,12 @@ function vImmobilien(id) {
 const immoNow = () => JSON.stringify([IM.edit, IM.name, IM.refs]);
 const immoOpen = () => !!IM.edit && IM.base !== null && immoNow() !== IM.base;
 function immoPut(state) { const [e, name, refs] = JSON.parse(state); Object.assign(IM, {edit: e, name, refs}); }
+const immoStored = (im, k) => { const e = (k && k.inputs) || null, at = im.loan_accounts || {}; return JSON.stringify([e, (k && k.name) || '', ((e && e.loans) || []).map(l => at[l.name] || '')]); };
+// Saved here, the settings with it perhaps still on their way (or an older answer in after them): what they hold is then the state
+// before that save (past, for a minute) -- not taken for the scenario's, or what was typed on it would be refused as out of date
 function immoTake(im, k) {
-  const key = im.id + '|' + IM.kalk, e = (k && k.inputs) || null, at = im.loan_accounts || {};
-  const stored = JSON.stringify([e, (k && k.name) || '', ((e && e.loans) || []).map(l => at[l.name] || '')]);
+  const key = im.id + '|' + IM.kalk, e = (k && k.inputs) || null, p = IM.past[key], was = immoStored(im, k);
+  const stored = p && p.until > performance.now() && p.states.includes(was) ? p.now : was;
   if (SCROLL.key !== 'properties/' + im.id) IM.was = {};          // (the property opened: from here on "Zurücknehmen" leads back)
   if (IM.edit && IM.editFor === key && (immoOpen() || stored === IM.base)) return;
   if (IM.editFor === key && IM.edit) delete IM.was[key];          // (changed elsewhere: nothing here to take back)
@@ -9471,10 +9474,12 @@ async function immoSaveNow() {
   if (!S.csrf) return false;          // locked: it stays typed, saved after the sign-in
   const key = IM.editFor, at = key.indexOf('|'), id = key.slice(0, at), kid = key.slice(at + 1), im = immoOf(id), sent = immoNow();
   if (!im) return false;
+  const before = [IM.base, immoStored(im, (im.calcs || []).find(x => x.id === kid))];
   const [inputs, name] = JSON.parse(sent), accounts = immoLoanAccounts(im, kid), sorted = o => JSON.stringify(Object.entries(o || {}).sort());
   try {
     const r = await api('/api/properties', Object.assign({action: 'calc_save', id, base: JSON.parse(IM.base)[0], calc: {id: kid, name, inputs}}, sorted(accounts) === sorted(im.loan_accounts) ? {} : {loan_accounts: accounts}));
     if (IM.editFor === key) IM.base = sent;
+    IM.past[key] = {now: sent, until: performance.now() + 60000, states: [...((IM.past[key] || {}).states || []), ...before].filter(x => x !== sent).slice(-20)};
     S.CFG = await api('/api/config');
     if (IM.editFor !== key) return true;
     const er = $('#im-err'), o = $(`#im-kalk option[value="${CSS.escape(kid)}"]`), k = ((immoOf(id) || {}).calcs || []).find(x => x.id === kid);
@@ -9487,7 +9492,7 @@ async function immoSaveNow() {
     const er = $('#im-err'); if (!er) { toast(e.message, 6000); return false; }
     const again = e.data && e.data.stale;
     er.innerHTML = `<div class="error">${esc(e.message)}</div>` + (again ? `<div class="actions"><button type="button" class="small secondary" id="im-reload">${t('neu_laden')}</button></div>` : '');
-    if (again) $('#im-reload').addEventListener('click', async () => { IM.edit = null; DIRTY.on = false; await loadAll(); route(); });
+    if (again) $('#im-reload').addEventListener('click', async () => { IM.edit = null; IM.past = {}; DIRTY.on = false; await loadAll(); route(); });
     return false;
   }
 }

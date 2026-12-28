@@ -18751,6 +18751,14 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.click("#im-reload"); until(pg, "document.querySelector(\"%s\").value === '444000'" % price)
                 # typed and the page left by the menu at once: saved
                 pg.fill(price, "455000"); pg.evaluate("location.hash = '#overview'"); stored(pg, lambda: calcs()[0]["inputs"]["purchase_price"] == 455000)
+                # back before the settings with it are in: it stands there all the same, and what is typed on it then is saved, not refused
+                pg.evaluate("location.hash = '#properties/%s?tab=calc'" % pid); pg.wait_for_selector(price); until(pg, "!DIRTY.on")
+                pg.evaluate("() => { window.__api = window.api; window.api = async (p, ...a) => { const r = await window.__api(p, ...a); if (p === '/api/config') await new Promise(ok => { window.__go = ok; }); return r; }; }")
+                pg.fill(rent, "3100"); pg.keyboard.press("Tab"); stored(pg, lambda: calcs()[0]["inputs"]["rent"]["net_rent_month"] == 3100); until(pg, "!!window.__go")
+                pg.evaluate("location.hash = '#overview'"); until(pg, "!document.querySelector(\"%s\")" % price)
+                pg.evaluate("location.hash = '#properties/%s?tab=calc'" % pid); pg.wait_for_selector(price); self.assertEqual(pg.input_value(rent), "3100")
+                pg.fill(price, "466000"); pg.keyboard.press("Tab"); pg.evaluate("() => { window.api = window.__api; window.__go(); }")
+                stored(pg, lambda: (calcs()[0]["inputs"]["purchase_price"], calcs()[0]["inputs"]["rent"]["net_rent_month"]) == (466000, 3100)); until(pg, "!DIRTY.on && !document.querySelector('#im-err').innerHTML")
                 self.assertEqual(errors, [])
                 b.close()
         finally:

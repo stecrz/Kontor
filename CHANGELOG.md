@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.446 (2026-12-28 06:38)
+- Gesamtprüfung vor 3.19.0: Immobilien: Eine Eingabe in der Kalkulation geht nicht mehr verloren, wenn du die Seite verlässt und zurückkommst, solange die vorige noch gespeichert wird
+- Gesamtprüfung vor 3.19.0: Zahlen aus der Buchhaltung: Eine Summen- und Saldenliste, deren Soll und Haben nur den Monat zeigen, wird nicht mehr als die des ganzen Jahres gelesen, wenn eine Seite des Monatssaldos leer ist – Kontor fragt nach
+- Gesamtprüfung vor 3.19.0: Mietkonto: Zahlt ein Mieter mit mehreren Verträgen am selben Tag mehrmals, geht die Zahlung mit genanntem Monat vor – wie in der Umsatzsteuer
+- Entwicklung: Nachtlauf: zwei Fehler in Tests behoben (Angriffe, eigener Planwert eines Darlehens)
+
 ## 3.18.445 (2026-12-28 02:38)
 - Entwicklung: Nachtlauf: Fehler in Tests behoben (Tabelle mit schmaler Schrift, Passwörter, die kein Text sind, Überweisungen mit Eingang auf dem zweiten Konto)
 

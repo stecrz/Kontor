@@ -3196,6 +3196,19 @@ class RunningMonthPlanned(PlanAddsUp):
         ds3, left3, debt3 = self.loan([("giro", 1, -5600.0, {"iban": "DE13"}), ("darl", 1, 5600.0, {"iban": "DE11"})])
         self.assertEqual(left3, 0.0); self.assertAlmostEqual(debt3[self.RUN] - debt0[self.RUN], 5000.0, 2)
 
+    def test_an_own_value_of_a_loan_is_how_much_is_paid(self):
+        """Interest or repayment typed into the plan with or without its minus: paid all the same, in the running month as in a later one --
+        the loan says which way."""
+        got = []
+        for sign in (1, -1):
+            terms = {"loans": {"Darlehen Hausbau": {"interest_percent_pa": 3.0, "model": "remaining_debt_monthly", "payment": 600.0}}}
+            terms["rows"] = {"financing/Darlehen Hausbau / Zinsen": {"amounts": {"2026-06": sign * 300.0, "2026-08": sign * 310.0}}, "financing/Darlehen Hausbau / Tilgung": {"amounts": {"2026-07": sign * 900.0}}}
+            ds, left, debt = self.loan(plan=terms)
+            z = rows(ds, "financing"); zins, tilg = z["Darlehen Hausbau / Zinsen"]["plan"]["amounts"], z["Darlehen Hausbau / Tilgung"]["plan"]["amounts"]
+            self.assertEqual((zins[self.RUN], zins["2026-08"], tilg["2026-07"]), (-300.0, -310.0, -900.0), sign)
+            got.append((left, debt))
+        self.assertEqual(got[0], got[1])
+
     def test_a_loan_paid_off_this_month_stays_paid(self):
         owed = 100000.0 - 5 * 600 + 5 * 250
         ds, left, debt = self.loan([("giro", 1, -owed, {"iban": "DE13"}), ("darl", 1, owed, {"iban": "DE11"})])
@@ -6009,6 +6022,21 @@ class Leases(unittest.TestCase):
         due = leases.normalized(dict(lz, rents=[{"from": "2024-11", "net": 100, "reason": "start"}, {"from": "2025-12", "net": 900, "reason": "step"}]))
         acc = leases.account_many([due], txs, "2025-12", "2026-03", date(2026, 3, 20), None, self.refs)[0]
         self.assertEqual([m["paid"] for m in acc["months"]], [900.0, 900.0, 900.0, 100.0])
+
+    def test_of_one_days_payments_the_one_naming_its_month_goes_first(self):
+        """One payer, two leases, two payments on one day: "Miete Juli" is July's, the other the oldest open rent -- whichever the bank
+        lists first, as in the tax return (vat_rent)."""
+        lz = lambda name, net: leases.normalized({"tenant": name, "start": "2026-05", "units": [{"name": name, "kind": "parking"}], "vat": "exempt", "due_day": 3,
+                                                  "payers": [{"name": "Zahler"}], "rents": [{"from": "2026-05", "net": net, "reason": "start"}]})
+        pay = lambda n, d, amount, text: self.tx(n, d, amount, name="Zahler", purpose=text)
+        first = [pay(1, date(2026, 5, 4), 700, "Miete 05/2026"), pay(4, date(2026, 6, 3), 600, "Miete 06/2026")]          # (100 of June open)
+        got = []
+        for a, b in ((2, 3), (3, 2)):
+            txs = first + [pay(a, date(2026, 7, 3), 300, "Miete"), pay(b, date(2026, 7, 3), 200, "Miete Juli")]
+            acc = leases.account_many([lz("Garage", 300), lz("Halle", 400)], txs, "2026-05", "2026-07", date(2026, 7, 20), None, self.refs)
+            got.append([[m["paid"] for m in x["months"]] for x in acc])
+        self.assertEqual(got[0], got[1])
+        self.assertEqual(got[0], [[300.0, 300.0, 300.0], [400.0, 400.0, 100.0]])
 
     def test_december_before_the_accounts_window_is_no_first_rent_of_a_later_lease(self):
         """One payer, a lease since November and one from March on; the accounts known since 19 December: his 1,428 € of 29 December are the

@@ -147,6 +147,8 @@ FOUND_CLICKS += [307]           # 3.18.323 (no night: run by hand; iPhone, befor
 FOUND_CLICKS += [256648944, 604827961]     # 3.18.359 (run again by hand; iPhone): with one account chosen the heading "Name" has nothing
                                 # below it and stood between the lines of its neighbours
 # (54642123: the one way found to it since -- a page drawn anew while still too short for its place stayed at its top; BackForwardBrowserTest, 4)
+FOUND_CLICKS += [2221738, 653542592]       # the night of 3.18.445, the walk's own: a loan's interest typed into the plan without its minus counts as paid all the same;
+                                # what it was about to press drawn anew meanwhile, read on null
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -2253,7 +2255,7 @@ class Walk:
             return '#main > ' + p.join(' > '); })()""")
         # the booking of a row that stands for one (its number): Umsätze & Belege draws its rows as they come into view -- the
         # page made narrower for the panel can draw others in that place
-        booking = self.js("(() => { const r = document.querySelector('[data-cp]').closest('tr[data-dr-row]'); return r ? r.dataset.id || null : null; })()")
+        booking = self.js("(() => { const el = document.querySelector('[data-cp]'), r = el && el.closest('tr[data-dr-row]'); return r ? r.dataset.id || null : null; })()")
         h0 = self.js("location.hash")
         # an investment in the list of all: its page opens on its account (Ergebnis) on purpose, whatever tab it was left on
         # (a night of 3.18.278: the tab Vergleich it was left with was taken for a view it should show again)
@@ -3517,6 +3519,13 @@ class Walk:
             self.problem("Planung: Planwert %s nicht gespeichert, sondern %s" % (v, got))
         elif c["run"]:
             shown = self.js("a => { const e = (%s)(a); return e ? numIn(e.dataset.plan) : null; }" % at, cell)
+            # (a row of the loan schedule: the value typed is how much is paid, whatever its sign -- the loan says which way, in the running
+            # month as in every later one; never more repaid than is owed)
+            loan = c["cat"] is None and self.js("([k, m]) => { for (const s of B().cashflow.sections) for (const z of s.rows) if (s.name + '/' + z.row === k && ((z.plan || {}).rule || {}).method === 'loans') return [z.kind, z.plan.proposal[m] || 0]; return null; }", [c["key"], c["m"]])
+            if loan and shown is not None:
+                got = -abs(got) if (loan[1] or shown) < 0 else abs(got)
+                if loan[0] == "repayment" and abs(shown) < abs(got) and shown * got >= 0:
+                    got = shown
             if shown is not None and abs(shown - got) > 0.005:
                 self.problem("Planung: der laufende Monat plant %s statt %s" % (shown, got))
         if self.js(actual, run[:-1]) != was:
