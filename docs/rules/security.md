@@ -134,6 +134,7 @@ Dateien: access.py, storage.py
   Browsers (`LS`) hält nie Namen, Beträge oder ISINs – von der gespeicherten Ansicht der Bilanz nur Positionen, Zeiträume und, für
   aufgeklappte Depots, MoneyMoneys Kennung des Kontos (`test_e2e.PageLogicBrowserTest`).
 - Aktionen (`journal.py`, `actions.json`): nennt Umsätze, darum nur verschlüsselt im Datenordner, nie in `kontor.log`, in einer Sicherung oder für den Assistenten; Einträge des Gedächtnisses darin nur am Mac und auf einem hinzugefügten iPhone mit ihrem Text (`assistant.changes(local)`), Zurücksetzen löscht sie.
+- Wann Kontor seine Buchungen angelegt hat (`made.py`, `made.json`): nennt Tag, Betrag und Text, darum nur verschlüsselt im Datenordner und in der (verschlüsselten) Sicherung; Zurücksetzen löscht sie. Aus einer Sicherung nur die Zeiten, nie als „in MoneyMoney gesehen“ – sonst gälte Fehlendes als gelöscht.
 
 ## Buchhaltungsdateien
 Dateien: accounting.py, accounting_files.py, open_items.py, statement.py, figures.py, service.py (_buchhaltung)

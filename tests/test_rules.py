@@ -2780,6 +2780,29 @@ class MirrorTests(unittest.TestCase):
         again = plan_all(led2, self.cfg(), self.today, seen=Seen(Seen.top_id(led2), self.today))
         self.assertEqual([(q.key, q.retro) for q in again.proposals], [(p.key, True)])
 
+    def test_a_deleted_mirror_replaced_by_hand(self):
+        """Kontor's mirrored booking deleted in MoneyMoney (not proposed again: not_book, "deleted") and entered by hand instead:
+        the two are a pair, as they were before the first was on that list -- yours is never mirrored back, the amount twice. On
+        another day: a question, never on its own. Turned down with ✕ instead, it pairs with nothing (above)."""
+        for src, dst, amount in (("gb.kap.a", "priv.bet.gb", -5000.0), ("priv.bet.gb", "gb.kap.a", 700.0)):
+            o = F.tx(src, date(2026, 9, 1), amount, "Ich", "Einlage")
+            p = plan_all(booked_ledger([o]), self.cfg(), self.today).proposals[0]
+            cfg = dict(self.cfg(), not_book=[{"key": p.key, "how": "deleted"}])
+            hand = F.tx(dst, date(2026, 9, 1), -amount, "Ich", "von Hand")
+            for auto in (True, False):
+                with self.subTest(src=src, auto=auto):
+                    plan = lambda txs, c=cfg: plan_all(booked_ledger(txs), c, self.today, seen=Seen(o["id"], self.today), auto=auto)
+                    self.assertEqual(plan([o]).proposals, [])
+                    r = plan([o, hand])
+                    self.assertEqual((r.proposals, r.warnings, r.preview[0]["paare"]), ([], [], 1))
+                    # one more of that amount and day on the first side: it needs a counterpart as well -- one is mirrored, not three
+                    more = F.tx(src, date(2026, 9, 1), amount, "Ich", "noch eine")
+                    r = plan([o, hand, more])
+                    self.assertEqual([q.amount for q in r.proposals], []); self.assertEqual(r.preview[0]["paare"], 1)
+                    # entered on another day: named beside the other, waits for you
+                    r = plan([o, F.tx(dst, date(2026, 9, 5), -amount, "Ich", "von Hand")])
+                    self.assertEqual([(q.amount, bool(q.note)) for q in r.proposals], [(amount, True)])
+
     def asked(self, txs, today=date(2026, 12, 1), edits=None):
         """The mirrored bookings: (day, text, possible days where Kontor asks, with a note)."""
         res = plan_all(booked_ledger(txs), self.cfg(), today, edits=edits)

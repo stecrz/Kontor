@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.457 (2026-12-28 21:27)
+- Auto-Buchungen: „Von Kontor angelegt“ zeigt Tag und Uhrzeit der Anlage, per Klick auf die Überschrift danach sortierbar
+- Auto-Buchungen: in MoneyMoney gelöschte Buchungen von Kontor werden nicht wieder vorgeschlagen – sie stehen unter „Nicht gebucht“, einzeln oder alle zurückholbar
+- Kontenspiegel: Kontors Buchung gelöscht und selbst eingetragen zählt wie vorher, nichts wird doppelt gebucht
+
 ## 3.18.456 (2026-12-28 21:08)
 - Cashflow-Positionen: Neue Kategorien aus MoneyMoney werden gemeldet – in der Einrichtung, auf der Übersicht und in der Tabelle –, bis du dort speicherst
 - Einrichtung: „Einrichtung prüfen“ nennt neue Konten und Kategorien, statt „Alles in Ordnung“ zu sagen

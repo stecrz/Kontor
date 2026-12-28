@@ -4531,7 +4531,7 @@ class Assistant:
                      **({"skipped": skip} if skip else {}),
                      **({"more_waiting": rest, "more_note": "call get_auto_bookings again with skip %d for the next ones (or text to narrow them)" % (skip + len(shown))} if rest else {}),
                      "booked_by_kontor": [{"date": m.get("date"), "account": m.get("account"), "kind": m.get("kind"), "amount": _num(m.get("amount")),
-                                           "text": re.sub(r"\s*#kontor-\S+", "", str(m.get("purpose") or ""))[:140]} for m in made[:25]]}
+                                           "text": re.sub(r"\s*#kontor-\S+", "", str(m.get("purpose") or ""))[:140], "created_at": m.get("created") or "unknown"} for m in made[:25]]}
         else:
             kinds: Dict[str, dict] = {}
             for m in made:
@@ -4540,7 +4540,8 @@ class Assistant:
                 k["sum"] = round(k["sum"] + float(m.get("amount") or 0), 2)
             lists = {"waiting_for_approval": len(waiting), "booked_by_kind": kinds,
                      "single_bookings": "not readable: the user has not allowed you to read transactions (%s)" % tr("ki_r_read")}
-        return {**lists, "booked_in_total": len(made), "held_back_by_the_user": got.get("held_back", 0),
+        return {**lists, "booked_in_total": len(made), "held_back_by_the_user": got.get("held_back", 0) - got.get("deleted", 0),
+                **({"deleted_in_moneymoney_by_the_user": got["deleted"]} if got.get("deleted") else {}),
                 "last_syncs": [{"at": r.get("time"), "trial_run": bool(r.get("dry_run")), "booked": r.get("written"), "proposed": r.get("proposals"), "error": r.get("error") or None}
                                for r in got.get("runs") or []],
                 "mode": "trial run: bookings are only proposed and wait for the user's approval" if st.get("dry_run") else "bookings the rules produce are written at each sync",

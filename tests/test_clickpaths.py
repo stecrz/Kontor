@@ -199,6 +199,7 @@ TOGGLES = ("#bereich-seg button, #bereich-seg select, #modus-seg button, #cf-ebe
            "#main .tabs button, #main label:has(#alle-zeilen), #main label:has(#planan), #main label:has(#realan), #main label:has(#kaufkraft-an), "
            "#main tr.pos td:first-child, #main tr.mrgr td:first-child, #main table.cf-names tr[data-tog] td:first-child, #main details > summary, "
            "#ums-table .th-sort, .ums-accounts .ua-row, "          # Umsätze & Belege: a column's order, either way; an account of the list (its rows as scrolled: do_scroll)
+           ".bk-made .th-sort, "          # Auto-Buchungen: what Kontor made, by its day or by when it was made, either way
            "#uc-toggle, .ua-split, #ua-show, #ua-sums, #uf-ob, #uf-chip-x, "          # ... the chart folded or shown; the list's edge (dragged: do_toggle), its button when hidden, its eye (the balances); without receipt; "Filter aufheben"
            "#ums-table .col-rs, "          # ... a column's edge (dragged: do_toggle)
            "#sel-all, #ums-table tbody tr:nth-child(-n+4) input.sel, #ums-rows tr:nth-child(-n+6) td.c-sel, #bulk-clear, "          # ... every match chosen (also those not on the page), a row (its box, or its column beside it), none

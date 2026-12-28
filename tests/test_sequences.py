@@ -38,7 +38,7 @@ import unittest
 import zlib
 import zipfile
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -56,6 +56,7 @@ import service                        # noqa: E402
 import report                         # noqa: E402
 import webauthn                       # noqa: E402
 import leases                         # noqa: E402
+import made as made_file              # noqa: E402
 import rules                          # noqa: E402
 from mm_bridge import MoneyMoneyNotRunning  # noqa: E402
 from test_data_worlds import PASSWORD, Running, finite, get_requests, no_nan  # noqa: E402
@@ -1247,24 +1248,60 @@ class Sequence:
         rnd, app, w = self.book_rnd, self.run.app, self.w
         if self.offline_mm:
             return False
-        with w.lock:                                 # something Kontor booked deleted in MoneyMoney: it waits for you again
+        gone, lost = set(), []
+        with w.lock:                                 # something Kontor booked deleted in MoneyMoney: not proposed again until you say so
             own = [x for x in w.txs if "#kontor-" in (x.get("purpose") or "")]
             for x in rnd.sample(own, min(len(own), rnd.choice([0, 1, 2, 3]))):
                 a = next((a for a in w.accounts if a["uuid"] == x["accountUuid"]), None)
-                w.txs.remove(x)
+                w.txs.remove(x); lost.append(x)
                 if a is not None:
                     a["balance"][0][0] = round(a["balance"][0][0] - x["amount"], 2)
                 self.deleted.add(x["id"])
+                gone |= {"%s|%s" % (x["accountUuid"], m) for m in rules.TAG_RE.findall(x["purpose"])}
                 self.note("MoneyMoney: Kontor's booking %.2f of %s deleted" % (x["amount"], x["bookingDate"].date()))
+            gone -= {"%s|%s" % (x["accountUuid"], m) for x in w.txs for m in rules.TAG_RE.findall(x.get("purpose") or "")}
+            byhand = []                              # ... and now and then entered by hand instead, as it was: never booked against, the amount twice
+            for x in lost:
+                if random.Random("hand %s" % x["id"]).random() < 0.4:
+                    w._id += 1
+                    y = dict(x, id=w._id, purpose=rules.TAG_RE.sub("", x["purpose"]).strip(" ·"))
+                    a = next((a for a in w.accounts if a["uuid"] == x["accountUuid"]), None)
+                    if a is not None:
+                        w.txs.append(y); byhand.append(y); a["balance"][0][0] = round(a["balance"][0][0] + y["amount"], 2)
+                        self.note("... and entered by hand")
         added = lambda: [x for b in self.bridges for x in b.written if x[0] == "add"]
         n0 = len(added())
-        self.syncing = True
-        try:
-            res = app.do_run(True, True)
-        finally:
-            self.syncing = False
+
+        def test_run():
+            self.syncing = True
+            try:
+                return app.do_run(True, True)
+            finally:
+                self.syncing = False
+        res = test_run()
         self.t.assertEqual(len(added()), n0, "a test run booked")
         rows = res.get("proposals") or []
+        if gone and res.get("status") == "ok":
+            held = {x["key"] for x in app.config.get("not_book") or [] if x.get("how") == made_file.HOW}
+            same = {"%s|%s" % (x["accountUuid"], m) for x in lost for m in rules.TAG_RE.findall(x["purpose"]) if any(y["purpose"] and y["purpose"] in x["purpose"] for y in byhand)}
+            self.t.assertLessEqual(gone - same, held, "deleted in MoneyMoney, not noticed")          # (not read back yet and entered by hand: as if you had taken its mark out)
+            self.t.assertEqual([p["key"] for p in rows if p["key"] in held], [], "deleted in MoneyMoney, proposed all the same")
+        rnd2 = random.Random("%s %s" % (sorted(gone), n0))          # (its own: the walks of the fixed cases stay)
+        if gone and rnd2.random() < 0.7:             # "Gelöschte wieder vorschlagen", or one of them: what is still needed waits again
+            one = rnd2.random() < 0.3 and rnd2.choice(sorted(gone))
+            mine = {x["key"] for x in app.config.get("not_book") or [] if x.get("how") != made_file.HOW}
+            code, r = self.call("/api/bookings/restore", {"key": one} if one else {"deleted": True})
+            self.t.assertEqual(code, 200, r)
+            left = {x["key"] for x in app.config.get("not_book") or []}
+            self.t.assertFalse(left & ({one} if one else gone), "proposed again, still on the list")
+            self.t.assertLessEqual(mine, left, "turned down, gone with the deleted ones")
+            res = test_run()
+            rows = res.get("proposals") or []
+            self.t.assertFalse({x["key"] for x in app.config.get("not_book") or []} & ({one} if one else gone), "proposed again, noted as deleted once more")
+            self.note("%d deleted proposed again" % (1 if one else len(gone)))
+        back = {"%s%d" % (rules.MIRROR_TAG, y["id"]) for y in byhand}
+        self.t.assertEqual([p for p in rows if p["key"].split("|")[-1] in back and not p.get("note")], [], "entered by hand instead of Kontor's, mirrored back")
+        self.check_created()
         self.note("test run: %d wait" % len(rows))
         off = [str(x.get("key")) for x in app.config.get("not_book") or []]
         self.t.assertEqual([p["key"] for p in rows if p["key"] in off], [], "turned down, proposed all the same")
@@ -1326,6 +1363,24 @@ class Sequence:
         want = sorted((k.split("|")[0], changed.get(k, p["amount"])) for k, p in shown.items() if k in take)
         self.t.assertTrue(all((x[1], round(x[3], 2)) in want for x in got), "booked otherwise than approved: %s, approved %s" % (got, want))
         return True
+
+    def check_created(self):
+        """"Von Kontor angelegt": in every order the same bookings, exactly those in MoneyMoney with Kontor's mark; each made in this
+        walk names when, never later than now; sorted by it, those of unknown time stand at the old end."""
+        lists = {}
+        for by in ("date", "created"):
+            for way in ("asc", "desc"):
+                code, r = self.call("/api/runs?sort=%s&dir=%s" % (by, way))
+                self.t.assertEqual(code, 200, r)
+                lists[by, way] = r["created_at"]
+                self.t.assertEqual(r["created_n"], len(made_file.bookings(self.run.app.ledger)))
+                at = [x["created" if by == "created" else "date"] for x in r["created_at"]]
+                self.t.assertEqual(at, sorted(at, reverse=way == "desc"), (by, way))
+        ident = lambda rows: sorted(json.dumps(x, sort_keys=True) for x in rows)
+        if len(lists["date", "asc"]) < 500:
+            self.t.assertEqual(len({json.dumps(ident(v)) for v in lists.values()}), 1, "sorted, other bookings")
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        self.t.assertEqual([x for x in lists["created", "asc"] if not x["created"] or x["created"] > now], [], "made here, its time not known")
 
     # -- receipts: a file for one transaction or for a selection (stored once, linked to each), linked at the Mac or out of the
     # receipts folder, taken off again (with the file or without) --------------------------------------------------------------

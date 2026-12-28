@@ -7249,27 +7249,60 @@ const BK_GROUP = 5, bkLoan = k => k === 'repayment' || k === 'interest';
 const bkGroupKey = (list, v) => bkLoan(v.kind) || v.kind === 'value' ? [list, bkLoan(v.kind) ? 'loan' : 'value', v.account_id || v.account || '', v.rule || ''].join('|') : '';
 // rows -> [{key, rows}] in the list's order, a group at its first booking; a single one without key
 function bkGroups(list, rows) {
-  const n = {}, at = {}, out = [];
-  rows.forEach(r => { const g = bkGroupKey(list, r.v); if (g) n[g] = (n[g] || 0) + 1; });
-  rows.forEach(r => { const g = bkGroupKey(list, r.v);
+  // (what Kontor made, sorted by when: only what it made together stands together -- another day's would hide the order)
+  const n = {}, at = {}, out = [], key = v => { const g = bkGroupKey(list, v); return g && list === 'made' && bkSort().by === 'created' ? `${g}|${v.created || ''}` : g; };
+  rows.forEach(r => { const g = key(r.v); if (g) n[g] = (n[g] || 0) + 1; });
+  rows.forEach(r => { const g = key(r.v);
     if (!g || n[g] < BK_GROUP) out.push({key: '', rows: [r]});
     else if (at[g]) at[g].rows.push(r); else out.push(at[g] = {key: g, rows: [r]}); });
   out.forEach(g => { if (g.key && list === 'list') g.rows = g.rows.map((r, i) => [r, i]).sort((x, y) => String(x[0].v.date).localeCompare(String(y[0].v.date)) || x[1] - y[1]).map(x => x[0]); });
   return out;
 }
+// What Kontor made, sorted by the booking's day or by when Kontor made it (a click on the heading; again: the other way round),
+// kept per device. The service sorts and sends the first of them: the page never holds all
+function bkSort() {
+  if (!BOOK.sort) { let s = []; try { s = String(LS.get('kontor.bkSort') || '').split(' '); } catch (e) { /* storage blocked: as at first */ }
+    BOOK.sort = {by: s[0] === 'created' ? 'created' : 'date', dir: s[1] === 'asc' ? 'asc' : 'desc'}; }
+  return BOOK.sort;
+}
+function bkSortBy(by) {
+  const s = bkSort(); BOOK.sort = {by, dir: s.by === by && s.dir === 'desc' ? 'asc' : 'desc'};
+  try { LS.set('kontor.bkSort', `${by} ${BOOK.sort.dir}`); } catch (e) { /* storage blocked: until the page is loaded again */ }
+}
+const bkRunsUrl = () => { const s = bkSort(); return '/api/runs' + (s.by === 'date' && s.dir === 'desc' ? '' : `?sort=${s.by}&dir=${s.dir}`); };
+// ... offline only what this device kept: a sort never asked for before is not there -- then another one that is, never no page at all
+async function bkRuns() {
+  try { return await api(bkRunsUrl()); }
+  catch (e) {
+    if (!OFFLINE.mode) throw e;
+    const want = bkSort();
+    for (const [by, dir] of [['date', 'desc'], ['created', 'desc'], ['date', 'asc'], ['created', 'asc']]) {
+      BOOK.sort = {by, dir};
+      try { return await api(bkRunsUrl()); } catch (x) { /* not kept either */ }
+    }
+    BOOK.sort = want; throw e;
+  }
+}
+const bkTh = (by, label) => { const s = bkSort(), on = s.by === by; return `<button class="th-sort${on ? ' on' : ''}" data-sort="${by}" title="${esc(t('ums_sortieren'))}"${OFFLINE.mode ? ' disabled' : ''}><span class="th-l">${label}</span><span class="chev" aria-hidden="true">${on ? (s.dir === 'asc' ? '▲' : '▼') : ''}</span></button>`; };
+const bkAria = by => bkSort().by === by ? ` aria-sort="${bkSort().dir === 'asc' ? 'ascending' : 'descending'}"` : '';
+// when Kontor made a booking ("heute 13:40"; the day alone where only that is known) -- unknown: said so, never guessed
+const bkWhen = c => !c ? '' : c.length < 16 ? FD(c) : fmtZeit(c);
+const bkMade = c => c ? `<span title="${esc(FDT(c))}">${bkWhen(c)}</span>` : `<span class="muted" title="${esc(t('bk_angelegt_unbekannt'))}">–</span>`;
+const bkMadeAt = c => c ? `<span class="nowrap">${t('bk_angelegt_am', bkWhen(c))}</span>` : '';          // (the iPhone's second line)
 const bkKind = k => ({repayment: t('art_tilgung'), interest: t('art_zins'), value: t('art_wert'), mirror: t('art_spiegel'), counter: t('art_gegenbuchung')})[k] || k;
 // the group's own row: what of it is booked (the ticked ones; none ticked: all of them), its sum, from when to when
-function bkGroupRow(g, {pick, ed, cols}) {
+function bkGroupRow(g, {pick, ed, cols, made}) {
   const open = BOOK.open.has(g.key), on = g.rows.filter(r => !r.off && !r.gone), of = on.length ? on : g.rows, v = g.rows[0].v, name = v.account_name || v.account;
   const sum = Math.round(of.reduce((a, r) => a + r.b * 100, 0)) / 100, days = g.rows.map(r => r.v.date).sort(), from = days[0], to = days[days.length - 1];
   const kinds = [...new Set(g.rows.map(r => bkKind(r.v.kind)))].sort((a, b) => (a === bkKind('interest')) - (b === bkKind('interest'))), count = on.length && on.length < g.rows.length ? t('bk_gruppe_von', on.length, g.rows.length) : t('bk_gruppe', g.rows.length);
   const sums = kinds.length > 1 ? kinds.map(k => `<span class="nowrap">${esc(k)} ${F(Math.round(of.filter(r => bkKind(r.v.kind) === k).reduce((a, r) => a + r.b * 100, 0)) / 100)}</span>`).join(' · ') : '';
   const cats = [...new Set(g.rows.map(r => r.v.category).filter(Boolean))], about = [v.rule, ...cats.map(CP)].filter(Boolean).map(esc).join(' · '), pill = g.rows.some(r => r.v.note) ? ` <span class="pill warn">${t('bk_pruefen')}</span>` : '';
   const disc = `<button class="disc" aria-expanded="${open}" title="${esc(t(open ? 'cf_zuklappen' : 'cf_aufklappen'))}" aria-label="${esc(name + ', ' + count)}">${open ? '▾' : '▸'}</button>`;
+  const when = made ? g.rows.map(r => r.v.created || '').sort() : [], last = when[when.length - 1] || '', mixed = when[0] !== last;          // (made at different times: the last)
   const box = pick ? `<td class="c"><input type="checkbox" class="bk-gon" title="${esc(t('bk_gruppe_on_tip'))}" aria-label="${esc(name + ', ' + count)}"></td>` : '', sign = sum < 0 ? 'neg' : 'pos';
   return `<tr class="bk-g" data-ex="bookings.list.group" data-group="${esc(g.key)}">` + (umsNarrow()
-    ? `${box}<td>${bkLine1(`${disc}${esc(name)}${pill}`, F(sum), sign)}${bkLine2([count, bkSpan(from, to), ed && cats.length ? '' : kinds.map(esc).join(', ')])}${ed && about ? bkLine2([esc(v.rule || ''), esc(cats.map(c => c.split(' / ').pop()).join(', '))]) : ''}</td>`
-    : `${box}<td class="nowrap">${disc}${FD(from)}${from === to ? '' : `<div class="small muted">– ${FD(to)}</div>`}</td><td class="bk-acct">${acctCell(name, v.account_id)}</td><td class="bk-art">${kinds.map(esc).join(', ')}</td><td class="num ${sign}">${F(sum)}</td><td>${count}${pill}${sums ? ` <span class="small muted">${sums}</span>` : ''}${about ? `<div class="small muted">${about}</div>` : ''}</td>${cols > 5 ? '<td></td>' : ''}`) + '</tr>';
+    ? `${box}<td>${bkLine1(`${disc}${esc(name)}${pill}`, F(sum), sign)}${bkLine2([count, bkSpan(from, to), ed && cats.length ? '' : kinds.map(esc).join(', '), bkMadeAt(last)])}${ed && about ? bkLine2([esc(v.rule || ''), esc(cats.map(c => c.split(' / ').pop()).join(', '))]) : ''}</td>`
+    : `${box}<td class="nowrap">${disc}${FD(from)}${from === to ? '' : `<div class="small muted">– ${FD(to)}</div>`}</td>${made ? `<td class="nowrap">${bkMade(last)}${last && mixed ? `<div class="small muted">${t('bk_zuletzt')}</div>` : ''}</td>` : ''}<td class="bk-acct">${acctCell(name, v.account_id)}</td><td class="bk-art">${kinds.map(esc).join(', ')}</td><td class="num ${sign}">${F(sum)}</td><td>${count}${pill}${sums ? ` <span class="small muted">${sums}</span>` : ''}${about ? `<div class="small muted">${about}</div>` : ''}</td>${cols > 5 ? '<td></td>' : ''}`) + '</tr>';
 }
 // a row's attributes in a group: folded away with it
 const bkIn = g => g.key ? ` data-in="${esc(g.key)}"${BOOK.open.has(g.key) ? '' : ' hidden'}` : '';
@@ -7279,10 +7312,10 @@ const bkLine1 = (what, sum, sign) => `<div class="bk-l1"><span>${what}</span><sp
 const bkLine2 = (parts, acts = '') => `<div class="bk-l2"><span class="small muted">${parts.filter(Boolean).join(' · ')}</span>${acts}</div>`;
 const bkWhat = s => esc(s).replace(/(\d) (?=[€%])/g, '$1\u00a0');          // (an amount and its sign stay on one line)
 const bkSpan = (a, b) => a === b ? FDS(a) : `<span class="nowrap">${String(a).slice(0, 4) === String(b).slice(0, 4) ? FDS(a).slice(0, LANG === 'en' ? 5 : 6) : FDS(a)} – ${FDS(b)}</span>`;          // "01.01. – 01.11.26"
-function bkTwo(g, what, sum, sign, day, v, category = '', acts = '') {
+function bkTwo(g, what, sum, sign, day, v, category = '', acts = '', more = '') {
   const kind = esc(bkKind(v.kind) || '');
-  return g.key ? bkLine1(`${day} · ${kind}`, sum, sign) + bkLine2([what], acts)
-    : bkLine1(what, sum, sign) + bkLine2([day, esc(acctShort(v.account_name || v.account, v.account_id)), kind, esc(String(category || '').split(' / ').pop())], acts);
+  return g.key ? bkLine1(`${day} · ${kind}${more ? ` · <span class="small muted nowrap">${more}</span>` : ''}`, sum, sign) + bkLine2([what], acts)
+    : bkLine1(what, sum, sign) + bkLine2([day, esc(acctShort(v.account_name || v.account, v.account_id)), kind, esc(String(category || '').split(' / ').pop()), more], acts);
 }
 function vBuchungen(runs) {
   BOOK.runs = runs;
@@ -7341,18 +7374,22 @@ function vBuchungen(runs) {
   }
   // what Kontor made in MoneyMoney: the bookings carrying its mark
   const ang = runs.created_at || [];
-  h += `<h2 data-ex="bookings.created">${t('angelegt_titel')} <span class="x">${ang.length}</span></h2>`
-    + (ang.length ? `<div class="wrap auto bk-made" data-ex="bookings.created"><table class="plain bk-table"><thead><tr>${slim ? headM : `<th>${t('datum')}</th><th>${t('konto_2')}</th><th class="bk-art">${t('art')}</th><th class="num">${t('betrag')}</th><th>${t('text')}</th><th>${t('markierung')}</th>`}</tr></thead><tbody>`
-      + bkGroups('made', ang.slice(0, 300).map(v => ({v, b: v.amount}))).map(g => (g.key ? bkGroupRow(g, {cols: 6}) : '') + g.rows.map(({v, b}) => { const what = `<span class="v">${bkWhat(v.purpose || v.counterparty)}</span>`, sign = b < 0 ? 'neg' : 'pos';
-        return `<tr${bkIn(g)}>` + (slim ? `<td>${bkTwo(g, what, F(b), sign, FDS(v.date), v)}</td></tr>`
-          : `<td style="white-space:nowrap">${FD(v.date)}</td><td class="bk-acct">${g.key ? '' : acctCell(v.account, v.account_id)}</td><td class="bk-art">${esc(bkKind(v.kind))}</td><td class="num ${sign}">${F(b)}</td><td>${what}</td><td class="small muted nowrap">${esc(v.mark)}</td></tr>`); }).join('')).join('')
+  const made1 = `<th><div class="bk-l1"><span>${bkTh('date', t('datum'))} ${bkTh('created', t('bk_angelegt'))}</span><span>${t('betrag')}</span></div></th>`;
+  h += `<h2 data-ex="bookings.created">${t('angelegt_titel')} <span class="x">${runs.created_n ?? ang.length}</span></h2>`
+    + (ang.length ? `<div class="wrap auto bk-made" data-ex="bookings.created"><table class="plain bk-table"><thead><tr>${slim ? made1 : `<th${bkAria('date')}>${bkTh('date', t('datum'))}</th><th${bkAria('created')}>${bkTh('created', t('bk_angelegt'))}</th><th>${t('konto_2')}</th><th class="bk-art">${t('art')}</th><th class="num">${t('betrag')}</th><th>${t('text')}</th><th>${t('markierung')}</th>`}</tr></thead><tbody>`
+      + bkGroups('made', ang.slice(0, 300).map(v => ({v, b: v.amount}))).map(g => (g.key ? bkGroupRow(g, {cols: 6, made: true}) : '') + g.rows.map(({v, b}) => { const what = `<span class="v">${bkWhat(v.purpose || v.counterparty)}</span>`, sign = b < 0 ? 'neg' : 'pos';
+        return `<tr${bkIn(g)}>` + (slim ? `<td>${bkTwo(g, what, F(b), sign, FDS(v.date), v, '', '', !g.key ? bkMadeAt(v.created) : g.rows.every(r => r.v.created === v.created) ? '' : bkMade(v.created))}</td></tr>`          // (all at once: the group's row says when; else each its time alone, as the headings above name it)
+          : `<td style="white-space:nowrap">${FD(v.date)}</td><td class="nowrap">${bkMade(v.created)}</td><td class="bk-acct">${g.key ? '' : acctCell(v.account, v.account_id)}</td><td class="bk-art">${esc(bkKind(v.kind))}</td><td class="num ${sign}">${F(b)}</td><td>${what}</td><td class="small muted nowrap">${esc(v.mark)}</td></tr>`); }).join('')).join('')
       + `</tbody></table></div>` : `<div class="muted small" data-ex="bookings.created">${t('keine_angelegt')}</div>`);
-  // not booked: the proposals you chose not to book (kept in the settings) -- "Propose again" takes one off the list
-  const rej = runs.not_book || [];
-  if (rej.length) h += `<details class="calc" id="nb-list" data-keep="bk-nb" data-ex="bookings.rejected"${keepOpen('bk-nb')}><summary>${t('nicht_gebucht_titel')} (${rej.length})</summary><div class="wrap auto"><table class="plain bk-nb"><tbody>`
-    + rej.map(v => { const id = String(v.key || '').split('|')[0], sum = v.amount != null ? F(v.amount) : '', back = `<button class="secondary small re-book" data-key="${esc(v.key)}" title="${esc(t('wieder_vorschlagen_tip'))}">${t('wieder_vorschlagen')}</button>`;
-      return slim ? `<tr><td>${bkTwo({key: ''}, esc(v.text || v.rule || ''), sum, '', FDS(v.date), {...v, account_id: id}, '', back)}</td></tr>`
-        : `<tr><td style="white-space:nowrap">${FD(v.date)}</td><td>${acctCell(v.account || '', id)}</td><td>${esc(bkKind(v.kind) || '')}</td><td class="num">${sum}</td><td class="small">${esc(v.text || '')}<div class="small muted">${esc(v.rule || '')}</div></td><td>${back}</td></tr>`; }).join('') + '</tbody></table></div></details>';
+  // not booked: the proposals you chose not to book and what you deleted in MoneyMoney (kept in the settings) -- "Propose again"
+  // takes one off the list, or all those deleted at once
+  const rej = runs.not_book || [], del = rej.filter(v => v.how === 'deleted').length;
+  const gone = v => v.how === 'deleted' ? ` <span class="pill neutral" title="${esc(t('bk_geloescht_tip', fmtZeit(v.since)))}">${t('bk_geloescht')}</span>` : '';
+  if (rej.length) h += `<details class="calc" id="nb-list" data-keep="bk-nb" data-ex="bookings.rejected"${keepOpen('bk-nb')}><summary>${t('nicht_gebucht_titel')} (${rej.length})</summary>`
+    + (del > 1 ? `<div class="actions"><button id="re-book-all" class="secondary small" title="${esc(t('bk_geloeschte_wieder_tip', del))}">${t('bk_geloeschte_wieder')}</button></div>` : '')
+    + `<div class="wrap auto"><table class="plain bk-nb"><tbody>` + rej.filter((v, i) => v.how !== 'deleted' || i < 300 + rej.length - del).map(v => { const id = String(v.key || '').split('|')[0], sum = v.amount != null ? F(v.amount) : '', back = `<button class="secondary small re-book" data-key="${esc(v.key)}" title="${esc(t('wieder_vorschlagen_tip'))}">${t('wieder_vorschlagen')}</button>`;
+      return slim ? `<tr><td>${bkTwo({key: ''}, esc(v.text || v.rule || '') + gone(v), sum, '', FDS(v.date), {...v, account_id: id}, '', back)}</td></tr>`
+        : `<tr><td style="white-space:nowrap">${FD(v.date)}</td><td>${acctCell(v.account || '', id)}</td><td>${esc(bkKind(v.kind) || '')}</td><td class="num">${sum}</td><td class="small">${esc(v.text || '')}${gone(v)}<div class="small muted">${esc(v.rule || '')}</div></td><td>${back}</td></tr>`; }).join('') + '</tbody></table></div></details>';
   return h;
 }
 
@@ -14885,7 +14922,7 @@ async function route() {
       else if (S.tab === 'balance') { await pixLoad(); h = vBilanz(); }
       else if (S.tab === 'cashflow') h = vKapitalfluss(false);
       else if (S.tab === 'planning') h = planError() + vKapitalfluss(true);          // (settings that cannot be calculated: Kontor's standard is shown, and said)
-      else if (S.tab === 'bookings') { const runs = await api('/api/runs'); if (ROUTE_SEQ !== myRoute) return; h = vBuchungen(runs); }          // (an answer overtaken by a newer draw: not kept over it -- the page stood on the check before)
+      else if (S.tab === 'bookings') { const runs = await bkRuns(); if (ROUTE_SEQ !== myRoute) return; h = vBuchungen(runs); }          // (an answer overtaken by a newer draw: not kept over it -- the page stood on the check before)
       else if (S.tab === 'tax') h = vSteuer();
       else if (S.tab === 'accounting') h = await vBuchhaltung(S.sub);
       else if (S.tab === 'properties') h = vImmobilien(S.sub);
@@ -15375,6 +15412,12 @@ function bind(main) {
     // open and in its place, so several can be proposed again one after the other
     try { b.disabled = true; await api('/api/bookings/restore', {key: b.dataset.key}); toast(t('wieder_vorgeschlagen'), 3000); await routeKeeping('#nb-list'); nbRefresh(); } catch (e) { b.disabled = false; toast(e.message, 5000); }
   }));
+  const all = $('#re-book-all', main); if (all) all.addEventListener('click', async () => {
+    try { all.disabled = true; await api('/api/bookings/restore', {deleted: true}); toast(t('wieder_vorgeschlagen'), 3000); await routeKeeping('#nb-list'); nbRefresh(); } catch (e) { all.disabled = false; toast(e.message, 5000); }
+  });
+  // (drawn anew: the heading keeps its place and the focus -- the keyboard sorts on)
+  $$('.bk-made .th-sort', main).forEach(b => b.addEventListener('click', async () => { const by = b.dataset.sort; bkSortBy(by); await routeKeeping('.bk-made');
+    const now = $(`.bk-made .th-sort[data-sort="${by}"]`); if (now) now.focus({preventScroll: true}); }));
   // only what the approval list depends on: the accounts of the rules read again, the list planned again (nothing booked)
   const rf = $('#bk-refresh', main); if (rf) rf.addEventListener('click', async () => {
     if (SYNC.busy) return;

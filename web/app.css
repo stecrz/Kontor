@@ -449,7 +449,7 @@ details.co-card > summary { list-style:none; cursor:pointer; gap:10px; padding:1
 .bk-table tr.off td:not(:first-child) { opacity:.45; } .bk-table tr.gone td.num .v { text-decoration:line-through; }
 .bk-table td { text-wrap:pretty; } .bk-table .e { display:none; } .bk-table tr.editing .e { display:inline-block; } .bk-table tr.editing .v { display:none; }
 .bk-table .bk-b { width:120px; text-align:right; } .bk-table .bk-z { min-width:260px; width:100%; } .bk-table .bk-d { width:140px; }
-.bk-table td.nowrap { white-space:nowrap; } .bk-table button.icon { font-size:13px; color:var(--muted); padding:3px 6px; } .bk-table button.icon:hover { color:var(--fg); } .bk-table .bk-rej:hover { color:var(--neg); }
+.bk-table .nowrap { white-space:nowrap; } .bk-table button.icon { font-size:13px; color:var(--muted); padding:3px 6px; } .bk-table button.icon:hover { color:var(--fg); } .bk-table .bk-rej:hover { color:var(--neg); }
 .savebar { position:sticky; bottom:0; z-index:4; display:flex; align-items:center; gap:12px; padding:12px 0; margin-top:6px; background:var(--bg); border-top:1px solid var(--line); }
 .savebar .sp { flex:1; } .savebar button { white-space:nowrap; flex-shrink:0; }
 .switch.off { opacity:.5; cursor:default; }
@@ -1464,7 +1464,7 @@ details.ka-done { margin:6px 0 4px; } details.ka-done > summary { margin-bottom:
    the row's details (transactions) */
 .wrap.auto.bk-made { max-height:420px; }
 /* almost equal bookings in one row that unfolds; its bookings below it, a little in */
-tr.bk-g { cursor:pointer; } .bk-table .disc { width:14px; padding:0; text-align:left; font-size:10px; vertical-align:1px; } .bk-g td.nowrap .small { padding-left:14px; } .bk-table td.bk-acct { min-width:180px; }
+tr.bk-g { cursor:pointer; } .bk-table .disc { width:14px; padding:0; text-align:left; font-size:10px; vertical-align:1px; } .bk-g .disc ~ .small { padding-left:14px; } .bk-table td.bk-acct { min-width:180px; }
 .bk-table tr[data-in] td { background:var(--sub); } .bk-table tr[data-in] td:first-child:not(.c), .bk-table tr[data-in] td.c + td { padding-left:23px; }
 .bk-l1, .bk-l2 { display:flex; gap:10px; align-items:baseline; justify-content:space-between; } .bk-l1 > :first-child, .bk-l2 > :first-child { flex:1 1 0; min-width:0; } .bk-l1 .num { white-space:nowrap; font-variant-numeric:tabular-nums; } .bk-l1 .pos { color:var(--pos); } .bk-l1 .neg { color:var(--neg); }
 /* a column's heading orders the list (as in Finder): the heading's own look, its chevron only on the column in use */

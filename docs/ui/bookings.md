@@ -47,8 +47,8 @@ gespiegelt von <account>"; counter booking "<payment's text> · Gegenbuchung zu 
 gets (in a row that unfolds: named in that row).
 Tags: "geändert" = changed here, not booked yet; "angepasst" = amount recalculated because another booking was left out or changed
 (the next value adjustment, for loans the later interest, makes up for it); "neu" = added by that recalculation (the difference that
-would otherwise stay open); "älter" (fully automatic mode only) = dated before the last check – backdated, or deleted again in
-MoneyMoney – or interest building on it: booked only with approval; "prüfen" = Kontor wants a look first, the line below says why
+would otherwise stay open); "älter" (fully automatic mode only) = dated before the last check – backdated, or proposed again
+after it was deleted in MoneyMoney – or interest building on it: booked only with approval; "prüfen" = Kontor wants a look first, the line below says why
 (a rule from the assistant or a backup not yet confirmed, a hand-entered booking that may be the counterpart of a mirror, or a
 booking of the amount in a counter booking's target that belongs to no payment, up to 31 days away) –
 starts unticked; "entfällt" = not needed any more with the selection (the balance is right already); "wartet" = interest waiting
@@ -63,7 +63,8 @@ meanwhile so nothing was booked, a category missing in MoneyMoney (booked withou
 another one in MoneyMoney by now or gone (named as the user saw it: name, day, amount), or the category no longer exists there
 (named) – dropped, to be assigned again. These stay through every further sync until the user has opened Kategorisieren (which
 shows them above its list as well) at the Mac or on an added iPhone that may change things; the first sync after that lets them go.
-Below them, in blue, what only waits – nothing to do, so no dot beside "Autobuchungen" in the sidebar: a mirrored booking that
+Below them, in blue, what needs nothing done, so no dot beside "Autobuchungen" in the sidebar: how many bookings of Kontor's the last
+check found deleted in MoneyMoney (not proposed again: bookings.rejected), and what only waits – a mirrored booking that
 waits until it is clear which transfer it belongs to ("wartet, bis klar ist, zu welcher Überweisung sie gehört … längstens bis
 <day> …": a payment between two areas, mirrored on the day its money comes into the other bank account; a booking of a transfer it
 may belong to may still be missing on one of the bank accounts – at most five days after the latest of them (a later booking of the
@@ -73,17 +74,24 @@ counterpart waits with it).
 
 ## bookings.created — Von Kontor angelegt N
 The bookings in MoneyMoney that carry Kontor's mark (bookings as Kontor makes them: no counterparty account, no booking text – not a
-bank payment whose sender wrote such a mark into its text) – read from MoneyMoney at every sync (Kontor keeps no list of its own), newest
-first; N = how many (at most 500; the table shows 300). Many of one loan or participation stand in one row that unfolds, with their
-sum, as in the list above. Columns (on the iPhone two lines, without the mark): Datum, Konto (area below), Art (from the mark), Betrag (as it stands
-in MoneyMoney now – a change made there counts), Text (purpose without the mark, else the counterparty), Markierung: #kontor-tx-<id>
+bank payment whose sender wrote such a mark into its text) – read from MoneyMoney at every sync; N = how many (the table shows the
+first 300 in the order chosen). Many of one loan or participation stand in one row that unfolds, with their sum, as in the list
+above. Sorted by booking day, newest first; the headings "Datum" and "Angelegt" sort by the other or turn the order round (kept on
+this device). Sorted by "Angelegt", one row holds only bookings made in the same minute. Columns (on the iPhone two lines, without the
+mark): Datum = the booking day; Angelegt = day and time Kontor wrote it into MoneyMoney ("–" = not known: made before Kontor kept it,
+never guessed; the day alone where only that is known; in a row that unfolds the latest of them, "zuletzt" below when they differ; on the iPhone its bookings then name theirs after day and kind);
+those of unknown time count as the oldest. Konto (area below), Art (from the mark), Betrag (as it stands in MoneyMoney now – a change made there counts), Text (purpose without the mark, else the counterparty), Markierung: #kontor-tx-<id>
 = repayment for the payment with that MoneyMoney id; #kontor-zins-2026-10 = interest for that month; #kontor-wert-20261104-1 = value
 adjustment of that day; #kontor-gk-<id> = mirror of the booking with that id; #kontor-gb-<id> = counter booking of the payment with that id.
 
 ## bookings.rejected — Nicht gebucht (N)
-Bookings the user decided not to book (✕), newest first; N = how many. Kept in the settings (so also in backups), never booked
-while listed. Columns: Datum, Konto (area below), Art, Betrag (€ as shown when rejected), text without mark with the rule's name
-below, and "Wieder vorschlagen" (takes it off the list; if still needed it waits for approval again). A row the list showed only
+Bookings the user does not want: turned down (✕), or booked by Kontor and deleted by the user in MoneyMoney since (pill "in MoneyMoney
+gelöscht": noticed at a sync, amount and day as last read there); newest first; N = how many (the table shows all turned down with ✕ and at least the newest 300 deleted). Kept in the
+settings (so also in backups), never booked while listed; one that is in MoneyMoney again leaves the list by itself. Kontor itself can
+delete nothing in MoneyMoney (its interface has no way to). A value adjustment deleted or turned down is not made up on its day: the
+next one is that much larger, so the participation's value is right again. Columns: Datum, Konto (area below), Art, Betrag (€ as shown when rejected), text without mark with the rule's name
+below, and "Wieder vorschlagen" (takes it off the list; if still needed it waits for approval again); with two or more deleted in
+MoneyMoney, "Gelöschte wieder vorschlagen" above the table does so for all of these at once. A row the list showed only
 after other bookings were left out ("neu") is kept as that recalculation showed it. An entry kept with its mark alone (rejected so
 in earlier versions) is named by what the mark says: account, kind and – for a value adjustment – its day; its amount and text
 stay empty (unknown, not estimated).

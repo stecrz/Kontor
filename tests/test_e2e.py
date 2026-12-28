@@ -2216,6 +2216,12 @@ class AppTests(_AppBase):
         txs.remove(wert)                                                    # deleted in MoneyMoney
         acc = next(a for a in MockBridge.state["accounts"] if a["uuid"] == wert["accountUuid"]); acc["balance"][0][0] = round(acc["balance"][0][0] - wert["amount"], 2)
         MockBridge.reads.clear(); n_txs = len(txs); n_hist = len(self.store.load("state.json")["history_source"])
+        key = wert["accountUuid"] + "|" + TAG_RE.search(wert["purpose"]).group(0)
+        code, r = self.call("/api/bookings/refresh", {})                     # not proposed again: as if turned down with ✕ (user 2026-12-28)
+        self.assertEqual(code, 200); self.assertEqual((r["status"], r["wartend"]), ("ok", 0))
+        self.assertEqual([(x["key"], x["how"]) for x in self.app.config["not_book"]], [(key, "deleted")])
+        self.assertEqual(self.call("/api/bookings/restore", {"key": key})[0], 200)               # "Wieder vorschlagen"
+        MockBridge.reads.clear()
         code, r = self.call("/api/bookings/refresh", {})
         self.assertEqual(code, 200); self.assertEqual((r["status"], r["wartend"]), ("ok", 1))
         reads = set(MockBridge.reads)

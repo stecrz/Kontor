@@ -49,9 +49,11 @@ import test_worlds                    # noqa: E402  (the module: its cases do no
 import core                           # noqa: E402
 import fake_llama                     # noqa: E402
 import leases                         # noqa: E402
+import made                           # noqa: E402
 import service                        # noqa: E402
 import categorize                     # noqa: E402
 from mm_bridge import MoneyMoneyLocked, MoneyMoneyNotRunning  # noqa: E402
+from model import Ledger, marks_in, own_marks  # noqa: E402
 import assistant as A                 # noqa: E402
 import realestate                     # noqa: E402
 import valuation                      # noqa: E402
@@ -654,6 +656,42 @@ def check_vat_planned_once(t, run):
             t.assertEqual(bool(new[k]["plan"].get("vat")), abs(each) >= 0.005, (aid, k))
 
 
+def check_made(t, run):
+    """What Kontor made in MoneyMoney: every order holds the same bookings, in their order, and all that carry its mark; and of any of
+    them gone from MoneyMoney exactly those count as deleted (made.look) -- none where its account is not in the read, none when the
+    newest payments of the banks are gone with them (an older database restored)."""
+    led, lists = run.app.ledger, []
+    mine = sorted((x.account_uuid, x.booking_date.isoformat(), round(x.amount * 100)) for x in led.txs if own_marks(x))
+    for by in ("date", "created"):
+        for way in ("desc", "asc"):
+            code, r = run.call("/api/runs?sort=%s&dir=%s" % (by, way))
+            t.assertEqual((code, r["created_n"], len(r["created_at"])), (200, len(mine), min(500, len(mine))))
+            at = [x[by] for x in r["created_at"]]
+            t.assertEqual(at, sorted(at, reverse=way == "desc"), "not in the order asked for: %s %s" % (by, way))
+            lists.append(sorted((x["account_id"], x["date"], round(x["amount"] * 100)) for x in r["created_at"]))
+    if len(mine) <= 500:
+        t.assertEqual(lists, [mine] * 4, "sorted, other bookings")
+    doc, gone = made.look(None, led)
+    t.assertEqual((gone, made.look(doc, led)), ([], (doc, [])), "looked at twice, something counts as deleted")
+    keys = made.in_moneymoney(led)
+    if not keys:
+        return
+    rnd = random.Random(len(led.txs))
+    off = set(rnd.sample(sorted(keys), rnd.randint(1, len(keys))))
+    marks = {tuple(k.split("|")) for k in off}
+    left = [x for x in led.txs if not any((x.account_uuid, m) in marks for m in marks_in(x.purpose))]
+    new, gone = made.look(doc, Ledger(led.accounts, left))
+    t.assertEqual({e["key"] for e in gone}, off, "not exactly what was deleted")
+    t.assertEqual(set(made.items(new)), set(keys) - off)
+    acc = min(off).partition("|")[0]
+    part = Ledger({u: a for u, a in led.accounts.items() if u != acc}, [x for x in left if x.account_uuid != acc])
+    if acc not in {x[1] for x in doc.get("top") or []}:
+        t.assertEqual({e["key"] for e in made.look(doc, part)[1]}, {k for k in off if k.partition("|")[0] != acc}, "an account not read, its bookings deleted")
+    if doc.get("top"):
+        cut = min(x[0] for x in doc["top"])
+        t.assertEqual(made.look(doc, Ledger(led.accounts, [x for x in led.txs if 0 < x.id < cut]))[1], [], "an older database, something deleted")
+
+
 def check_requests(t, run, ds):
     for path in get_requests(run.w, ds):
         raw = "/export/" in path or "/package/" in path
@@ -671,6 +709,7 @@ def check_requests(t, run, ds):
             t.assertNotIn("proposals", st[key], key)
     if isinstance(st.get("last_run"), dict) and "proposals" in lr:
         t.assertEqual(st["last_run"]["proposals_n"], len(lr["proposals"]))
+    check_made(t, run)
     # transactions: each in its account's currency, the sum in euros only, other currencies apart
     cur = {a["uuid"]: a["currency"] for a in run.w.accounts}
     code, r = run.call("/api/transactions?limit=5000")

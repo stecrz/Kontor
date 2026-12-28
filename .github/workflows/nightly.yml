@@ -175,6 +175,7 @@ jobs:
           - {name: "Sicherheitslage (Fehlversuche, Sicherung, FileVault, unbenutztes iPhone) · feste + neue Fälle", tests: "tests/test_reminders.py -k random_safety", fixed: "1000", minutes: "5"}
           - {name: "Kontostände aus Tabellen (jede Form, Schreibweise, Notizspalte: genau gelesen oder abgelehnt, nie falsch) · feste + neue Fälle", tests: "tests/test_history_import.py -k random_tables", fixed: "1000", minutes: "5"}
           - {name: "Kontoauszüge Buchung für Buchung (mehrere Stände je Tag, älteste oder neueste zuerst: der letzte des Monats zählt) · feste + neue Fälle", tests: "tests/test_history_import.py -k random_accounts_by_the_day", fixed: "1000", minutes: "5"}
+          - {name: "In MoneyMoney gelöscht (was als gelöscht zählt, ältere Datenbank, gespiegelte Buchung von Hand ersetzt) · feste + neue Fälle", tests: "tests/test_made.py -k random_deleted", fixed: "1000", minutes: "5"}
           - {name: "Aktionsprotokoll (Zufallsfolgen: jede Aktion genau einmal, Summen auf den Cent) · feste + neue Fälle", tests: "tests/test_journal.py -k adds_up", fixed: "400", minutes: "5"}
           - {name: "Tilgung zu Zahlung (von Hand gebucht: so viele Paare wie möglich, nie doppelt gebucht, gegen Durchprobieren) · feste + neue Fälle", tests: "tests/test_rules.py -k random_payments_and_bookings", fixed: "1000", minutes: "5"}
     steps:

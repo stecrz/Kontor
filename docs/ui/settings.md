@@ -350,7 +350,7 @@ a backup can also be made from an added iPhone (Face ID) -- then without the ass
 
 ### settings.backup.backup — Sicherung
 For the user: everything to restore Kontor on a new Mac or after a reset – settings, areas, rules, properties, planning,
-categories and assignments, month-end balances, the receipt index, the assistant's memory (only in a backup made at the Mac); not the transactions (they come from
+categories and assignments, month-end balances, the receipt index, when Kontor made its bookings, the assistant's memory (only in a backup made at the Mac); not the transactions (they come from
 MoneyMoney), receipt files, conversations, the keys for Tavily and Claude or Kontor's password. Encrypted with a password of its own (typed twice,
 never stored).
 

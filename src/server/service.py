@@ -70,6 +70,8 @@ import distributions
 import service_charges
 import leases
 import letters
+import made as made_file
+from made import bookings as kontor_bookings
 import area_report
 import area_report_pdf
 import pdf_fonts
@@ -116,7 +118,7 @@ from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_
 from report import ROLES, account_balance_series, account_months, account_roles, depot_before, apply_plan, merged_accounts, merged_cashflow, role_label
 from report import fold_text, PLAN_AREA_METHODS, PLAN_METHODS, PLAN_MODELS, PLAN_SIDES, plan_defaults, plan_one_off, plan_rule, plan_sec
 from report import _event_months, FIN_GROUPS, MONTH_KEY, PARTNERSHIPS, PLAN_RATE_MAX, PLAN_RATE_MIN, RUN, area_form, foreign_currency, may_pay_tax, no_nan, pays_vat, plan_settings, reader, shareholder_ids
-from model import month_end, month_key, own_marks, part as share_of
+from model import month_end, month_key, part as share_of
 from rules import Seen, TAG_RE, bkey as rules_bkey, plan_all as plan_rules
 from storage import DAMAGED as storage_damaged, Store, StoreDamaged, StoreError, StoreLocked, plain_copy, _names as storage_names, _remove as _remove_quietly
 from excel import DATE, INT, Fmt, Sheet, money, workbook
@@ -2431,8 +2433,9 @@ def held_keys(raw: Any) -> Optional[List[str]]:
     return [rules_bkey(k.partition("|")[0], k.partition("|")[2]) for k in raw]
 
 
-def restore_bookings(app: "App", keys: List[str]) -> int:
+def restore_bookings(app: "App", keys: Iterable[str]) -> int:
     """"Propose again": off the list of bookings not to book -- the next check proposes them if they are still needed."""
+    keys = set(keys)
     with RULES_LOCK:
         cfg = copy.deepcopy(app.config)
         before = len(cfg.get("not_book") or [])
@@ -2442,23 +2445,9 @@ def restore_bookings(app: "App", keys: List[str]) -> int:
     return before - len(cfg["not_book"])
 
 
-def kontor_bookings(ledger) -> List[dict]:
-    """The bookings Kontor has made in MoneyMoney: those carrying its mark (#kontor-...) in the purpose -- bookings as Kontor
-    makes them (model.own_marks: never a bank's payment whose sender wrote such a mark into its text). Newest first."""
-    out: List[dict] = []
-    if ledger is None:
-        return out
-    kinds = {"tx": "repayment", "zins": "interest", "wert": "value", "gk": "mirror", "gb": "counter"}
-    for t in ledger.txs:                                 # the ledger holds no planned bookings (Ledger.without_planned)
-        ms = own_marks(t)
-        if not ms or getattr(t, "planned", False):
-            continue
-        acc = ledger.accounts.get(t.account_uuid)
-        k = ms[0].split("-")[1] if ms[0].count("-") >= 2 else ""
-        out.append({"date": t.booking_date.isoformat(), "account": acc.name if acc else "", "account_id": t.account_uuid, "kind": kinds.get(k, k), "amount": round(t.amount, 2),
-                    "counterparty": t.name, "purpose": TAG_RE.sub("", t.purpose).strip(" ·"), "mark": ms[0]})
-    out.sort(key=lambda x: (x["date"], x["mark"]), reverse=True)
-    return out
+def restore_deleted(app: "App") -> int:
+    """"Gelöschte wieder vorschlagen": every booking you deleted in MoneyMoney off the list at once -- what you turned down with ✕ stays."""
+    return restore_bookings(app, [str(x.get("key")) for x in app.config.get("not_book") or [] if x.get("how") == made_file.HOW])
 
 
 def accounting_areas(app: "App") -> Dict[str, str]:
@@ -3038,7 +3027,9 @@ class App:
                     "own_data": lambda: (self.ledger, self.config, self.dataset(), self.umsatzliste(), self.categories_raw,          # what never goes out in an internet search
                                          dict({k: (self.store.load("state.json", {}) or {}).get(k) for k in ("last_run", "history")},         # (bookings waiting, balances typed in
                                               **self._books_known())),                                                                         # and what the companies' books say)
-                    "bookings": lambda: {"made": kontor_bookings(self.ledger)[:500], "held_back": len(self.config.get("not_book") or []),
+                    "bookings": lambda: {"made": kontor_bookings(self.ledger, self.store.load_shared(made_file.FILE, None))[:500],
+                                         "held_back": len(self.config.get("not_book") or []),
+                                         "deleted": sum(1 for x in self.config.get("not_book") or [] if x.get("how") == made_file.HOW),
                                          "runs": list(reversed((self.store.load("state.json", {}) or {}).get("history_source", [])))[:6]}})
             return self._assistant
 
@@ -4748,7 +4739,7 @@ class App:
                 self.run_step = {"step": name, "n": n, "date_from": of}
             # the report follows in the background: the bookings and the approval list are there at once
             res = run_once(self.store, config or self.config, date.today(), d, force, self.bridge_factory, with_report, base=self.ledger, full=full,
-                           approve=approve, report=False, progress=step)
+                           approve=approve, report=False, progress=step, deleted=self.notice_deleted)
             log.info("Run finished: %s (%.1f s)", res.get("status") or "?", time.time() - t0)
             self.last_run_at = time.time()
             ledger = res.pop("_ledger", None)
@@ -4803,10 +4794,38 @@ class App:
         a = self.ledger.accounts.get(account) if self.ledger is not None else None
         return (a.currency if a is not None else "") or "EUR"
 
+    def notice_deleted(self, ledger: Ledger, config: dict) -> Tuple[dict, int]:
+        """MoneyMoney just read, before the rules plan on it: Kontor's own bookings as they stand there now are kept (made.py), and
+        one you deleted there since is not proposed again -- it goes to "Nicht gebucht" as if turned down (settings: not_book), one
+        that is there again leaves that list. Returns the settings to plan with and how many were deleted. Anything going wrong
+        here: the sync goes on as if nothing had been deleted."""
+        try:
+            doc = self.store.load(made_file.FILE, None)
+            known = None if doc else made_file.from_journal((self.store.load_shared(journal.FILE, {}) or {}).get("entries") or [], ledger)
+            new, gone = made_file.look(doc, ledger, known)
+            there = made_file.in_moneymoney(ledger)
+            rows = [dict(not_booked_entry(made_file.row_of(e, ledger), e["key"]), how=made_file.HOW) for e in gone]
+
+            def follow(cfg: dict) -> dict:
+                held = [x for x in cfg.get("not_book") or [] if x.get("key") not in there]
+                mine = {x.get("key") for x in held}
+                return dict(cfg, not_book=held + [r for r in rows if r["key"] not in mine])
+            with RULES_LOCK:                              # (saved first: stopped in between, the next sync notices them once more)
+                if rows or any(x.get("key") in there for x in self.config.get("not_book") or []):
+                    self.save_config(follow(copy.deepcopy(self.config)))
+            if new != doc:
+                self.store.save(made_file.FILE, new)
+            if rows:
+                log.info("%d booking(s) deleted in MoneyMoney -- not proposed again", len(rows))
+            return follow(config), len(rows)
+        except Exception as e:                            # noqa: BLE001 - what is booked is read from MoneyMoney itself
+            log.warning("Kontor's bookings not compared with the last look (%s)", type(e).__name__)
+            return config, 0
+
     def _note_bookings(self, made: Optional[tuple], ledger: Optional[Ledger]) -> None:
         """What the booking rules booked in this run, into the journal -- approved by you, or by themselves as you set it. One that
         MoneyMoney refused or did not answer in time is kept (state.json: BOOKING_TRIED) until a read shows its mark: booked after
-        all, it is noted then; booked anew by another run, it is that run's."""
+        all, it is noted then; booked anew by another run, it is that run's. When each was made is kept as well (made.py)."""
         done, tried, auto = made or ([], [], False)
         key = lambda r: "%s|%s" % (r["account_id"], r["tag"])
         try:
@@ -4817,7 +4836,7 @@ class App:
                 mine = {key(r) for r in done}
                 late = [e for k, e in kept.items() if k in there and k not in mine]
                 box = {k: e for k, e in kept.items() if k not in there and k not in mine}
-                box.update({key(r): {"row": {f: r[f] for f in ("date", "counterparty", "amount", "account_id", "text")}, "auto": auto} for r in tried})
+                box.update({key(r): {"row": {f: r[f] for f in ("date", "counterparty", "amount", "account_id", "text", "tag", "time")}, "auto": auto} for r in tried})
 
                 def keep(st: dict) -> None:
                     st.pop(BOOKING_TRIED, None)
@@ -4827,6 +4846,9 @@ class App:
             for a in (True, False):
                 rows = [e["row"] for e in late if bool(e.get("auto")) is a] + (done if auto is a else [])
                 journal.note(self.store, lambda: journal.bookings(rows, a, self.currency_of))
+            written = done + [e["row"] for e in late if e["row"].get("tag")]          # (one kept by a version before: without its mark)
+            if written:                                   # (last: this file damaged, the journal still has them)
+                self.store.update(made_file.FILE, lambda doc: made_file.book(doc, written), {})
         except Exception as e:                            # noqa: BLE001 - what was booked stands, only its entry is missing
             log.warning("Bookings not noted (%s)", type(e).__name__)
 
@@ -4933,7 +4955,7 @@ class App:
                 log.info("Approval list not refreshed: %s", str(e)[:120])
                 return {"status": "unavailable", "text": unavailable_text(e) or (tr("s_moneymoney_fehler_s") % e)}
             res = run_once(self.store, self.config, date.today(), True, True, self.bridge_factory, with_report=False,
-                           report=False, ledger=led)
+                           report=False, ledger=led, deleted=self.notice_deleted)
             ledger = res.pop("_ledger", None)
             if ledger is not None:
                 self.set_ledger(ledger.without_planned())
@@ -9905,8 +9927,10 @@ def make_handler(app: App):
                                             full_read=app.full_read_info()))
             if path == "/api/runs":
                 st = app.store.load("state.json", {}) or {}
+                # (what Kontor made: sorted here -- the page gets only the first of them)
+                created = kontor_bookings(app.ledger, app.store.load_shared(made_file.FILE, None), "created" if q.get("sort") == "created" else "date", q.get("dir") == "asc")
                 return self._json(200, {"last_run": st.get("last_run"), "history_source": list(reversed(st.get("history_source", []))),
-                                        "created_at": kontor_bookings(app.ledger)[:500],
+                                        "created_at": created[:500], "created_n": len(created),
                                         # (one kept with its key alone: named by what the key says -- account, kind, a value adjustment's day)
                                         "not_book": [dict(x, **{k: v for k, v in not_booked_known(x.get("key"), app.ledger).items() if not x.get(k)})
                                                      for x in reversed(app.config.get("not_book") or [])],
@@ -11239,6 +11263,8 @@ def make_handler(app: App):
             if path == "/api/bookings/restore":
                 # "Propose again" under "Not booked": out of the list -- the next check proposes it if it is still needed (it
                 # waits for your approval when it is older than the last check, also booking fully automatically)
+                if body.get("deleted") is True:          # ... all you deleted in MoneyMoney at once
+                    return self._json(200, {"ok": True, "n": restore_deleted(app)})
                 key = str(body.get("key") or "")
                 acc, _, tag = key.partition("|")
                 if not re.fullmatch(r"[0-9A-Za-z-]{8,64}", acc) or not TAG_RE.fullmatch(tag):
@@ -11486,7 +11512,8 @@ def make_handler(app: App):
                         "config": app.config, "plan": app.plan_all(), "categories": categorize.load(app.store),
                         "history": st.get("history") or {}, "snapshots": st.get("snapshots") or {}, "depot_days": st.get("depot_days") or {},
                         "receipts": app.store.load("receipts.json", {}) or {}, "mm_history_src": app.store.load(MM_HISTORY_FILE, {}) or {},
-                        "letters": app.store.load("letters.json", {}) or {}, "accounting": app.books.export()}
+                        "letters": app.store.load("letters.json", {}) or {}, "accounting": app.books.export(),
+                        "made": {"items": made_file.items(app.store.load_shared(made_file.FILE, None))}}
                 if mac:                                  # what the assistant was told to remember (saved conversations stay out): carried
                     sich["memory"] = app.assistant.memory.export()      # elsewhere only at the Mac itself -- a backup made on an iPhone goes without
                 out = backup_encrypt(sich, str(body.get("password") or ""))
@@ -11529,7 +11556,7 @@ def make_handler(app: App):
                     return self._json(403, {"error": tr("s_zuruecksetzen_nur_von_diesem_mac")})
                 if self._wrong_password(body.get("password")):
                     return
-                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json", "letters.json", hand_queue.FILE, hand_queue.FILE_ID, safety.FILE]
+                dateien = ["config.json", "plan.json", "state.json", "dataset.json", "cf-ids.json", "transactions.json", "categories.json", "receipts.json", RECEIPT_HINTS, "moneymoney-ledger.bin", "mm-history.json", "letters.json", hand_queue.FILE, hand_queue.FILE_ID, safety.FILE, made_file.FILE]
                 if body.get("with_password"):
                     dateien.append("auth.json")
                 with RECEIPT_INDEX:                                  # (no link of a receipt made in between brings the old index back)
@@ -12622,7 +12649,10 @@ def restored_config(current: dict, incoming: dict) -> dict:
             for r in cfg.get(sec) if isinstance(cfg.get(sec), list) else []:
                 if isinstance(r, dict) and _rule_form(sec, r) not in have:
                     r["review"] = True
-        mine = [x for x in current.get("not_book") or [] if isinstance(x, dict)]
+    # what you turned down here stays so where Kontor books without asking; what you deleted in MoneyMoney always (a backup from
+    # before that knows nothing of it, and Kontor would propose it again)
+    mine = [x for x in current.get("not_book") or [] if isinstance(x, dict) and (cfg.get("dry_run", True) is not True or x.get("how") == made_file.HOW)]
+    if mine:
         keys = {x.get("key") for x in mine}
         cfg["not_book"] = [x for x in (cfg.get("not_book") if isinstance(cfg.get("not_book"), list) else [])
                            if isinstance(x, dict) and x.get("key") not in keys] + copy.deepcopy(mine)
@@ -12938,6 +12968,9 @@ def backup_parts(backup: dict) -> Dict[str, Any]:
     let = part("letters", "s_teil_rechnungen", _letters_form)
     if let and let.get("issued"):
         out["letters"] = let
+    made = part("made", "s_teil_angelegt", made_file.backup_form)
+    if made and made["items"]:
+        out["made"] = made
     books = part("accounting", "s_teil_buchhaltung", accounting.backup_form)
     if books and (books["files"] or books.get("areas")):
         out["accounting"] = books
@@ -13061,6 +13094,9 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
             with LETTERS_LOCK:
                 put("letters.json", lambda: app.store.update("letters.json", add_letters, {}))
             names.append(tr("s_teil_rechnungen"))
+        if "made" in parts:                      # when Kontor made its bookings: only the times not known here
+            put(made_file.FILE, lambda: app.store.save(made_file.FILE, made_file.restored(app.store.load(made_file.FILE, None), parts["made"])))
+            names.append(tr("s_teil_angelegt"))
         if "accounting" in parts:                # the companies' bookkeeping files: those of the backup added to those here
             app.books.take(parts["accounting"], put)
             names.append(tr("s_teil_buchhaltung"))
@@ -13146,7 +13182,7 @@ def remote_change(path: str, body: dict) -> bool:
         return body.get("ok") is True
     return True
 
-_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:accounting|auth|cf-ids|config|dataset|plan|receipts|receipt-auto|receipt-hints|letters|safety|state|transactions|categories|mm-history|assistant-changes|assistant-web|warehouse(?:-key)?|actions|by-hand(?:-id)?|devices|memory-[a-z]+(?:-\d{4,6})?)"
+_KONTOR_FILE = re.compile(r"(?:^|\s)(?:(?:accounting|auth|cf-ids|config|dataset|plan|receipts|receipt-auto|receipt-hints|letters|made|safety|state|transactions|categories|mm-history|assistant-changes|assistant-web|warehouse(?:-key)?|actions|by-hand(?:-id)?|devices|memory-[a-z]+(?:-\d{4,6})?)"
                           r"\.json(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?"
                           r"|moneymoney-ledger\.bin(?:\.enc)?(?:\.tmp|\.renew|\.left|\.damaged-[\d-]+)?|kontor\.log[\w.]*|service\.(?:out\.log|err\.log|lock|quit(?:\.tmp)?)|key\.json(?:\.tmp)?|key\.lock"
                           r"|start\.json(?:\.tmp)?|tls|accounting|assistant|chats)(?=\s|$)")

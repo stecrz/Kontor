@@ -96,7 +96,7 @@ a transfer booked in that month) with their number only, no sum; nothing below w
 ## drawer.preview — Buchungen einer Regel
 What a booking rule would book (title: the rule), opened from Konten & Regeln → Buchungsregeln: "n Buchungen, die diese Regel
 buchen würde" – bookings not made yet, computed from the rule as currently edited (nothing is saved or booked by it). Each line:
-date, the account it books into, its purpose, amount in €; "älter" = dated before the last check (backdated, or missing again) –
+date, the account it books into, its purpose, amount in €; "älter" = dated before the last check (backdated, or proposed again) –
 never booked without approval. At most 300 are listed; all of them wait for approval under Auto-Buchungen.
 
 ## drawer.value — Herleitung eines Firmenwerts

@@ -2466,6 +2466,16 @@ anhängen – nie löschen.
   nicht dem Monat, für den gezahlt wird. Mietkonto und Nebenkostenabrechnung folgen dem Monat: die Nachzahlung füllt die offenen
   Monate; Kosten eines anderen Jahres lässt man dort weg und trägt sie im richtigen ein. Beides jetzt mit Zufallsfällen geprüft.
   (umgesetzt in 3.18.452)
+- **Auto-Buchungen: wann angelegt, danach sortieren; in MoneyMoney Gelöschtes nicht wieder vorschlagen** (Nutzer, 2026-12-28): Unter „Von
+  Kontor angelegt“ steht Tag und Uhrzeit, zu der Kontor die Buchung eingetragen hat, sortierbar. In Kontor löschen geht weiter nicht
+  (MoneyMoneys Schnittstelle kennt es nicht, 2026-12-17); stattdessen gilt eine Buchung, die in MoneyMoney gelöscht ist, wie mit ✕
+  abgelehnt: Sie steht unter „Nicht gebucht“ („in MoneyMoney gelöscht“), „Wieder vorschlagen“ holt sie zurück, einzeln oder alle
+  zusammen. Grund: Wer löscht, will sie nicht. Das ersetzt „in MoneyMoney löschen → Kontor schlägt sie wieder vor → ✕“ vom 2026-12-17;
+  „der Wert der Beteiligung muss immer stimmen“ bleibt: die nächste Wertanpassung holt eine gelöschte nach. Zinsen rechnet Kontor mit der
+  Restschuld, wie sie in MoneyMoney steht – ohne eine gelöschte Tilgung, wie nach ✕; kommt sie zurück, nennt ein Hinweis die Zinsen, die
+  nicht mehr passen. Wer Kontors Buchung löscht und selbst einträgt, hat sie: sie zählt wie vorher, auch im Kontenspiegel. Was in einer
+  älteren Datensicherung MoneyMoneys fehlt, gilt nicht als gelöscht. Vor dieser Version angelegte: Zeit aus dem Aktionsprotokoll, wo eindeutig, sonst
+  „–“, nie geschätzt. (umgesetzt in 3.18.457)
 
 - **Neue Kategorien werden gemeldet wie neue Konten** (Nutzer, 2026-12-28: „sobald etwas Neues kommt … dann sollte das auch entsprechend mir
   angezeigt werden“): Kommt in MoneyMoney eine Kategorie dazu, ist der Schritt Cashflow-Positionen der Einrichtung wieder offen; sie steht

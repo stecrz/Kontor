@@ -31,6 +31,7 @@ import kept
 import depreciation
 import leases
 import letters
+import made as made_file
 import price_index
 import property_years
 import realestate
@@ -384,8 +385,12 @@ def _shape(cfg: dict) -> dict:
             acc, _, tag = text(x.get("key")).partition("|")
             if acc and rules.TAG_RE.fullmatch(tag) and x["key"] not in have:
                 have.add(x["key"])
-                keep.append({k: v for k, v in x.items() if isinstance(v, (str, int, float)) and not isinstance(v, bool)})
-        cfg["not_book"] = keep[-1000:]
+                keep.append({k: v for k, v in x.items() if isinstance(v, (int, float) if k == "amount" else str) and not isinstance(v, bool)})
+        # (the newest of each -- never what you turned down pushed out by what you deleted in MoneyMoney, which may be many at once)
+        mine = [x for x in keep if x.get("how") != made_file.HOW]
+        there = [x for x in keep if x.get("how") == made_file.HOW]
+        drop = {x["key"] for x in mine[:-1000] + there[:-5000]}
+        cfg["not_book"] = [x for x in keep if x["key"] not in drop]
     return cfg
 
 
@@ -1742,9 +1747,6 @@ def not_booked_entry(row: dict, key: str) -> dict:
     return {k: v for k, v in out.items() if v is not None}
 
 
-NOT_BOOKED_KINDS = {"wert": "value", "zins": "interest", "gk": "mirror", "tx": "repayment"}     # a mark's kind, as its rule names it
-
-
 def not_booked_known(key: str, ledger: Optional[Ledger]) -> dict:
     """What the key of a booking not to book says by itself: its account (by name, from the ledger), its kind and -- a value
     adjustment's, whose mark holds it -- its day. For an entry that holds nothing more (one turned down from a row the list
@@ -1754,8 +1756,8 @@ def not_booked_known(key: str, ledger: Optional[Ledger]) -> dict:
     out: Dict[str, str] = {}
     if ledger is not None and acc in ledger.accounts:
         out["account"] = str(ledger.accounts[acc].name or "")[:120]
-    if m and m.group(1) in NOT_BOOKED_KINDS:
-        out["kind"] = NOT_BOOKED_KINDS[m.group(1)]
+    if m and m.group(1) in made_file.KINDS:
+        out["kind"] = made_file.KINDS[m.group(1)]
     d = re.match(r"(\d{4})(\d{2})(\d{2})-", m.group(2)) if m and m.group(1) == "wert" else None
     if d:
         try:
@@ -1820,6 +1822,11 @@ def plan_today(ledger: Ledger, config: dict, state: dict, area: str, today: date
     if co.get("cycle") != "monthly":                 # (daily books today anyway)
         return 409, {"error": tr("s_heute_nur_monatlich")}
     co[rules.TODAY_KEY] = today.isoformat()
+    try:                                             # one of today you deleted in MoneyMoney or turned down: this click is newer
+        mine = rules.bkey(ledger.resolve(co["participation"]).uuid, rules.value_tag_of(today))
+        cfg["not_book"] = [x for x in cfg.get("not_book") or [] if not str(x.get("key")).startswith(mine)]
+    except KeyError:
+        pass
     try:
         # the accounts whose bookings move the company's value: its own, its participation account, and those of every
         # company whose participation account lies among them
@@ -1920,9 +1927,11 @@ def apply_proposals(bridge: Bridge, ledger: Ledger, proposals: List[Proposal], m
         try:
             bridge.add_transaction(acc.uuid, pr.booking_date, pr.payee, amount, pr.purpose, cat)
         except MoneyMoneyError:
+            pr.made = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             if tried is not None and not bridge.dry_run:
                 tried.append(pr)
             raise
+        pr.made = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         present.add((acc.uuid, pr.tag))
         if made is not None and not bridge.dry_run:
             made.append(pr)
@@ -3211,7 +3220,8 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
              bridge_factory: Callable[[bool], Bridge] = Bridge, with_report: bool = True,
              categories: Optional[List[dict]] = None, base: Optional[Ledger] = None, full: bool = True,
              approve: Optional[Dict[str, dict]] = None, report: bool = True, ledger: Optional[Ledger] = None,
-             progress: Optional[Callable[[str, int, int], None]] = None) -> dict:
+             progress: Optional[Callable[[str, int, int], None]] = None,
+             deleted: Optional[Callable[[Ledger, dict], Tuple[dict, int]]] = None) -> dict:
     """approve (a live run from "Approve" under Auto bookings): account|mark -> changes (amount, date, purpose) of the
     bookings you approved; only these are written, the others keep waiting. None: booking fully automatically, what is new
     since the last check (see wanted). What you chose not to book (settings: not_book) is never proposed.
@@ -3222,7 +3232,9 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
     report=False: no report here (the service builds it in the background, so the page is up to date at once).
     ledger: a state read already (e.g. only the accounts of the rules, refresh_accounts): not read again, and the mark of the
     last full check stays (the next sync still sees what changed in MoneyMoney).
-    progress(step, n, of): "lesen", "regeln", "buchen" (n of the bookings) -- shown while the run is going."""
+    progress(step, n, of): "lesen", "regeln", "buchen" (n of the bookings) -- shown while the run is going.
+    deleted(ledger, config): the settings for this run once you may have deleted bookings of Kontor's in MoneyMoney (they are
+    not proposed again: App.notice_deleted), and how many there are new -- told in blue under Auto bookings."""
     step = progress or (lambda *_a: None)
     if not RUN_LOCK.acquire(blocking=False):
         return {"status": "already_running", "text": tr("s_ein_abgleich_laeuft_bereits")}
@@ -3254,6 +3266,7 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
             log.error("MoneyMoney error: %s", e)
             return {"status": "error", "text": tr("s_moneymoney_fehler_s") % e}
         ledger.books = accounting.for_values(store)          # (what the companies' files say: read when a value rests on them)
+        config, gone = deleted(ledger, config) if deleted is not None else (config, 0)
         # a new version builds the report again (new figures, e.g. after an update); the rules run again when their basis
         # changed: their settings (your "Don't book" among them) and the day (interest at month end, values)
         basis = json.dumps([[config.get(k) for k in ("loans", "companies", "account_mirrors", "counter_bookings", "areas", "fetch", "dry_run", "balance",
@@ -3410,7 +3423,8 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
         # shown: what waits for approval, otherwise what was just booked
         summary = {"status": "error" if err else "ok", "time": datetime.now().strftime("%Y-%m-%d %H:%M"), "dry_run": dry or bool(waiting) or bool(moved),
                    "proposals": proposal_rows(ledger, waiting or bookings),
-                   "written": written, "booked_count": len(made), "warnings": result.warnings, "waits": result.waits, "hints": result.info,
+                   "written": written, "booked_count": len(made), "warnings": result.warnings,
+                   "waits": ([trn("s_n_geloescht_nicht_wieder", gone)] if gone else []) + result.waits, "hints": result.info,
                    "error": str(err) if err else None}
 
         def _merge(cur: dict) -> None:
@@ -3439,7 +3453,7 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
         store.update("state.json", _merge, {})      # Verlauf-Eingaben waehrend des Laufs bleiben erhalten
 
         return dict(summary, _ledger=ledger, _categories=categories, _transactions=ums, _booked=[p.key for p in made],
-                    _made=(proposal_rows(ledger, made), proposal_rows(ledger, tried), approve is None),          # (for the journal: which, and whether by themselves)
+                    _made=tuple([dict(r, time=p.made) for r, p in zip(proposal_rows(ledger, ps), ps)] for ps in (made, tried)) + (approve is None,),          # (for the journal: which, when, and whether by themselves)
                     **({"_refused": refused} if refused else {}))
     finally:
         RUN_LOCK.release()

@@ -3,9 +3,10 @@ counter bookings.
 
 Stateless: every run derives everything from MoneyMoney and the settings. What is booked already is recognised by the mark in
 its purpose (#kontor-tx-<id>, #kontor-zins-YYYY-MM, #kontor-wert-..., #kontor-gk-<id>, #kontor-gb-<id>) or by an equal
-booking you made yourself. Kontor keeps no list of its own bookings, so nothing can get out of step with MoneyMoney: a booking
-deleted there is simply missing again, one changed there (with its mark) counts as it is now. Kept are only your decisions
-"Don't book" (settings: not_book) and up to where Kontor had looked when it last booked on its own (Seen).
+booking you made yourself. The rules use no list of Kontor's own bookings, so nothing can get out of step with MoneyMoney: one
+changed there (with its mark) counts as it is now, one missing there is missing. Kept are only your decisions "Don't book"
+(settings: not_book -- a booking you deleted in MoneyMoney is one too: made.py notices it) and up to where Kontor had looked
+when it last booked on its own (Seen).
 
 Each rule returns proposals and notes; it never changes MoneyMoney itself (that is core.apply_proposals).
 """
@@ -45,6 +46,7 @@ class Proposal:
     note: str = ""            # something to look at before booking (a possible counterpart booked by hand): never booked on its own
     pair: str = ""            # the other half of such a hand-made pair: the key of its own proposal (turned down together)
     days: List[str] = field(default_factory=list)    # a mirrored booking whose payment the bank data leave open: its possible days
+    made: str = ""            # when Kontor wrote it into MoneyMoney, in this run (made.py)
 
     @property
     def key(self) -> str:
@@ -66,8 +68,8 @@ class RuleResult:
 
 class Seen:
     """Up to where Kontor had looked when it last booked on its own: the highest transaction number in MoneyMoney (a new
-    transaction gets a higher one) and the day. What arose after that is new; everything else -- backdated, or missing again
-    because it was deleted in MoneyMoney -- is never booked without your approval, also when booking fully automatically.
+    transaction gets a higher one) and the day. What arose after that is new; everything else -- backdated, or proposed
+    again after you deleted it in MoneyMoney -- is never booked without your approval, also when booking fully automatically.
     Without a mark (lost, first run) it starts now: nothing older is booked on its own. Seen() (tests): everything is new.
     waited: the mirrored bookings (keys) whose original waited at that check -- booked on their own once their waiting is over, as booking fully
     automatically would have booked them at once (also where what came since makes their wait shorter); and the month ends a
@@ -132,12 +134,15 @@ def present_marks(ledger: Ledger) -> set:
     return {(t.account_uuid, m) for t in ledger.txs if not getattr(t, "planned", False) for m in marks_in(t.purpose)}
 
 
-def not_booked_keys(config: Optional[dict]) -> set:
-    """Your "Don't book" decisions (settings: not_book), as account|mark."""
+DELETED = "deleted"      # not_book: "how" of a booking of Kontor's you deleted in MoneyMoney (made.py) -- the others you turned down with ✕
+
+
+def not_booked_keys(config: Optional[dict], how: Optional[str] = None) -> set:
+    """Your "Don't book" decisions (settings: not_book), as account|mark. how: only those of that kind (DELETED)."""
     out = set()
     for x in (config or {}).get("not_book") or []:
         acc, _, tag = str((x or {}).get("key") if isinstance(x, dict) else "").partition("|")
-        if acc and TAG_RE.fullmatch(tag):
+        if acc and TAG_RE.fullmatch(tag) and (how is None or x.get("how") == how):
             out.add(bkey(acc, tag))
     return out
 
@@ -726,7 +731,8 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
     """Keep the offline account `target` at the value of `series`, from `start` on, every run again from there: on every day
     the value changed (daily, and today) or at every month end (monthly), the difference to its balance in MoneyMoney. A
     balance is the sum of all bookings up to that day, so a booking missing or changed on one day (deleted or edited in
-    MoneyMoney, or left out) is made up by one booking on that day -- the ones after it stay as they are. start None: only
+    MoneyMoney, or left out) is made up by one booking on that day -- the ones after it stay as they are; one of Kontor's own you deleted or turned down
+    is not proposed on its day (skip): the next one makes it up. start None: only
     now (daily) or the month just ended (monthly). Days with an unknown value are skipped, nothing is estimated. auto: what
     booking fully automatically books -- an older day waits, the next new one makes it up. Monthly with "Heute buchen" (cfg
     book_today: today, only in the run that button starts -- TODAY_KEY): today as well, once -- not if a value adjustment of
@@ -1210,7 +1216,8 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
     both sides (same day, same amount, opposite sign; days apart only as the two ends of one such transfer -- else, up to a
     month apart, the proposal names the possible counterpart and waits for you); a mirrored booking whose original got a new number in
     MoneyMoney (same amount, same day -- or up to MIRROR_MOVED_DAYS away if you moved it, then a note) still counts. Kontor never changes or deletes: a mirrored booking whose original is gone
-    or changed is a note to correct it there; one deleted itself is proposed again."""
+    or changed is a note to correct it there; one deleted itself is not proposed
+    again (made.py), until you say so."""
     seen = seen or Seen()
     sides = [x for x in (a, b) if ledger.writable(x.uuid, config)]
     if not sides:
@@ -1288,14 +1295,18 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
                                                                        o.booking_date.strftime("%d.%m.%Y"), shown_eur(o.amount)))
         cents = lambda t: int(round(t.amount * 100))
         refused = not_booked_keys(config)
-        free = lambda t, x: bkey(other[x.uuid].uuid, MIRROR_TAG + str(t.id)) not in refused
+        # (a mirrored booking you deleted in MoneyMoney is not mirrored again, but its original still has a counterpart you may have
+        # entered by hand instead: it pairs, after all the others -- that one would be mirrored back, the amount twice)
+        lost_keys = not_booked_keys(config, DELETED)
+        lost = lambda t, x: bkey(other[x.uuid].uuid, MIRROR_TAG + str(t.id)) in lost_keys
+        free = lambda t, x: bkey(other[x.uuid].uuid, MIRROR_TAG + str(t.id)) not in refused or lost(t, x)
         live = [(x, src, m) for x, src, m, oid in orphans if not (oid in _all_ids(ledger) or (known_from and m.booking_date < known_from))]
         # its original has a new number in MoneyMoney (deleted and entered again, replaced): first the booking of that amount on the
         # same day (not one whose mirror you turned down); the rest after the pairs booked by hand below
         rest = []
         for x, src, m in live:
-            hit = next((o for o in originals[src.uuid] if o.id not in done_ids and free(o, src) and m.booking_date in (o.booking_date, due(o))
-                        and abs(o.amount + m.amount) < 0.005), None)
+            hit = min((o for o in originals[src.uuid] if o.id not in done_ids and free(o, src) and m.booking_date in (o.booking_date, due(o))
+                       and abs(o.amount + m.amount) < 0.005), key=lambda o: lost(o, src), default=None)
             if hit is not None:
                 done_ids.add(hit.id); marked += 1; got_txs.append(m)
             else:
@@ -1305,11 +1316,11 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
         # transfer between banks, entered on their days -- only in what was there before the mirror): no pair, the proposal names
         # the possible counterpart and waits for your approval
         free_b: Dict[Tuple[date, int], List[Tx]] = {}
-        for u in sorted(originals[b.uuid], key=lambda t: (t.booking_date, t.id)):
+        for u in sorted(originals[b.uuid], key=lambda t: (lost(t, b), t.booking_date, t.id)):
             if u.id not in done_ids and free(u, b):
                 free_b.setdefault((u.booking_date, cents(u)), []).append(u)
         pairs = 0
-        for t in sorted(originals[a.uuid], key=lambda t: (t.booking_date, t.id)):
+        for t in sorted(originals[a.uuid], key=lambda t: (lost(t, a), t.booking_date, t.id)):
             if t.id in done_ids or not free(t, a):
                 continue
             hit = free_b.get((t.booking_date, -cents(t)))
@@ -1330,11 +1341,11 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
         # ... then, if you moved the mirrored booking, the nearest original of that amount up to MIRROR_MOVED_DAYS away, the
         # closest of all first (a note: the days differ) -- else Kontor would mirror the new one again and the amount would be
         # there twice; further away it is another booking (a weekly payment): mirrored, and the old one has no original
-        cand = sorted((abs((o.booking_date - m.booking_date).days), i, o.id) for i, (x, src, m) in enumerate(rest) for o in originals[src.uuid]
+        cand = sorted((lost(o, src), abs((o.booking_date - m.booking_date).days), i, o.id) for i, (x, src, m) in enumerate(rest) for o in originals[src.uuid]
                       if o.id not in done_ids and free(o, src) and abs(o.amount + m.amount) < 0.005
                       and abs((o.booking_date - m.booking_date).days) <= MIRROR_MOVED_DAYS)
         got = {}
-        for d, i, oid2 in cand:
+        for _, _, i, oid2 in cand:
             if i in got or oid2 in done_ids:
                 continue
             got[i] = by_id[oid2]; done_ids.add(oid2); marked += 1; got_txs.append(rest[i][2])
@@ -1412,7 +1423,7 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
                     continue
                 text = TAG_RE.sub("", (t.purpose or t.name or "")).strip(" ·") or "-"          # the original's own mark stays there
                 near = near_of.get(t.id)
-                mutual = near is not None and t.id not in twin and near_of.get(near.id) is t and x in sides and counts(near)
+                mutual = near is not None and t.id not in twin and near_of.get(near.id) is t and x in sides and counts(near) and not lost(near, target)
                 pair = bkey(x.uuid, MIRROR_TAG + str(near.id)) if mutual else ""          # the other half: its own proposal, mirrored here
                 note = (tr("s_spiegel_doppelt_note") % (x.name, twin[t.id].booking_date.strftime("%d.%m.%Y")) if t.id in twin
                         else tr("s_spiegel_gegenstueck" if mutual else "s_spiegel_gegenstueck_1") % (target.name, near.booking_date.strftime("%d.%m.%Y")) if near else "")
