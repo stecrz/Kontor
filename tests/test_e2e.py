@@ -17341,7 +17341,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.click("button[data-loose][data-to='property:o1']")
                 until(pg, "!S.DATA.investments_loose.some(x => x.name === 'Verkäuferdarlehen')", seconds=20)
                 self.assertEqual([r.split("|")[0].strip() for r in app.config["real_estate"][0]["loans"]], [F.uid("ga.vd")])
-                pg.goto(url + "#properties/o1"); pg.wait_for_selector("#im-name")
+                pg.goto(url + "#properties/o1"); pg.wait_for_selector("#im-name", state="attached")       # (set up: its settings are folded)
                 self.assertIsNone(pg.query_selector(".inv-setup"))
                 # Bahnhofstraße fits nothing: a property of its own, its page opened -- its category missing, said there and in the list
                 # (no investment in its area: one button instead of the menu -- the menu's "Als neue Immobilie" does the same)
@@ -17437,6 +17437,120 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertLess(abs(label), 3); self.assertLessEqual(wider, 0)
                 self.assertTrue(ph.evaluate("() => { const h = document.querySelector('table.iy th'); h.scrollIntoView({block: 'center'}); const r = h.getBoundingClientRect(); return document.elementFromPoint(r.right - 4, r.top + r.height / 2) === h; }"),
                                 "a year's head lies over the labels' column")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
+    def test_a_property_says_first_what_it_brings(self):
+        """Above a property's tabs: what it brings -- wealth built up, cash flow, repayment and return of the running year (with the
+        plan of its months left where it has a calculation), all that is booked, the equity today --, each the figure of tab
+        Rechnung, on every tab, whatever the account holds (only planned, only booked, unknown, nothing). Its settings are folded
+        once category and account are linked -- the line says what is linked --, open where one is missing, and stay as left by
+        hand while the page is drawn again. All names and amounts made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        store = new_store(d)
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        house = {"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg", "property_account": F.uid("ga.immo") + " | Immobilie Parkweg",
+                 "loan_accounts": {"Verkäuferdarlehen": F.uid("ga.vd") + " | Verkäuferdarlehen"}}
+        cfg["real_estate"] = [dict(house, calcs=[{"id": "k", "name": "Basis", "active": True, "inputs": GA_EINGABEN}]), dict(house, id="o2", name="Ohne Plan", category="Vermietung\\Lindenhof", loan_accounts={}, property_account="")]
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        tiles = "[...document.querySelectorAll('#main .im-sum .k')].map(k => [k.dataset.k, k.querySelector('.l').innerText + ' ' + k.querySelector('.s').innerText, k.querySelector('.v').innerText, k.querySelector('.v').className])"
+        cell = """([name, head]) => { const t = document.querySelector('table.iy'), i = [...t.tHead.rows[0].cells].findIndex(c => c.innerText.replace(/\\s+/g, ' ') === head);
+            return [...t.tBodies[0].rows].find(r => r.cells[0].innerText.trim() === name).cells[i].innerText; }"""
+        # the tiles of an account made up here: [key, label, value, tone]
+        made = """([cols, vals]) => { const rows = ['wealth_build', 'cashflow', 'repayment', 'roe', 'equity'].map(key => ({key, a: {}, p: {}}));
+            for (const [key, kind, year, v] of vals) { const r = rows.find(r => r.key === key); if (kind === 'total') r.t = v; else if (kind === 'plan') r.p[year] = v; else r.a[year] = v; }
+            const d = document.createElement('div'); d.innerHTML = immoSummary({name: 'Basis', account: {today: '2026-11-04', columns: cols.map(([year, kind]) => ({year, kind})), rows}});
+            return [...d.querySelectorAll('.k')].map(k => [k.dataset.k, k.querySelector('.l').textContent + ' ' + k.querySelector('.s').textContent, k.querySelector('.v').textContent, k.querySelector('.v').className.replace('v', '').trim()]); }"""
+        eur = lambda c: c if c in ("unbekannt", "–") else c + " €"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#properties/o1?tab=account"); self._sign_in(pg, True)
+                pg.wait_for_selector("[data-ex='properties.account'] table.iy")
+                got = {k: (l, v, c) for k, l, v, c in pg.evaluate(tiles)}
+                self.assertEqual(list(got), ["wealth_build", "cashflow", "repayment", "roe", "since", "equity"])
+                self.assertEqual([got[k][0] for k in got], ["Vermögensaufbau 2026 · mit Plan", "Cashflow 2026 · mit Plan", "Tilgung 2026 · mit Plan", "Rendite aufs Eigenkapital 2026 · mit Plan",
+                                                            "Vermögensaufbau seit 2024", "Eigenkapital heute"])
+                # each the figure of the table below, its column named in the tile
+                self.assertEqual(got["wealth_build"][1], eur(pg.evaluate(cell, ["Vermögensaufbau", "2026 mit Plan"])))
+                self.assertEqual(got["cashflow"][1], eur(pg.evaluate(cell, ["Cashflow", "2026 mit Plan"])))
+                self.assertEqual(got["repayment"][1], eur(pg.evaluate(cell, ["Tilgung", "2026 mit Plan"]).replace("−", "")))
+                self.assertEqual(got["roe"][1], pg.evaluate(cell, ["Rendite auf das Eigenkapital", "2026 mit Plan"]))
+                self.assertEqual(got["equity"][1], eur(pg.evaluate(cell, ["Eigenkapital", "2026 bis heute"])))
+                self.assertRegex(got["wealth_build"][1], r"^\d[\d.]* €$"); self.assertIn("pos", got["wealth_build"][2])
+                self.assertNotRegex(got["repayment"][2], "pos|neg")                       # (a repayment is neither good nor bad)
+                # all that is booked: the years of the account added up, to the cent
+                booked = pg.evaluate("(a => a.columns.filter(c => c.kind !== 'plan' && c.kind !== 'total').map(c => a.rows.find(r => r.key === 'wealth_build').a[c.year]))(immoData('o1').account)")
+                self.assertEqual(len(booked), 3)
+                self.assertEqual(got["since"][1], pg.evaluate("v => F0(v) + ' €'", round(sum(booked), 2)))
+                # each says how it is reckoned, and what its column is
+                tip = pg.evaluate("Object.fromEntries([...document.querySelectorAll('#main .im-sum .k')].map(k => [k.dataset.k, [k.dataset.tip, k.tabIndex]]))")
+                self.assertIn("Cashflow plus Tilgung", tip["wealth_build"][0]); self.assertIn("der Plan der Monate nach diesem", tip["wealth_build"][0])
+                self.assertTrue(all(x[0] and x[1] == 0 for x in tip.values()), tip)
+                # on every tab of the property, above its settings
+                for tab in ("calc", "result", "leases", "afa"):
+                    pg.click(".tabs button[data-t='%s']" % tab); pg.wait_for_selector(".tabs button.on[data-t='%s']" % tab)
+                    self.assertEqual(len(pg.evaluate(tiles)), 6, tab)
+                self.assertTrue(pg.evaluate("(m => m.querySelector('.im-sum').compareDocumentPosition(m.querySelector('.im-set')) & 4 && m.querySelector('.im-set').compareDocumentPosition(m.querySelector('.tabs')) & 4)(document.querySelector('#main'))"))
+                # its settings: folded, the line says what is linked; opened they stay open while the page is drawn again, closed they stay closed
+                is_open = "document.querySelector('#main .im-set details').open"
+                self.assertFalse(pg.evaluate(is_open)); self.assertFalse(pg.is_visible("#im-name"))
+                self.assertEqual(pg.inner_text(".im-set summary").replace("\n", " "), "Einstellungen Alpha GbR · Vermietung › Parkweg · Immobilie Parkweg")
+                self.assertTrue(pg.get_attribute(".im-set summary", "title"))
+                pg.focus(".im-set summary"); pg.keyboard.press("Enter"); pg.wait_for_selector("#im-name")
+                pg.evaluate("void route()"); quiet(pg); self.assertTrue(pg.evaluate(is_open))
+                pg.click(".tabs button[data-t='account']"); pg.wait_for_selector("table.iy"); self.assertTrue(pg.is_visible("#im-notiz"))
+                pg.click(".im-set summary"); until(pg, "!" + is_open)
+                pg.evaluate("void route()"); quiet(pg); self.assertFalse(pg.evaluate(is_open))
+                # one without its account: open by itself -- what is missing above the fields --, the first time only
+                pg.evaluate("location.hash = '#properties/o2?tab=account'"); until(pg, "S.sub === 'o2'"); pg.wait_for_selector("#im-konto")
+                self.assertTrue(pg.evaluate(is_open)); self.assertTrue(pg.is_visible(".im-set .inv-setup"))
+                self.assertEqual(pg.inner_text(".im-set summary").replace("\n", " "), "Einstellungen Alpha GbR · Vermietung › Lindenhof")
+                self.assertEqual(pg.evaluate(tiles), [])                                # (nothing booked, nothing planned: no tiles)
+                pg.click(".im-set summary"); until(pg, "!" + is_open)
+                pg.evaluate("void route()"); quiet(pg); self.assertFalse(pg.evaluate(is_open))
+                pg.evaluate("location.hash = '#properties/o1'"); until(pg, "S.sub === 'o1'"); quiet(pg); self.assertFalse(pg.evaluate(is_open))
+                # whatever an account holds: nothing -- no tiles; only planned: the first planned year, nothing booked to add up
+                self.assertEqual(pg.evaluate(made, [[], []]), [])
+                self.assertEqual(pg.evaluate("immoSummary({})"), "")
+                self.assertEqual(pg.evaluate(made, [[[2027, "plan"], [2028, "plan"]], [["wealth_build", "plan", 2027, 5000], ["cashflow", "plan", 2027, -1234.4], ["repayment", "plan", 2027, -6234.4], ["roe", "plan", 2027, 0.0514]]]),
+                                 [["wealth_build", "Vermögensaufbau 2027 · Plan", "5.000 €", "pos"], ["cashflow", "Cashflow 2027 · Plan", "−1.234 €", "neg"], ["repayment", "Tilgung 2027 · Plan", "6.234 €", ""],
+                                  ["roe", "Rendite aufs Eigenkapital 2027 · Plan", "5,1 %", "pos"]])
+                # the running year alone: as booked, not twice; unknown is said, nothing is a dash
+                self.assertEqual(pg.evaluate(made, [[[2026, "todate"]], [["wealth_build", "todate", 2026, None], ["cashflow", "todate", 2026, 0], ["roe", "todate", 2026, None], ["equity", "todate", 2026, -2000]]]),
+                                 [["wealth_build", "Vermögensaufbau 2026 · bis heute", "unbekannt", "muted"], ["cashflow", "Cashflow 2026 · bis heute", "0 €", ""], ["repayment", "Tilgung 2026 · bis heute", "–", ""],
+                                  ["roe", "Rendite aufs Eigenkapital 2026 · bis heute", "unbekannt", "muted"], ["equity", "Eigenkapital heute", "−2.000 €", ""]])
+                # years booked and one of them unknown: their sum is unknown, never a part of it
+                rows = pg.evaluate(made, [[[2024, "actual"], [2025, "actual"], [2026, "todate"], [2026, "total"]],
+                                          [["wealth_build", "actual", 2024, 100], ["wealth_build", "actual", 2025, None], ["wealth_build", "todate", 2026, 300], ["wealth_build", "total", 0, 450.4]]])
+                self.assertEqual([rows[0], rows[4]], [["wealth_build", "Vermögensaufbau 2026 · mit Plan", "450 €", "pos"], ["since", "Vermögensaufbau seit 2024", "unbekannt", "muted"]])
+                # nothing booked in the running year (sold, or not yet begun): the last year booked, its equity at that year's end
+                rows = pg.evaluate(made, [[[2024, "actual"], [2025, "actual"]], [["wealth_build", "actual", 2024, 100], ["wealth_build", "actual", 2025, 250], ["equity", "actual", 2025, 9000]]])
+                self.assertEqual([r[:3] for r in rows if r[0] in ("wealth_build", "since", "equity")],
+                                 [["wealth_build", "Vermögensaufbau 2025 · Ist", "250 €"], ["since", "Vermögensaufbau seit 2024", "350 €"], ["equity", "Eigenkapital Ende 2025", "9.000 €"]])
+                # at the iPhone: two in a line, nothing beyond the edge
+                phone = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+                ph = phone.new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url + "#properties/o1?tab=result"); self._sign_in(ph, False)
+                ph.wait_for_selector("#main .im-sum .k")
+                box = ph.evaluate("[...document.querySelectorAll('#main .im-sum .k')].map(k => { const r = k.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top), k.scrollWidth <= k.clientWidth + 1]; })")
+                self.assertEqual(len(box), 6); self.assertTrue(all(0 <= l and r <= 390 and fits for l, r, _, fits in box), box)
+                self.assertEqual(len({top for _, _, top, _ in box}), 3, box)
+                self.assertLessEqual(ph.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
                 self.assertEqual(errors, [])
                 b.close()
         finally:

@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.462 (2026-12-28 23:47)
+- Investitionen: Über den Reitern einer Immobilie steht, was sie bringt – Vermögensaufbau, Cashflow, Tilgung, Rendite, Eigenkapital
+- Investitionen: Einstellungen einer Immobilie eingeklappt, sobald Kategorie und Konto gewählt sind
+- Entwicklung: Test für einen privaten Unternehmenskauf (Darlehen, Anzahlung, Stufen) – der Kaufpreis zählt einmal
+
 ## 3.18.461 (2026-12-28 23:28)
 - Offene Posten aus einem PDF: Laufen Fälligkeit und Betrag in eine Spalte, fragt Kontor nach, statt den laufenden Saldo als offenen Betrag zu nehmen
 - iPhone: Wer die Seite des KI-Assistenten verlässt, sieht die nächste Seite – der Assistent liegt nicht mehr darüber

@@ -187,7 +187,11 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   beliebigen Namen, als Ordner oder einzeln zugeordnet: fein auf die Zeile dieselben Zahlen; grob (drei Ordner, Zinsen bei den
   Ausgaben) dieselben Summen auf der Seite der Investition und in der Steuer, im Cashflow nur die Zinsen im Überschuss statt in der
   Finanzierung; ein Ordner „Ausgaben“ mit „Tilgung“ und „Zinsen“ darin zählt beide als das, was sie sind; ohne Kategorie, alles in
-  einer oder falsch zugeordnet geht kein Cent verloren; die Auswahl und die empfohlenen Kategorien nennen dieselben drei)
+  einer oder falsch zugeordnet geht kein Cent verloren; die Auswahl und die empfohlenen Kategorien nennen dieselben drei;
+  `CompanyBought`: ein Unternehmen privat gekauft – Darlehen vom Bekannten mit monatlicher Rückzahlung und Zinsen, Verkäuferdarlehen mit
+  gutgeschriebener Anzahlung, zweite Stufe direkt bezahlt, Notar und Anwalt in Stufen, Ausschüttung, Gehalt: wie auch immer die
+  Anzahlung gebucht ist, steht der Kaufpreis einmal auf der Seite der Beteiligung, das Gehalt nicht bei ihr, und der Cashflow bewegt
+  genau das Geld der Bank)
 - `test_partners` (Gesellschafter durch das Jahr: Anteile auf den Cent, Jahr mit Wechsel von Hand nachgerechnet – Zahlungen nach Tag,
   AfA nach Monaten, der Rest gleichmäßig –, Jahre davor und danach, Steuerseite und Anlage V, Einstellungen und ihre Fehler; Zufallsläufe
   mit eigenem Nachtjob, jede Zahlung ein zweites Mal Tag für Tag gezählt)
@@ -328,7 +332,7 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
   Fälle laufen wie gefunden); auf dem Mac geht etwa jeder zweite bis dritte Fall zwischendurch mit Tab durch die Seite (`do_tab`: der
   Fokus steht im Fenster, nicht verdeckt, und ist zu sehen – `FOCUS_AT`, `test_tour.FOCUS`), jeder fünfte läuft mit „Bewegung
   reduzieren“ (nichts bewegt sich); nach jedem Schritt kein Skriptfehler, keine waagrechte Scrollleiste, nichts überlappt, nichts
-  abgeschnitten, Aufgehendes im Fenster, jeder Knopf und Link mit Hand, in der Mac-App jedes Bedienelement im Streifen ein Klick und
+  abgeschnitten, Aufgehendes im Fenster, über den Reitern einer Immobilie die Kennzahlen ihrer Rechnung (`IM_SUM`), jeder Knopf und Link mit Hand, in der Mac-App jedes Bedienelement im Streifen ein Klick und
   dort sonst der Pfeil (`BAND`); Esc, Enter und ⌘S wirken; Zustände bleiben beim erneuten Öffnen von Seite und
   Seitenfenster; etwa jeder zweite Fall geht zwischendurch zurück und vor (`do_back`: Pfeil, ⌘[ ⌘], im Browser dessen Verlauf) –
   die Seite steht, wie sie verlassen wurde (Scroll-Position, wie der Test sie beim Wechsel der Adresse sah – `PLACES`, nicht Kontors

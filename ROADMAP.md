@@ -2478,6 +2478,22 @@ anhängen – nie löschen.
   oder Geld der Gesellschafter ist (eine Tilgung ist keine Ausgabe); das zählt als das und bleibt einzeln wählbar. Umsatzsteuer, für
   eine Gruppe gewählt, gilt für alle darin (kein Normalfall wie Einnahmen und Ausgaben): Seite und Cashflow sagten dort
   Verschiedenes. (umgesetzt in 3.18.460)
+- **Immobilie: was sie bringt, steht oben; ihre Einstellungen eingeklappt** (Nutzer, 2026-12-28): „Irgendwie finde ich auch den Bereich
+  Investitionen noch nicht besonders übersichtlich. Also ich will einfach dort auch eine Immobilie sauber kalkulieren können und am
+  Ende will ich auch sehen, wie viel macht die Immobilie Gewinn, also wie viel wächst mein Vermögen damit. Das sehe ich im Cashflow
+  nicht wirklich […] es müsste dann im Cashflow gesondert auch die Immobilie angezeigt werden. Und wenn das nicht der Fall ist, dann
+  sollte man es zumindest bei der Investitionsrechnung irgendwie sehen.“ Sein Maßstab ist seine eigene Tabellenkalkulation („finde ich
+  immer noch besser als Kontor“): Eingaben oben, darunter je Jahr eine Spalte mit steuerlichem Ergebnis, Cashflow, Vermögensaufbau
+  (Cashflow + Tilgung) und Rendite aufs Eigenkapital. Nachgerechnet: Kontors Kalkulation ist dasselbe Modell und trifft sie auf den Euro
+  (Darlehen jährlich abgerechnet); wo beide abweichen, rechnet Kontor genauer (sofort abziehbare Kaufnebenkosten im ersten Jahr, die
+  Abschreibung endet mit der Restnutzungsdauer, die Rendite in jedem Jahr nach derselben Formel). Es fehlte also nicht die Rechnung,
+  sondern der Blick darauf – die Seite begann mit einem großen Formular, die Antwort stand im vierten Reiter. Deshalb: über den Reitern
+  jeder Immobilie Kennzahlen aus ihrer Rechnung (Vermögensaufbau, Cashflow, Tilgung, Rendite aufs Eigenkapital des laufenden Jahres –
+  mit Plan, wo es eine Kalkulation gibt –, Vermögensaufbau aller gebuchten Jahre, Eigenkapital heute), nichts neu gerechnet; die
+  Einstellungen der Immobilie zu einer Zeile eingeklappt, sobald Kategorie und Konto verknüpft sind. Gewählt ist der zweite Weg, den er
+  nennt – bei der Investition statt im Cashflow: Der Cashflow bleibt die Sicht auf das Geld eines Bereichs; dieselben Zahlungen dort
+  noch einmal je Immobilie zu führen, hieße zwei Stellen für eine Zahl. Nicht angefasst: die Reiter selbst (siehe „Offen“).
+  (umgesetzt in 3.18.462)
 - **Auslagen zählen am Tag, an dem jemand sie zahlt** (Nutzer, 2026-12-28: privat für die GbR bezahlt, übers Kapitalkonto gespiegelt, Monate
   später erstattet): Eine Buchung mit echter Kategorie auf dem Kapitalkonto oder einem Darlehens-, Verbindlichkeits- oder
   Forderungskonto IST die Zahlung – Cashflow, Investition, Anlagenverzeichnis, Steuer und Voranmeldung zählen sie an diesem Tag (§ 11 EStG: Zahlt ein
@@ -2526,6 +2542,11 @@ anhängen – nie löschen.
   in anderen Chats an Kontor weiterarbeitet. Grund: Was er findet, gilt meist auch für den neuen Stand. (umgesetzt in 3.18.454)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
+- Reiter einer Immobilie: „Rechnung“ (Ist und Plan je Jahr als Spalten), „Jahrestabelle“ (der Plan, Jahre als Zeilen) und „Ergebnis“
+  (was hineinging und zurückkam) zeigen Verwandtes an drei Stellen; „Erste Jahre“ unter Kalkulation ein viertes Mal. Empfehlung: eine
+  Tabelle „Rechnung“ als erster Reiter (Jahre als Spalten wie in seiner Tabellenkalkulation, der Plan darin, die Zusatzspalten der
+  Jahrestabelle als weitere Zeilen), „Ergebnis“ als Block darunter – erst nach seinem Ja, weil Reiter und ihre Tests auf früheren
+  Entscheidungen beruhen („Investitionen“, „Immobilienverwaltung“).
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
   „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die
   Vorsteuer aus § 13b gilt als voll abziehbar): die Berichtigung der Vorsteuer nach § 15a (Wechsel der Nutzung in den zehn Jahren nach

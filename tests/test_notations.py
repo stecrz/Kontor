@@ -2002,6 +2002,86 @@ COARSELY = ("coarse names", "coarse chosen", "folders chosen")        # ... ways
 LOOSE = ("one category", "none", "wrong")                             # ... and ways that do not
 
 
+class CompanyBought(C.Reconciles):
+    """A company bought privately, as people pay for one: a loan from a friend (paid back month by month, with interest), a loan the
+    seller gives (the deposit credited to it), a second stage paid directly, notary and lawyer in stages, a dividend and a salary.
+    However the deposit is booked, the investment's page says its price once, what buying cost apart, the dividend as what it
+    brought -- the salary is work, not the investment's --, its value and what is still owed; the cash flow moves the bank's money,
+    not a cent more."""
+    TODAY = date(2026, 12, 1)
+    OWN = {"bet": ("Beteiligung Firma X", "Privat", "participations", None, "offline"), "vd": ("Verkäuferdarlehen", "Privat", "liabilities", None, "offline"),
+           "kd": ("Darlehen Kollege", "Privat", "liabilities", None, "offline")}
+    X, U = "Privat\\Firma X\\", "Umbuchung"
+    # the deposit: its category at the bank, at the loan (None: none, False: not booked there), the loan booked with its whole amount?
+    WAYS = {"a transfer on both sides": (U, U, True), "price at the bank, nothing said at the loan": (X + "Kauf/Verkauf\\Kaufpreis", None, True),
+            "price at the bank, a transfer at the loan": (X + "Kauf/Verkauf\\Kaufpreis", U, True),
+            "the loan booked with what is left only": (X + "Kauf/Verkauf\\Kaufpreis", False, False)}
+
+    def figures(self, way, start=date(2026, 1, 5), price=100000.0, deposit=20000.0, second=30000.0, costs=(1500.0, 2500.0), lent=40000.0, rate=4000.0, paid=10,
+                interest=900.0, dividend=5000.0, salary=4000.0):
+        at_bank, at_loan, whole = self.WAYS[way]
+        c = lambda k: {"name": "Muster", "cat": k} if k else {"name": "Muster"}
+        day = lambda n: start + timedelta(days=n)
+        txs = [("giro", day(0), lent, c(self.U)), ("kd", day(0), -lent, c(self.U)),
+               ("vd", day(5), -(price if whole else price - deposit), {}), ("bet", day(5), price, {}), ("giro", day(7), -deposit, c(at_bank))]
+        if at_loan is not False:
+            txs.append(("vd", day(7), deposit, c(at_loan)))
+        txs += [("giro", day(56), -second, c(self.X + "Kauf/Verkauf\\Kaufpreis")), ("bet", day(56), second, {})]
+        txs += [("giro", day(15 + 31 * i), -x, c(self.X + "Kauf/Verkauf\\Kaufnebenkosten")) for i, x in enumerate(costs)]
+        for i in range(paid):
+            txs += [("giro", day(27 + 30 * i), -rate, c(self.U)), ("kd", day(27 + 30 * i), rate, c(self.U))]
+        txs += [("giro", day(300), -interest, c(self.X + "Ausgaben\\Zinsen")), ("giro", day(160), dividend, c(self.X + "Einnahmen\\Gewinnausschüttung")),
+                ("giro", day(170), salary, c("Privat\\Einnahmen\\Gehalt"))]
+        txs = [(i + 1,) + t for i, t in enumerate(txs)]
+        with mock.patch.dict(C.ACCOUNTS, self.OWN):
+            cfg = core._shape(core.merged_config({"balance": {"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, "areas": C.LegalForms.areas("asset_partnership"), "investments": [
+                {"id": "i1", "name": "Firma X", "area": "p", "kind": "participation", "accounts": ["Beteiligung Firma X"], "loans": ["Verkäuferdarlehen", "Darlehen Kollege"],
+                 "categories": ["Privat\\Firma X"]}]}))
+            led = C.make_ledger(txs)
+            roles, areas = report.account_roles(led, cfg), core.bereiche_for(led, cfg)
+            dss = {str(b["id"]): report.build_dataset(led, cfg, {}, self.TODAY, b, roles) for b in areas}
+            page = next(i for i in investments.build(led, cfg, dss, areas, roles) if i["name"] == "Firma X")
+        self.assertAddsUp({b["name"]: dss[str(b["id"])] for b in areas})
+        flow = {s["name"]: round(sum(v for z in s["rows"] for v in z["amounts"].values()), 2) for s in dss["p"]["cashflow"]["sections"]}
+        work = sum(v for s in dss["p"]["cashflow"]["sections"] for z in s["rows"] if z.get("row") == "pos_work_income" or "pos_work_income" in (z.get("lbl") or []) for v in z["amounts"].values())
+        bank = round(sum(t[3] for t in txs if t[1] == "giro"), 2)
+        return {k: v["total"] for k, v in page["lines"].items() if isinstance(v, dict) and v.get("total")}, (page.get("value"), page.get("debt")), flow, work, bank
+
+    def test_a_company_bought_in_stages(self):
+        got = {way: self.figures(way) for way in self.WAYS}
+        for way, (lines, worth, flow, work, bank) in got.items():
+            with self.subTest(way=way):
+                self.assertEqual({k: lines.get(k) for k in ("price", "purchase_costs", "income", "interest")},
+                                 {"price": -130000.0, "purchase_costs": -4000.0, "income": 5000.0, "interest": -900.0}, "the price once, the salary not its income")
+                self.assertEqual(worth, (130000.0, 80000.0), "worth what was paid for it, owed: the seller's loan less its deposit")
+                self.assertEqual(round(sum(flow[k] for k in ("income", "expenses", "investing", "financing")), 2), bank, "the cash flow moves the bank's money")
+                self.assertEqual((work, flow["unclear"]), (4000.0, 0))
+        # (the loan booked in full: the same rows, however the deposit is said)
+        self.assertEqual(len({tuple(sorted(got[w][2].items())) for w in list(self.WAYS)[:3]}), 1, {w: got[w][2] for w in self.WAYS})
+        # interest booked as part of the price is part of the price: said in the help, nothing Kontor can know
+        self.assertEqual(self.figures("a transfer on both sides", interest=0.0)[0].get("interest"), None)
+
+    def test_random_company_purchases(self):
+        for seed in F.fuzz_seeds("Unternehmenskauf"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                price, second = rnd.randrange(20, 400) * 1000.0, rnd.choice([0.0, rnd.randrange(1, 90) * 1000.0])
+                deposit = round(price * rnd.choice([0.05, 0.1, 0.2, 0.5]), 2)
+                rate, n = rnd.randrange(5, 60) * 100.0, rnd.randrange(1, 10)
+                paid = rnd.randrange(0, n + 1)
+                costs = tuple(rnd.randrange(3, 90) * 100.0 for _ in range(rnd.randrange(0, 4)))
+                args = dict(start=date(2025, 1, 1) + timedelta(days=rnd.randrange(0, 370)), price=price, deposit=deposit, second=second or 1000.0, costs=costs, lent=rate * n, rate=rate, paid=paid,
+                            interest=rnd.randrange(0, 40) * 50.0, dividend=rnd.randrange(0, 30) * 500.0, salary=rnd.randrange(1, 9) * 1000.0)
+                second = args["second"]
+                for way in rnd.sample(sorted(self.WAYS), 2):
+                    lines, worth, flow, work, bank = self.figures(way, **args)
+                    want = {"price": -(price + second), "purchase_costs": -sum(costs), "income": args["dividend"], "interest": -args["interest"]}
+                    self.assertEqual({k: lines.get(k) or 0 for k in want}, {k: v or 0 for k, v in want.items()}, (way, args))
+                    self.assertEqual(worth, (price + second, round(price - deposit + rate * (n - paid), 2)), (way, args))
+                    self.assertEqual(round(sum(flow[k] for k in ("income", "expenses", "investing", "financing")), 2), bank, (way, args))
+                    self.assertEqual((work, flow["unclear"]), (args["salary"], 0), (way, args))
+
+
 class CoarseIsEnough(C.Reconciles):
     """Three folders are enough for whatever an investment pays or brings (core.INVESTMENT_BASE: its income, its costs, its purchase
     and sale): a category of any name, at any depth, given one of them counts exactly there -- on the investment's page, in the cash

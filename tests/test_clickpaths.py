@@ -549,6 +549,21 @@ IM_YEARS = r"""(() => { const t = document.querySelector('#main .im-years'), w =
   if (w.scrollWidth > w.clientWidth + 1 && !long) out.push('scrollt seitlich: ' + w.scrollWidth + ' statt ' + w.clientWidth + ' px (' + t.className + ')');
   [...t.tBodies[0].rows].forEach(r => { const i = [...r.cells].findIndex((c, k) => Math.abs(at(c) - at(t.tHead.rows[0].cells[k])) > 1.5); if (i >= 0) out.push('Spalte ' + i + ' nicht unter ihrem Kopf'); });
   return out; })()"""
+# a property's page: what it brings stands above its tabs wherever its account has a column -- none without --, the tiles of
+# Vermögensaufbau and Cashflow the very cells of tab Rechnung where that table is in view, nothing beyond the page's edge
+IM_SUM = r"""(() => { const out = [], m = document.querySelector('#main'); if (S.tab !== 'properties' || !S.sub || /^(account|investment):/.test(S.sub) || !m.querySelector('.im-set')) return out;
+  const box = m.querySelector('.im-sum'), d = immoData(S.sub), A = d && d.account, C = (A && A.columns) || [];
+  if (!!box !== !!C.length) out.push(box ? 'Kennzahlen ohne Spalte der Rechnung' : 'Rechnung mit Spalten, aber keine Kennzahlen');
+  if (!box) return out;
+  const c = C.find(x => x.kind === 'total') || C.find(x => x.kind === 'todate') || C.find(x => x.kind === 'plan') || C[C.length - 1];
+  const tile = k => { const e = box.querySelector('.k[data-k="' + k + '"] .v'); return e ? e.textContent : null; };
+  const tb = m.querySelector('[data-ex="properties.account"] table.iy');
+  if (tb && tb.tHead.rows[0].cells.length === C.length + 1) for (const k of ['wealth_build', 'cashflow']) {
+    const r = [...tb.tBodies[0].rows].find(r => !r.classList.contains('sec') && r.cells[0].textContent.trim() === t('iy_' + k));
+    const cell = r ? r.cells[C.indexOf(c) + 1].textContent : null, want = cell === null ? null : /\d/.test(cell) ? cell + ' €' : cell;
+    if (want !== null && tile(k) !== want) out.push(k + ': ' + tile(k) + ' statt ' + want); }
+  if (box.getBoundingClientRect().right > innerWidth + 1) out.push('breiter als die Seite');
+  return out; })()"""
 # Auto bookings: a loan's or participation's many bookings in one row that unfolds -- its sum that of the ticked ones (none ticked: of
 # all), its box what theirs say, folded as its triangle tells; a mirrored or counter booking never folded away
 BK_GROUPS = r"""(() => { const out = [], num = s => +(LANG === 'en' ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.')).replace('\u2212', '-').replace(/[^\d.-]/g, '');
@@ -1227,6 +1242,8 @@ class Walk:
             self.pg.wait_for_timeout(300)
             for x in self.js(IM_YEARS)[:2]:
                 self.problem("Erste Jahre: %s" % x)
+        for x in self.js(IM_SUM)[:3]:
+            self.problem("Immobilie, was sie bringt: %s" % x)
         for x in self.js(UC_BEGINS)[:3]:
             self.problem("Diagramm über den Umsätzen: %s" % x)
         for x in self.js(BK_GROUPS)[:3]:

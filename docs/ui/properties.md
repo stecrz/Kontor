@@ -203,8 +203,25 @@ of worth only while that one has none). Without: "Zuordnen …" -- the area's in
 Immobilie" (a property made with it as its Objektkonto; the area has no investment: that button alone). "Ausblenden": no longer named (properties.hidden). A suggestion never
 counts by itself.
 
+## properties.summary — Was sie bringt
+Tiles above a property's tabs, on every tab, from its account (properties.account: the same figures, not reckoned again), whole €.
+Each tile: what it is, its figure, small below it for when. The first four are one column of that account, named below the
+figure: the running year "mit Plan" (booked to date + the active
+calculation's months left) where it has a calculation, else "bis heute" (as booked); nothing booked: the first planned year
+("Plan"); nothing planned either: the last year booked ("Ist"). Vermögensaufbau = Cashflow + Tilgung (no change in value): by this
+much the property grows the owner's wealth in that year. Cashflow = rent less costs, reserve, interest, repayment and
+distributions. Tilgung = what the remaining debt falls by (shown above zero). Rendite aufs Eigenkapital = Vermögensaufbau ÷ one's
+own money in it at the start of the year (properties.account.wealth). "Vermögensaufbau" with "seit JJJJ" = the Vermögensaufbau of every
+booked year added up, from the first booked year to today (left out where the running year is the only one booked and the first
+tile shows it). "Eigenkapital" with "heute" = value − remaining debt today ("Ende JJJJ": at the end of the last year booked,
+where nothing is booked in the running year). Green above zero, red below (Tilgung and Eigenkapital plain). "unbekannt" = not
+known, as in the account (a sum with an unknown year is unknown, never a part of it); "–" = nothing. No tiles where the account has
+no column (no category, no booking, no calculation).
+
 ## properties.object — Objektangaben
-The object's settings, no figures: Name; Bereich (whose balance sheet and planning it belongs to); Kategorie (its
+Folded into one line once it is set up (the line names area, category and value account; a click or Enter opens it), open by itself
+where category or value account is missing and on the page of a property just made; what is missing or proposed
+(properties.setup) stands above it either way. The object's settings, no figures: Name; Bereich (whose balance sheet and planning it belongs to); Kategorie (its
 branch in MoneyMoney, e.g. Vermietung \ Objekt -- everything below it counts as the property's: its account, Soll/Ist, the
 planning and its asset register (properties.afa) with the AfA under Steuer; empty: nothing linked -- a row "Vorschlag" names the category under a rental context that a
 word of the name names, with **Übernehmen**; it never counts before. Without any, rent and property costs without a category

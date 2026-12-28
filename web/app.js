@@ -8610,6 +8610,30 @@ function immoTake(im, k) {
   if (e && !IM.was[key]) IM.was[key] = stored;
   if (JSON.stringify(IM.edit) !== inputs) immoStale();
 }
+// What a property brings, said first on its page -- the figures of its account (tab Rechnung, property_years), not reckoned again:
+// the running year with the plan of its months left where it has an active calculation, else as booked (none booked: the first
+// planned year, none planned: the last one booked), then all that is booked and what is one's own in it today
+function immoSummary(d) {
+  const A = d.account, C = (A && A.columns) || []; if (!C.length) return '';
+  const row = k => A.rows.find(r => r.key === k) || {a: {}, p: {}}, at = (r, c) => c.kind === 'total' ? r.t : c.kind === 'plan' ? r.p[c.year] : r.a[c.year];
+  const c = C.find(x => x.kind === 'total') || C.find(x => x.kind === 'todate') || C.find(x => x.kind === 'plan') || C[C.length - 1];
+  const booked = C.filter(x => x.kind === 'actual' || x.kind === 'todate'), now = booked[booked.length - 1];
+  const when = `${c.year} · ${t(`iy_${c.kind}`)}`, how = {actual: t('iy_actual_tip'), todate: t('iy_todate_tip', FD(A.today)), total: t('iy_total_tip'), plan: t('iy_plan_tip', d.name || '')}[c.kind];
+  const none = v => v === null ? `<div class="v muted">${esc(t('unbekannt'))}</div>` : v === undefined ? '<div class="v">–</div>' : '';
+  const eur = (v, tone) => none(v) || `<div class="v${tone && Math.abs(v) >= 0.5 ? (v > 0 ? ' pos' : ' neg') : ''}">${F0(v)} €</div>`;
+  const pct = v => none(v) || `<div class="v${Math.abs(v) >= 0.0005 ? (v > 0 ? ' pos' : ' neg') : ''}">${FN(v * 100, 1)}${PCT}</div>`;
+  // (what it is, its figure, below it small for when: the column of the account it is taken from)
+  const kp = (key, l, v, tip, note) => `<div class="k tipped" tabindex="0" data-k="${key}" data-tip="${esc(tip)}"><div class="l">${esc(l)}</div>${v}<div class="s">${esc(note)}</div></div>`;
+  const wb = row('wealth_build'), paid = at(row('repayment'), c);
+  let h = kp('wealth_build', t('vermoegensaufbau'), eur(at(wb, c), true), t('im_sum_aufbau_tip') + ' ' + how, when)
+    + kp('cashflow', t('im_sum_cashflow'), eur(at(row('cashflow'), c), true), t('im_sum_cashflow_tip') + ' ' + how, when)
+    + kp('repayment', t('tilgung'), eur(paid == null ? paid : -paid), t('im_sum_tilgung_tip') + ' ' + how, when)
+    + kp('roe', t('im_sum_rendite'), pct(at(row('roe'), c)), t('im_sum_rendite_tip') + ' ' + how, when);
+  if (booked.length && !(booked.length === 1 && c === now)) { const vs = booked.map(x => wb.a[x.year]);
+    h += kp('since', t('vermoegensaufbau'), eur(vs.some(v => v === null) ? null : vs.reduce((a, v) => a + (v || 0), 0), true), t('im_sum_seit_tip', FD(A.today)), t('im_sum_seit', booked[0].year)); }
+  if (now) h += kp('equity', t('im_sum_ek'), eur(row('equity').a[now.year]), t('im_sum_ek_tip'), now.kind === 'todate' ? t('heute') : t('im_sum_ek_ende', now.year));
+  return `<div class="kpis im-kpis im-sum" data-ex="properties.summary">${h}</div>`;
+}
 const immoTabs = im => [['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['account', t('iy_tab')], ['result', t('ergebnis')], ['afa', afTabLabel(im)], ['leases', t('ls_tab', (im.leases || []).length)], ['charges', nkTabLabel(im)], ['documents', t('dokumente') + (im.documents || []).length + ')']];          // a property's tabs (the quick search finds them, too)
 function vImmobilie(id) {
   const im = immoOf(id); if (!im) return `<div class="banner err">${t('immobilie_nicht_gefunden')}</div>`;
@@ -8619,8 +8643,17 @@ function vImmobilie(id) {
   const k = kalks.find(x => x.id === IM.kalk);
   immoTake(im, k);
   const kats = S.KATS.filter(x => x.depth <= 1);
+  // its settings: folded once it is set up -- their line says what is linked --, open where its category or its account is missing
+  // (the first time only: closed by hand they stay closed) and on the page of one just made; once open they stay so while the
+  // page is drawn again (data-keep). What is missing or proposed stands above them, folded or not
+  const keep = 'im-set:' + im.id, ka = im.property_account && S.KONTEN.find(x => x.uuid === refUid(im.property_account));
+  // (open by themselves while something is missing -- once per visit of the page: the mark goes with the folded sections, on
+  // another page and at the lock)
+  if (!KEEP_OPEN.has('seen:' + keep)) { KEEP_OPEN.add('seen:' + keep); if (!im.category || !im.property_account) KEEP_OPEN.add(keep); }
+  if (IM.named === '#properties/' + im.id) KEEP_OPEN.add(keep);
+  const linked = [BN(im.area), im.category ? catText(im.category) : '', im.property_account ? (ka ? ka.name : refName(im.property_account)) : ''].filter(Boolean).map(esc).join(' · ');
   let h = `<div class="toolbar"><a href="#properties" class="small">${t('alle_objekte')}</a><h2 style="margin:0">${esc(im.name)}</h2><span class="sp"></span>${xlsxBtn('property', `data-immo="${esc(im.id)}" data-kalk="${esc(IM.kalk || '')}"`)}<button id="im-del" class="danger small">${t('objekt_loeschen')}</button></div>
-  <div class="card" style="margin-bottom:12px" data-ex="properties.object">${invSetupHtml(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}<div class="immo-form">
+  ${immoSummary(d)}<div class="card im-set" style="margin-bottom:12px" data-ex="properties.object">${invSetupHtml(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}<details data-keep="${esc(keep)}"${keepOpen(keep)}><summary title="${esc(t('im_set_tip'))}">${t('im_set')}${linked ? ` <span class="muted">${linked}</span>` : ''}</summary><div class="immo-form">
     <label>${t('name')}</label><input type="text" id="im-name" value="${esc(im.name)}">
     <label>${t('bereich_0', hq('area'))}</label><select id="im-bereich">${Object.entries((S.DATA && S.DATA.area_names) || {}).map(([bid, n]) => `<option value="${esc(bid)}" ${im.area === bid ? 'selected' : ''}>${esc(n)}</option>`).join('') || (S.CFG.areas || []).map(b => `<option value="${esc(b.id)}" ${im.area === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
     <label>${t('vermietungskategorie_0', hq('immo_kategorie'))}</label><input type="text" id="im-kat" list="im-kats" value="${esc(im.category || '')}" placeholder="${esc(t('vermietung_objekt'))}"><datalist id="im-kats">${kats.map(c => `<option value="${esc(c.raw)}">`).join('')}</datalist>
@@ -8630,7 +8663,7 @@ function vImmobilie(id) {
     ${invParts({accounts: im.accounts || [], loans: im.loans || [], categories: im.categories || []}, im.area, 'property:' + im.id, im.id, invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}
     <label for="im-adresse">${t('objektanschrift_0', hq('objektanschrift'))}</label><input type="text" id="im-adresse" maxlength="300" value="${esc(im.address || '')}" placeholder="${esc(t('objektanschrift_ph'))}">
     <label>${t('notizen')}</label><input type="text" id="im-notiz" value="${esc(im.notes || '')}">
-  </div><div id="iv-err"></div></div>
+  </div></details><div id="iv-err"></div></div>
   <div class="tabs">${immoTabs(im).map(([t, l]) => `<button data-t="${t}" class="${IM.tab === t ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (IM.tab === 'calc') h += vImmoKalk(im, k);
   else if (IM.tab === 'years') h += vImmoJahre(d);
@@ -9640,6 +9673,8 @@ function bindImmo(main) {
   }
   const im = immoOf(id); if (!im) return;
   const tk = $('#im-take', main); if (tk) tk.addEventListener('click', () => take(id, tk.dataset.cat, tk));
+  const st = $('.im-set > details > summary', main);          // its settings folded or opened by hand: kept at once (the toggle event comes a task later -- a page drawn again in between would undo it)
+  if (st) st.addEventListener('click', () => { const d = st.parentElement; if (d.open) KEEP_OPEN.delete(d.dataset.keep); else KEEP_OPEN.add(d.dataset.keep); });
   $$('.tabs button[data-t]', main).forEach(b => b.addEventListener('click', () => { IM.tab = b.dataset.t; route(); }));
   if (IM.tab === 'compare') immoCompare(im);
   if (IM.tab === 'account') bindImmoRechnung(main);
