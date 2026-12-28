@@ -728,7 +728,7 @@ def _keep_reading(was: dict, cfg: dict, moved: Dict[str, str], sides: Dict[str, 
     for: that one holds for every category in it (report.ruling; what it was is kept for when the group's is taken back). It is read on by its former name (cashflow.names:
     report.called), what you chose for a folder it lay in is chosen for it itself, and one moved out of its property's or
     investment's branch stays that one's, named beside it. True when something was set."""
-    from report import below, names_kept, property_branch, read_for
+    from report import below, further_categories, names_kept, position_of, property_branch, read_for
     from tax import tax_position
     changed = False
     linked = [(x, y) for key in ("real_estate", "investments") for x, y in zip(was.get(key) or [], cfg.get(key) or []) if isinstance(x, dict) and isinstance(y, dict)]
@@ -754,10 +754,14 @@ def _keep_reading(was: dict, cfg: dict, moved: Dict[str, str], sides: Dict[str, 
     if kept != names_kept(cfg):
         kf["names"], changed = kept, True
 
-    def counts(key: str, of: dict, path: str) -> Any:
-        """What counts for a category of your choices: its position as report.ruling has it; its account, or that of the nearest folder."""
+    def counts(key: str, of: dict, path: str, side: Tuple[bool, bool, str]) -> Any:
+        """What counts for a category of your choices: its position as report.ruling has it (a folder's that is only its default, where
+        the category names its loan, its purchase itself: none); its account, or that of the nearest folder."""
         if key == "positions":
-            return my_choices(of).get(ruling(of)(path))
+            rules, sums = ruling(of), {path: 1.0 if side[0] else -1.0}
+            if rules.default(path) and not position_of(path, of, sums, side[1], side[2], property_branch(path, _main_branches(of)) or bool(property_branch(path, further_categories(of))))[1]:
+                return None
+            return my_choices(of).get(rules(path))
         t = {norm_cat(str(k)): v for k, v in ((of.get("cashflow") or {}).get(key) or {}).items()}
         while path and path not in t:
             path = path.rpartition(" / ")[0]
@@ -767,8 +771,8 @@ def _keep_reading(was: dict, cfg: dict, moved: Dict[str, str], sides: Dict[str, 
         if p not in sides:
             continue
         for key in ("positions", "category_to_account"):
-            mine, his = kf.setdefault(key, {}), counts(key, was, p)
-            if his != counts(key, cfg, q):
+            mine, his = kf.setdefault(key, {}), counts(key, was, p, sides[p])
+            if his != counts(key, cfg, q, sides[p]):
                 his = his or (read_for(p, was, *sides[p]) if key == "positions" else None)
                 if his:
                     mine[q], changed = his, True
@@ -2612,9 +2616,10 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         buy = purchase_kind(said(p), branch or read_in(p, config, *(area[4] for area in per_area)) or bool(property_branch(p, further)))
         inv = [c for c in anlagen if p == c or p.startswith(c + " / ")]
         by, top = rules(p), property_branch(p, main)
+        side_by = "" if top else property_branch(p, further)          # (a property's category beside its own: itself a folder of it, no branch)
         # (only its default: income or a cost chosen for an investment's whole branch, or for a folder in it above a level that
         # names its loan, its purchase, its VAT -- these say themselves; report.ruling)
-        default = by != p and bool(top) and rules.default(p)
+        default = by != p and bool(top or side_by) and rules.default(p)
         also: List[str] = []
         company = 2 * sum(in_firm[q] for q in sub) > sum(count[q] for q in sub)
         if count.get(p):
@@ -2634,21 +2639,21 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
                     # own: chosen for it (kept, without effect while a group above it has one: "by"); counts: the choice that counts for
                     # it; branch_levels: how many levels the branch of its investment has (0: in none) -- what the page needs to say so itself
                     "own": mine.get(p), "by": "" if by == p or default else by, "counts": None if default and branch else mine.get(by),
-                    "branch_levels": len(top.split(" / ")) if top else 0, "account": konto.get(p) or "", "property_name": obj, "branch": branch or "",
+                    "branch_levels": len(top.split(" / ")) if top else side_by.count(" / ") if side_by else 0, "account": konto.get(p) or "", "property_name": obj, "branch": branch or "",
                     "reads": None,
                     "company": company, "group": p in folder})
         if not sub and p not in above:  # no bookings yet: its side as its proposal's (lean)
             out[-1]["side"] = "in" if income else "out"
         if (branch or inv) and p != branch and p not in above and not only_worth(p):      # what Kontor reads from an investment's category by its name (its proposal there)
-            b = branch or max(inv, key=len, default="")
+            b = branch or side_by or max(inv, key=len, default="")
             out[-1]["reads"] = shown_reading(read_for(p, names_only, out[-1]["side"] == "in", company), (below(said(p), b) if b else None) or said(p), bool(obj))
             # a position chosen for a folder is the default in it: a level there that names its loan, its purchase, its VAT counts as
             # that (report.position_of) -- per folder above it (by its number of levels) what the levels below that one say, if so
             parts, gets_in = p.split(" / "), out[-1]["side"] == "in"
             for i in range(len(b.split(" / ")) + 1 if branch else 1, len(parts)):      # (a property's branch and above: its levels say it anyway)
-                folder, inner = " / ".join(parts[:i]), i > len(b.split(" / "))
+                folder, inner = " / ".join(parts[:i]), i > len(b.split(" / ")) - bool(side_by)
                 read = b + " / " + levels_below(p, folder, b, names_kept(config))
-                pos = propose_position(read, gets_in, company, "", b) if branch else investment_position(read, b, gets_in, company, "")
+                pos = propose_position(read, gets_in, company, "", b) if branch or side_by else investment_position(read, b, gets_in, company, "")
                 # (in the branch: the levels report.ruling leaves to themselves -- the page must not lock them; an equity stake's that
                 # names nothing Kontor counts apart keeps the folder's: "")
                 if says_itself(p, folder, b, names_kept(config)) if inner else pos in STRUCTURAL:

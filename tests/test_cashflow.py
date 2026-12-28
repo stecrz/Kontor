@@ -1,6 +1,7 @@
 """Cash flow: every booking counts once, transfers within an area leave the net worth unchanged, and every month adds up --
 the rows that change the net worth to its change in the balance sheet, the cash rows to the change of the liquid accounts.
 All accounts, names and amounts are made up."""
+import itertools
 import copy
 import json
 import os
@@ -8724,6 +8725,15 @@ class VatReturn(unittest.TestCase):
         got = self.einv([(1, date(2026, 10, 12), -2626.13)], {1: fs})[0][1]
         self.assertEqual((got["vat"], got["einvoice"].get("why")), (395.93, None))          # (0.21 + 390.77 + 4.95: 26.51 × 75.72 / 405.21)
 
+    def test_an_exchange_pays_the_difference(self):
+        """What was paid in two parts for one invoice goes back, another is paid whole, just the difference is transferred: all that was
+        paid is the other invoice, its whole tax counts -- a cent more or less, and it is a part of what is open: no tax of it."""
+        fs = [self.er(136764, 0, "R0", date="2026-01-02", vat=[{"cat": "E", "rate": "0", "base": 136764, "tax": 0}]), self.er(34409, 5494, "R1", date="2026-01-03"),
+              self.er(135193, 8844, "R2", date="2026-01-04", vat=[{"cat": "S", "rate": "7", "base": 126349, "tax": 8844}])]
+        for last, want in ((425.13, 88.44), (425.12, 0.0), (425.14, 0.0)):
+            got, kz, _ = self.einv([(1, date(2026, 2, 6), -724.25), (2, date(2026, 4, 2), -202.55), (3, date(2026, 6, 1), -last)], {i: fs for i in (1, 2, 3)})
+            self.assertEqual((kz, got[3]["vat"]), (want, want), last)
+
     def test_random_einvoice_input_tax(self):
         """Random invoices with several rates, credit notes, advances paid before, money for others, other currencies, a paper invoice
         beside them, paid in random parts, less or more, twice, or paid back: what they ask for gives their tax to the cent, one paid in
@@ -8762,8 +8772,15 @@ class VatReturn(unittest.TestCase):
                 got, kz, r = self.einv(txs, ers)
                 for ids, fs, how, left, due, tax, whole, beside in sets:
                     mine = [got[i] for i in ids]
+                    gone = tax_so_far = 0
                     for x in mine:
                         self.assertAlmostEqual(x["net"] + x["vat"], -x["amount"], 2)
+                        gone, tax_so_far = gone + round(-x["amount"] * 100), tax_so_far + round(x["vat"] * 100)
+                        # (an exchange: what was paid goes back, another of them is paid whole, just the difference is transferred -- the tax is then
+                        # that one's, more than the difference could hold: only where all that was paid so far is one of them or some, to the cent)
+                        if gone != -round(x["amount"] * 100) and any(sum(left[j] for j in js) == gone and abs(sum(Fraction(left[j] * fs[j]["tax"], fs[j]["gross"]) for j in js) - tax_so_far) <= Fraction(1, 2)
+                                                                     for k in range(1, len(fs) + 1) for js in itertools.combinations(range(len(fs)), k)):
+                            continue
                         if all(v * left[0] > 0 for v in left) and all(f["due"] == f["gross"] - f["prepaid"] for f in fs):          # (an invoice less a credit note at another rate: no bound)
                             self.assertLessEqual(abs(x["vat"]), abs(x["amount"]) * 19 / 119 + 0.0151 * len(fs), (how, left, x))
                     if not ids or not all(left):

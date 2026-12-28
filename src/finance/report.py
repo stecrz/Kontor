@@ -2431,6 +2431,13 @@ def position_of(path: str, config: dict, totals: Dict[str, float], company: bool
             elif len(p) > len(in_property) and rules.default(path):
                 # (a folder below the branch: the levels in it, without its own name)
                 return propose_position(in_property + " / " + levels_below(path, p, in_property, names_kept(config)), income, company, form, in_property), False
+        elif in_property and p != path and rules.default(path):          # (below a property's category beside its own: a folder of it)
+            beside = property_branch(path, further_categories(config))
+            if len(p) >= len(beside):
+                return propose_position(levels_below(path, p, beside, names_kept(config)), income, company, form, True), False
+            pos = propose_position(name, income, company, form, True)
+            if pos in STRUCTURAL:
+                return pos, False
         return mine[p], True
     return propose_position(name, income, company, form, in_property), False
 
@@ -2522,22 +2529,25 @@ def plain_choice(choice: str) -> bool:
     """A choice of income or a running cost (a position or a purpose): for an investment's whole branch only the default of its levels.
     Not its VAT: a pass-through, counted apart (STRUCTURAL) -- chosen for a group it is chosen for all in it."""
     pos = PURPOSES[choice][0] if choice in PURPOSES else choice
-    return pos not in STRUCTURAL and (POS.get(pos) or ("",))[0] in ("income", "expenses")
+    return pos not in STRUCTURAL and (pos == "capital_income" or (POS.get(pos) or ("",))[0] in ("income", "expenses"))          # (what a stake pays out: its income)
 
 
 @lru_cache(maxsize=32)
-def _ruling(chosen: tuple, branches: tuple, before: tuple = ()) -> Callable[[str], str]:
-    mine, main, names = dict(chosen), set(branches), dict(before)
+def _ruling(chosen: tuple, branches: tuple, before: tuple = (), named: tuple = ()) -> Callable[[str], str]:
+    mine, main, names, further = dict(chosen), set(branches), dict(before), set(named)
 
     @lru_cache(maxsize=None)
     def both(path: str) -> Tuple[str, bool]:
         parts = path.split(" / ")
         ups = [q for q in (" / ".join(parts[:i]) for i in range(1, len(parts) + 1)) if q in mine]
         branch = property_branch(path, main) if ups else ""
+        beside = property_branch(path, further) if ups and not branch else ""          # (a property's category beside its own: a folder of it, itself no branch)
 
         def loose(q: str) -> bool:                       # (only the default for this category)
-            if q == path or not branch:
+            if q == path or not (branch or beside):
                 return False
+            if beside:
+                return plain_choice(mine[q]) if len(q) < len(beside) else coarse_choice(mine[q]) and says_itself(path, q, beside, names)
             return plain_choice(mine[q]) if len(q) <= len(branch) else coarse_choice(mine[q]) and says_itself(path, q, branch, names)
         q = next((q for q in ups if not loose(q)), None)
         return (q, False) if q else (ups[-1], True) if ups else ("", False)
@@ -2565,7 +2575,7 @@ def ruling(config: dict) -> Callable[[str], str]:
     money of its partners (says_itself; a repayment is no cost): for those it is the default their name overrides, and their own
     choice counts. .default(path): is what is named only the category's default?"""
     chosen = my_choices(config)
-    return _ruling(tuple(sorted(chosen.items())), tuple(sorted(_main_branches(config))), tuple(sorted(names_kept(config).items()))) if chosen else _no_ruling
+    return _ruling(tuple(sorted(chosen.items())), tuple(sorted(_main_branches(config))), tuple(sorted(names_kept(config).items())), tuple(sorted(further_categories(config)))) if chosen else _no_ruling
 
 
 # What a payment for an investment can be for, finer than the positions it counts in (key: (position, the name it is read by)). A
@@ -2619,7 +2629,7 @@ def _main_branches(config: dict) -> Set[str]:
 @lru_cache(maxsize=32)
 def _reader(chosen: tuple, props: tuple, branches: tuple, named: tuple, before: tuple) -> Callable[[str], str]:
     mine, objects, main, further, names = dict(chosen), set(props), set(branches), set(named), dict(before)
-    rules = _ruling(chosen, branches, before)
+    rules = _ruling(chosen, branches, before, named)
 
     @lru_cache(maxsize=None)
     def said(cat: str) -> str:
@@ -2689,13 +2699,14 @@ def read_for(path: str, config: dict, income: Optional[bool], company: bool = Fa
     branch = property_branch(path, main | investment_branches(config))
     rules = ruling(config)
     p = rules(path)
-    inner = bool(p and branch and path != p and len(p) > len(branch) and rules.default(path))     # (only the default of a folder in the branch: ruling)
-    if p and not (branch and path != p and (len(p) <= len(branch) or inner)):
+    beside = "" if branch else property_branch(path, further_categories(config))
+    inner = bool(p and path != p and (len(p) > len(branch) if branch else beside and len(p) >= len(beside)) and rules.default(path))     # (only the default of a folder in the branch: ruling)
+    if p and not (branch and path != p and (len(p) <= len(branch) or inner)) and not (beside and path != p and rules.default(path)):
         return mine[p]
     if transfer_check(config)(path):
         return "transfer"
-    inside: Union[bool, str] = branch or bool(property_branch(path, further_categories(config)))
-    path = branch + " / " + levels_below(path, p, branch, names_kept(config)) if inner else called(path, config, branch)      # (without the folder's own name)
+    inside: Union[bool, str] = branch or bool(beside)
+    path = (branch + " / " if branch else "") + levels_below(path, p, branch or beside, names_kept(config)) if inner else called(path, config, branch)      # (without the folder's own name)
     rel = (below(path, branch) if branch else path) or ""
     buy, low = purchase_kind(path, inside), fold_text(rel)
     if inside and "ruecklage" in low and "zins" not in low:      # (paid into the association's reserve, whatever else it says: tax.reserve_category)
@@ -3278,7 +3289,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     for _gap, t_id, o_id in sorted(wants):
         if t_id not in paid and o_id not in kept:
             paid.add(t_id); kept.add(o_id)
-    mate, partner, by_cat = pair_transfers(ledger, in_root, flows, roles, is_transfer, cost_words, kf, pairable, keep=kept, sides=sides)
+    mate, partner, by_cat = pair_transfers(ledger, in_root, flows, roles, is_transfer, cost_words, kf, pairable, keep=kept | (stands - set(repeated)), sides=sides)          # (what somebody paid or took for you is the payment itself, no side of a transfer of that amount)
     lent_direct = paid_by_loan(in_root, roles, mate, partner, kept, by_cat, cost_words, buy_kind, shareholder_ids(ledger), asset_loans(ledger, config), said)
     # An account that starts within these months with a balance of its own (its opening balance in MoneyMoney: before its first
     # booking the balance sheet has none): a transfer where a bank account of the area shows the opposite amount that month

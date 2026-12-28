@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.18.465 (2026-12-29 00:56)
+- Gesamtprüfung vor 3.19.0: „Einnahmen“ für eine Beteiligung oder einen Ordner darin zählt Kauf, Verkauf, Tilgung und Zinsen nicht mehr als Einnahmen und sperrt sie nicht
+- Gesamtprüfung vor 3.19.0: Dasselbe gilt für Immobilien, deren Ordner unter „Weitere Kategorien“ stehen
+- Gesamtprüfung vor 3.19.0: Eine Tilgung, die du in MoneyMoney aus einem Ordner „Ausgaben“ verschiebst, bleibt eine Tilgung – sie wurde zur Ausgabe, auch in der Steuer
+- Gesamtprüfung vor 3.19.0: Der Umsatzsteuer-Vorschlag folgt der Position, die gilt, nicht einer älteren Wahl unter einer Gruppe
+- Cashflow: Was jemand für dich eingenommen oder bezahlt hat, wird nicht mehr mit einer Kreditrate gleicher Höhe am selben Tag zur Umbuchung zusammengefasst
+- Entwicklung: zwei Tests des Nachtlaufs berichtigt (Umtausch, bei dem nur die Differenz überwiesen wird; Bericht während einer abgelehnten Änderung vom iPhone)
+
 ## 3.18.464 (2026-12-29 00:22)
 - Investitionen: Kaufpreis steht auf der Seite einer Immobilie auch, wenn nur ihre Kategorie gewählt ist und der gebuchte Wert dem Kaufpreis entspricht
 

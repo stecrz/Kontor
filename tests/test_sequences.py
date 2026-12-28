@@ -62,7 +62,7 @@ from mm_bridge import MoneyMoneyNotRunning  # noqa: E402
 from test_data_worlds import PASSWORD, Running, finite, get_requests, no_nan  # noqa: E402
 from test_kept import kept_requests   # noqa: E402
 
-FOUND = [444030935, 780602242, 503440098, 899213934, 718516315, 935124292, 57891836, 214873279, 543891969, 191136445, 234760281, 616329600, 597838139]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
+FOUND = [444030935, 780602242, 503440098, 899213934, 718516315, 935124292, 57891836, 214873279, 543891969, 191136445, 234760281, 616329600, 597838139, 192296836]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
 # 100 % saved anyway stopped the report (old figures stayed), a world with one booking stopped the walk itself; 3.18.42: a world
 # without accounts stopped the booking by hand, a category with a long path was refused as too long; 3.18.298: a suggestion kept
 # from before the report paired its counter-booking with another transfer
@@ -160,6 +160,9 @@ class Phone:
         t, raw = self.seq.t, json.dumps(body).encode()
         if not service.remote_change(path, body):
             return self.ask(path, raw)
+        # (a report being made in the background moves the planning to an account's new name when it is done: not this request's doing)
+        with self.run.app.rebuild_cv:
+            self.run.app.rebuild_cv.wait_for(lambda: not self.run.app.rebuild_running and not self.run.app.rebuild_pending, timeout=60)
         was = self.held()
         code, r = self.ask(path, raw)
         t.assertEqual((code, r.get("confirm")), (403, "needed"), "from the iPhone without Face ID: %s %s" % (path, r))

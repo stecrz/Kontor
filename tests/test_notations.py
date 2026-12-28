@@ -2290,6 +2290,107 @@ class CoarseIsEnough(C.Reconciles):
             self.assertEqual(core.shown_reading(reads, rel, True), shown, rel)
         self.assertIsNone(core.shown_reading("rent", "Topf", False)); self.assertEqual(core.shown_reading("purchase_price", "Kauf", False), "purchase_price")
 
+    # what lies in the folders of an investment, some of it where it does not belong: (folder, name, line of its page, money in)
+    LAID = {"property": (("Einnahmen", "Miete", "income", 1), ("Einnahmen", "Immobilienverkauf", "invested", 1), ("Ausgaben", "Grundsteuer", "costs", -1), ("Ausgaben", "Tilgung", "repayment", -1),
+                         ("Ausgaben", "Zinsen", "interest", -1), ("Ausgaben", "Kaufpreis", "invested", -1), ("Kauf", "Kaufnebenkosten", "invested", -1)),
+            "stake": (("Einnahmen", "Gewinnausschüttung", "income", 1), ("Einnahmen", "Verkauf", "invested", 1), ("Ausgaben", "Beratung", "costs", -1), ("Ausgaben", "Tilgung", "repayment", -1),
+                      ("Ausgaben", "Zinsen", "interest", -1), ("Ausgaben", "Kaufpreis", "invested", -1), ("Kauf", "Kaufpreis", "invested", -1))}
+
+    def laid(self, rnd, beside):
+        """An investment's payments in three folders, each named by what it is -> (bookings, truth per thing, per section). beside: the
+        folders of Objekt C stand by themselves, without a branch of its own ("Weitere Kategorien")."""
+        txs, pages, flow = [], {}, defaultdict(float)
+        for n, (kind, area, bank, branch) in enumerate(self.THINGS):
+            page = pages[branch.split("\\")[-1]] = {k: 0.0 for k in ("income", "costs", "invested", "interest", "repayment", "else")}
+            for folder, name, line, way in self.LAID[kind]:
+                for _ in range(rnd.randint(1, 3)):
+                    amount = way * round(rnd.uniform(20, 900) * (100 if line == "invested" else 1), 2)
+                    at = "Privat\\C " if beside and branch == "Privat\\Objekt C" else branch + "\\"
+                    txs.append((len(txs) + 1, bank, date(2025, 1, 5) + timedelta(days=rnd.randint(0, 600)), amount, {"name": "Muster", "cat": at + folder + "\\" + name}))
+                    page[line] = round(page[line] + amount, 2)
+                    flow[(area, {"costs": "expenses", "invested": "investing", "income": "income" if kind == "property" else "investing"}.get(line, "financing"))] += amount
+        return txs, pages, {k: round(v, 2) for k, v in flow.items() if round(v, 2)}
+
+    def besides(self, on):
+        """... Objekt C with its folders beside each other, no branch."""
+        plain = self.config
+
+        def config(linked):
+            cfg = plain(linked)
+            for x in cfg["real_estate"] if on else ():
+                if x.get("category") == "Privat\\Objekt C":
+                    x.pop("category"); x["categories"] = ["Privat\\C " + f for f in ("Einnahmen", "Ausgaben", "Kauf")]
+            return cfg
+        return mock.patch.object(self, "config", config)
+
+    def moved(self, txs, chosen, to):
+        """The same after categories were renamed or moved in MoneyMoney (to: old path -> new) and Kontor followed."""
+        paths = sorted({t[4]["cat"] for t in txs} | {t[4]["cat"].rsplit("\\", 1)[0] for t in txs} | {b for _, _, _, b in self.THINGS} | {"Privat", "Muster GbR"})
+        cats = lambda new: [{"uuid": "U%d" % i, "path": to.get(p, p) if new else p} for i, p in enumerate(paths)]
+        with mock.patch.dict(C.ACCOUNTS, self.OWN):
+            led, cfg = C.make_ledger(txs), self.config(False)
+            cfg = core._shape(core.save_positions(cfg, {"positions": chosen}, led))
+            cfg = core.follow_categories(cfg, cats(False), cats(True), core.booked_sides(led, cfg)) or cfg
+        with mock.patch.object(self, "config", lambda linked: cfg), mock.patch.object(core, "save_positions", lambda c, body, led: c):
+            return self.figures([(i, a, d, v, dict(x, cat=to.get(x["cat"], x["cat"]))) for i, a, d, v, x in txs], {}, False)
+
+    def test_random_folders_chosen_and_moved(self):
+        """Income or costs chosen for a folder of an investment, or for its whole branch, never takes its loan, its purchase or sale with
+        it -- a property's, a stake's, one whose folders stand beside each other --, no row of these is locked, and what is moved out of the
+        folder in MoneyMoney or renamed stays what it was: a repayment is no cost, neither before nor after, in no year."""
+        for seed in F.fuzz_seeds("Folders of an investment, chosen and moved"):
+            rnd = random.Random(seed)
+            beside = rnd.random() < 0.4
+            with self.subTest(seed=seed, beside=beside), F.case(seed), self.besides(beside):
+                txs, pages, flow = self.laid(rnd, beside)
+                chosen, home, whole = {}, {}, set()
+                for n, (kind, _, _, b) in enumerate(self.THINGS):
+                    side = beside and b == "Privat\\Objekt C"
+                    at = "Privat\\C " if side else b + "\\"
+                    says = {f: (y if kind == "property" else z) for f, (_, y, z) in zip(("Einnahmen", "Ausgaben", "Kauf"), core.INVESTMENT_BASE)}
+                    chosen.update({at + f: v for f, v in says.items() if rnd.random() < 0.7})
+                    if not side and rnd.random() < 0.3:
+                        chosen[b] = says["Einnahmen"]
+                        whole |= {b.split("\\")[-1]} if kind == "stake" else set()       # (its costs: named by nothing, the default of the whole counts for them)
+                    home.update({at + f + "\\" + name: b if not side else "Privat" for f, name, _, _ in self.LAID[kind]})
+                same = lambda got: {n: dict(x, income=0, costs=round(x["income"] + x["costs"], 2)) if n in whole else x for n, x in got.items()}
+                all_in = lambda f: {k: v for k, v in f.items() if not (whole and k[0] == "p" and k[1] in ("expenses", "investing"))}
+                got = self.figures(txs, chosen, False)
+                self.assertAddsUp(got[3])
+                self.assertEqual((same(got[0]), all_in(got[2])), (same(pages), all_in(flow)), chosen)
+                self.assertEqual(got[1], self.figures(txs, {}, False)[1], "the tax: as with nothing chosen")
+                with mock.patch.dict(C.ACCOUNTS, self.OWN):
+                    led = C.make_ledger(txs)
+                    cfg = core._shape(core.save_positions(self.config(False), {"positions": chosen}, led))
+                    rows = core.positions_overview(led, cfg, [{"uuid": "U%d" % i, "path": p} for i, p in enumerate(sorted({t[4]["cat"] for t in txs}))], self.TODAY)["categories"]
+                self.assertEqual({r["path"]: r["by"] for r in rows if r["path"].split(" / ")[-1] in ("Tilgung", "Zinsen", "Kaufpreis", "Verkauf", "Immobilienverkauf") and r["by"]
+                                  and "Kauf" not in r["by"].split(" / ")[-1]}, {}, "locked")
+                to = {}
+                for i, p in enumerate(sorted(home)):
+                    name = p.split("\\")[-1]
+                    if rnd.random() < 0.5:
+                        to[p] = rnd.choice((home[p] + "\\%s %d" % (name, i), home[p] + "\\Topf %d" % i, p.rsplit("\\", 1)[0] + "\\Topf %d" % i, home[p] + "\\Kredit\\%s %d" % (name, i)))
+                after = self.moved(txs, chosen, to)
+                self.assertAddsUp(after[3])
+                self.assertEqual(after[:3], got[:3], (chosen, to))
+
+    def test_a_folders_choice_leaves_the_loan_alone(self):
+        """... each of the three by itself, and the VAT proposed follows the choice that counts, not one kept without effect below it."""
+        rnd = random.Random(1)
+        for beside, b, chosen in ((True, "Objekt C", {"Privat\\C Ausgaben": "property_costs"}), (False, "Firma Alpha", {"Privat\\Firma Alpha\\Einnahmen": "capital_income"}),
+                                  (False, "Objekt C", {"Privat\\Objekt C\\Ausgaben": "property_costs"})):
+            with self.besides(beside):
+                txs, pages, flow = self.laid(rnd, beside)
+                self.assertEqual(self.figures(txs, chosen, False)[0][b], pages[b], chosen)
+                at = next(p for p in (t[4]["cat"] for t in txs) if p.endswith("\\Tilgung") and p.startswith(("Privat\\C ", "Privat\\" + b)))
+                after = self.moved(txs, chosen, {at: "Privat\\%sTilgung alt" % ("" if beside else b + "\\")})
+                self.assertEqual((after[0][b], after[2]), (pages[b], flow), chosen)
+        import vat
+        group, c = "Muster GbR / Abgaben", "Muster GbR / Abgaben / Büro"
+        for own in ({}, {c: "operations"}):
+            cfg = {"cashflow": {"positions": dict({group: "vat"}, **own)}}
+            self.assertEqual(vat.choice_of(c, vat.rates(cfg), False)[1], "none", own)
+
     def test_a_name_may_say_more(self):
         """A choice is never overruled by a name: chosen as a cost of the property, a category counts there. Its name may only say
         which cost (what is paid into the reserve is no expense yet, a kitchen is written off) -- exactly as if you had chosen that

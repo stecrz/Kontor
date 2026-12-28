@@ -52,7 +52,7 @@ from functools import lru_cache
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from model import Tx, norm_cat
-from report import _main_branches, _property_branches, _RENT_ZINS, below, deposit_category, fold_text, further_categories, called, my_choices, POS, property_branch, purchase_kind, PURPOSES, read_in, reader
+from report import _main_branches, _property_branches, _RENT_ZINS, below, deposit_category, fold_text, further_categories, called, my_choices, POS, property_branch, purchase_kind, PURPOSES, read_in, reader, ruling
 
 # what you choose for a category: its side (out: sales; in: input tax) and its rate -- or none; "in:13b": a plot bought with the
 # option, the buyer owes the tax (§ 13b); "in:svz": the special prepayment of the permanent extension (Kz 39)
@@ -262,12 +262,12 @@ class Rates(dict):
         got = (config.get("tax") or {}).get("vat_rates")
         super().__init__(got if isinstance(got, dict) else {})
         self._config, self._said, self._props, self._mine = config, reader(config), _property_branches(config), my_choices(config)
+        self._rules = ruling(config)
         self._branches, self._beside, self._read = _main_branches(config), further_categories(config), {}
 
     def mine(self, path: str) -> Optional[str]:
-        """What you chose for a category in the cash flow, or for the nearest above it."""
-        parts = path.split(" / ")
-        return next((self._mine[q] for q in (" / ".join(parts[:i]) for i in range(len(parts), 0, -1)) if q in self._mine), None)
+        """What you chose for a category in the cash flow, as it counts there: its own, or its group's (report.ruling)."""
+        return self._mine.get(self._rules(path))
 
     def _position_only(self, path: str) -> bool:
         """You chose a position of income or expenses for it (or above it), not what its payments are for: that says where it counts

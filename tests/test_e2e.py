@@ -13132,7 +13132,10 @@ class GroupPositionBrowserTest(unittest.TestCase):
     TREE = [("Mieteinnahmen", 2, False, {}), ("Hausgeld", 2, False, {}), ("Kaufpreis Wohnung", 2, False, {})]
     # a folder in an investment's branch, as a tree by folders has it: its loan and its purchase lie among its costs
     FOLDER = [("Ausgaben", 2, True, {}), ("Tilgung", 3, False, {}), ("Zinsen", 3, False, {}), ("Grundsteuer", 3, False, {}), ("Kaufnebenkosten", 3, False, {}),
-              ("Firma Alpha", 0, True, {}), ("Ausgaben", 1, True, {}), ("Tilgung", 2, False, {}), ("Beratung", 2, False, {}), ("Einnahmen", 1, False, {})]
+              ("Firma Alpha", 0, True, {}), ("Ausgaben", 1, True, {}), ("Tilgung", 2, False, {}), ("Beratung", 2, False, {}), ("Einnahmen", 1, False, {}),
+              ("Erträge", 1, True, {}), ("Zuschuss", 2, False, {}), ("Verkauf", 2, False, {}),
+              # (a property without a branch of its own: its folders stand beside each other, "Weitere Kategorien" -- one of them below another group)
+              ("Bahnweg Ausgaben", 0, True, {}), ("Tilgung", 1, False, {}), ("Müll", 1, False, {}), ("Sammlung", 0, True, {}), ("Bahnweg Einnahmen", 1, True, {}), ("Miete", 2, False, {}), ("Verkauf", 2, False, {})]
 
     def setUp(self):
         try:
@@ -13141,7 +13144,8 @@ class GroupPositionBrowserTest(unittest.TestCase):
             self.skipTest("playwright fehlt")
         d = tempfile.mkdtemp(prefix="kontor-ui-")
         cfg = config_for_test(os.path.join(d, "Belege"))
-        cfg["real_estate"] = [{"id": "pw", "name": "Parkweg", "area": F.uid("ga"), "category": "Anlagen\\Parkweg"}]
+        cfg["real_estate"] = [{"id": "pw", "name": "Parkweg", "area": F.uid("ga"), "category": "Anlagen\\Parkweg"},
+                              {"id": "bw", "name": "Bahnweg", "area": F.uid("ga"), "categories": ["Bahnweg Ausgaben", "Sammlung\\Bahnweg Einnahmen"]}]
         cfg["investments"] = [{"id": "fa", "name": "Firma Alpha", "kind": "participation", "area": F.uid("ga"), "accounts": [], "categories": ["Firma Alpha"]}]
         cfg["cashflow"] = dict(cfg.get("cashflow") or {}, positions={"Haushalt": "leisure", "Haushalt / Werkzeug": "other_expenses"})
         self.store = new_store(d); self.store.save("config.json", cfg)
@@ -13154,7 +13158,9 @@ class GroupPositionBrowserTest(unittest.TestCase):
                F.tx("ga.kk", date(2026, 3, 6), -40000.0, "Max Muster", "", "Anlagen\\Parkweg\\Kaufpreis Wohnung")] \
             + [F.tx("ga.kk", date(2026, 3, 9 + i), -100.0 * (i + 1), "Bank Muster", "", cat) for i, cat in enumerate(
                 ("Anlagen\\Parkweg\\Ausgaben\\Tilgung", "Anlagen\\Parkweg\\Ausgaben\\Zinsen", "Anlagen\\Parkweg\\Ausgaben\\Grundsteuer",
-                 "Anlagen\\Parkweg\\Ausgaben\\Kaufnebenkosten", "Firma Alpha\\Ausgaben\\Tilgung", "Firma Alpha\\Ausgaben\\Beratung"))] \
+                 "Anlagen\\Parkweg\\Ausgaben\\Kaufnebenkosten", "Firma Alpha\\Ausgaben\\Tilgung", "Firma Alpha\\Ausgaben\\Beratung", "Bahnweg Ausgaben\\Tilgung", "Bahnweg Ausgaben\\Müll"))] \
+            + [F.tx("ga.kk", date(2026, 3, 21), a, "Muster", "", cat) for a, cat in ((800.0, "Firma Alpha\\Erträge\\Zuschuss"), (60000.0, "Firma Alpha\\Erträge\\Verkauf"),
+                                                                                   (650.0, "Sammlung\\Bahnweg Einnahmen\\Miete"), (90000.0, "Sammlung\\Bahnweg Einnahmen\\Verkauf"))] \
             + [F.tx("ga.kk", date(2026, 3, 20), 700.0, "Firma Alpha", "", "Firma Alpha\\Einnahmen")]
         self.app = App(self.store, d, bridge_factory=MockBridge)
         self.app.do_run(False, True)
@@ -13212,6 +13218,11 @@ class GroupPositionBrowserTest(unittest.TestCase):
         self.assertEqual((first("Anlagen / Parkweg"), first("Anlagen")), (auto, auto))
         pg.select_option(self.ROW("Anlagen"), "other_income"); self.assertEqual(state("Anlagen / Parkweg / Kaufpreis Wohnung"), (False, ""))
         self.assertIn("Kaufpreis", first("Anlagen / Parkweg / Kaufpreis Wohnung"))
+        # income for a stake's folder, costs for a property's folder that stands by itself: neither its sale nor its loan is locked
+        for folder, v, own, ruled in (("Firma Alpha / Erträge", "capital_income", "Verkauf", "Zuschuss"), ("Bahnweg Ausgaben", "property_costs", "Tilgung", "Müll")):
+            pg.select_option(self.ROW(folder), v)
+            self.assertEqual((state(folder + " / " + own)[0], state(folder + " / " + ruled)[0]), (False, True), folder)
+        self.assertNotIn("capital_income", offered("Firma Alpha"))
         pg.select_option(self.ROW("Anlagen"), "ignore"); self.assertEqual(state("Anlagen / Parkweg / Kaufpreis Wohnung"), (True, ""))
         self.assertEqual(self.errors, [])
         pg.close(); pg = self.page(390, 844)                                             # the iPhone: the same, nothing wider than the screen

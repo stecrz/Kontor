@@ -12834,7 +12834,7 @@ async function vPositionen() {
   // (income or a cost chosen for the group of a whole investment says nothing about its categories -- its purchase is no rent: not offered there)
   const whole = (r, group) => group && !r.count && r.branch_levels === r.depth + 1, secOf = Object.fromEntries(d.positions);
   const invOpts = (sel, kind, firma, ok, all) => {
-    const m = Object.assign({base: [], finer: [], loan: [], other: []}, KP_MENU[kind]), no = k => all && ['income', 'expenses'].includes(secOf[posBase(k)]);
+    const m = Object.assign({base: [], finer: [], loan: [], other: []}, KP_MENU[kind]), no = k => all && (posBase(k) === 'capital_income' || ['income', 'expenses'].includes(secOf[posBase(k)]));
     const base = m.base.filter(x => !no(x[1])), finer = m.finer.map(([k, vs]) => [k, vs.filter(v => !no(v))]).filter(([, vs]) => vs.length), loan = m.loan.filter(v => !no(v));
     const listed = new Set([...base.map(x => x[1]), ...finer.flatMap(x => x[1]), ...loan, ...m.other]);
     const o = (k, l) => `<option value="${esc(k)}" ${sel === k ? 'selected' : ''}>${esc(l || posLabel(k, firma))}</option>`;
@@ -13087,10 +13087,10 @@ function bindPositionen(main) {
   // income or costs chosen for a folder in it (a position, no finer purpose) for the level that names its loan, its purchase, its
   // VAT -- what the levels below that folder say, the server read (data-deep, by the folder's number of levels; '' as the folder)
   // (its VAT is no cost of its own: a pass-through, counted apart -- chosen for a group, it is chosen for all in it; report.plain_choice)
-  const plain = k => posBase(k) !== 'vat' && /^(income|expenses)$/.test((KP_SECS.find(x => x[0] === posBase(k)) || [])[1] || '');
+  const plain = k => posBase(k) === 'capital_income' || (posBase(k) !== 'vat' && /^(income|expenses)$/.test((KP_SECS.find(x => x[0] === posBase(k)) || [])[1] || ''));
   const coarse = k => plain(k) && KP_SECS.some(x => x[0] === k);
   const deep = r => Object.fromEntries((r.dataset.deep || '').split(',').filter(Boolean).map(x => x.split(':')));
-  const loose = (r, i, k) => { const root = +r.dataset.levels || 0; return !!root && (i <= root ? plain(k) : coarse(k) && i in deep(r)); };
+  const loose = (r, i, k) => { const root = +r.dataset.levels || 0; return !!(root || r.dataset.deep) && (i <= root ? plain(k) : coarse(k) && i in deep(r)); };
   const ruler = r => { const parts = r.dataset.p.split(' / ');
     for (let i = 1; i < parts.length; i++) { const up = by[parts.slice(0, i).join(' / ')], k = up && own(up); if (k && !loose(r, i, k)) return up; } return null; };
   // the nearest choice above a category no group rules: its default
