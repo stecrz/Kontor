@@ -29,11 +29,13 @@ import re
 from collections import defaultdict
 from datetime import date
 from fractions import Fraction
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from itertools import combinations
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 KINDS = ("price", "acq", "land", "building", "inventory", "repair", "expense", "sale")
 CAPITAL = ("price", "acq", "land", "building", "inventory")      # what is written off (land: never) -- no expense of the year
 SHARED = ("price", "acq")                                         # split between building and land by the building's share
+OPEN = ("mixed", "into")                                              # (a row's "purchase": put into it, its category does not say as what)
 ASIDE = CAPITAL + ("sale",)                                       # no income or expense of letting it (sale: § 23 EStG)
 HAND = CAPITAL                                                    # what can be entered by hand (bought before the bookings begin)
 GWG = Fraction(800)                                               # § 6 Abs. 2 EStG, net
@@ -51,6 +53,9 @@ REPAIR_WORDS = ("instandhalt", "instandsetz", "reparatur", "renovier", "sanier",
 # refurbishment that may be upkeep or raise the building's standard
 UNCLEAR_WORDS = ("notar", "grundbuch")
 UNCLEAR_REPAIR = ("sanier",)
+SOLD_WORDS = ("verkauf", "veraeusser", " kaeufer")                    # money that came back out of its account: the property sold ...
+REFUND_WORDS = ("erstatt", "gutschrift", "rueckzahl", "rueckueberweis", "minderung", "nachlass", "storno", "ueberzahl", "zurueck")      # ... or paid back
+BOUGHT_WORDS = ("kauf", "erwerb", "anschaff")
 
 
 def month(s: Any) -> Optional[int]:
@@ -236,6 +241,56 @@ def override(raw: Any, amount: Optional[float]) -> dict:
     return out
 
 
+# what a payment was for by its own text, where its category says only that it was put into the property (one for all of it, a
+# transfer into its account): the price, what buying it cost, building work -- "" where it says none of them
+_SAID = [(re.compile(p), kind) for p, kind in (
+    (r"grunderwerb", "acq"),
+    (r"kaufpreis|kaufsumme|anderkonto", "price"),
+    (r"(?<![a-z])notar|grundbuch|makler|courtage|justizkasse|amtsgericht|vermessung|kaufnebenkost|gutachte", "acq"),
+    (r"kaufvertrag|verkaeufer", "price"),
+    (r"modernisier|sanier|renovier|umbau|ausbau|anbau|neubau|dachgeschoss|dachdeck|(?<![a-z])(dach|bad|kueche|heizung|fenster|fassade|boden|tueren)(?![a-z])"
+     r"|heizungsbau|fensterbau|elektr|sanitaer|haustechnik|trockenbau|fliesen|maler|schreiner|tischler|zimmerei|estrich|parkett|architekt|baustoff|baumarkt"
+     r"|bauunternehm|handwerk|waermepumpe|photovoltaik|daemmung|(?<![a-z])bau(?![a-z])", "building"))]
+
+
+def said(text: str) -> str:
+    """The kind a payment's text (folded) names -- "" for none."""
+    return next((kind for words, kind in _SAID if words.search(text)), "")
+
+
+HAND_MONTHS = 12                                                 # an asset by hand and the payment for it: at most so far apart
+
+
+def entered(items: List[dict], rows: List[dict]) -> Set[int]:
+    """The payments into the property's account ("into") that stand in its register by hand already -- entered while Kontor did not
+    read them there: together, at most a year from its month, an asset's amount to the cent -- first those that say the same purpose;
+    any of up to ten, of more up to three or any number one after the other. Their ids."""
+    out: Set[int] = set()
+    cents_ = lambda x: int(round(float(x) * 100))
+    open_ = sorted((r for r in rows if r.get("purchase") == "into" and r["amount"] < 0), key=lambda r: (r["date"], r["id"]))
+    for it in items if open_ else ():
+        at, cost = month(it["month"]), cents_(it["amount"])
+        near = [(-cents_(r["amount"]), r) for r in open_ if r["id"] not in out and abs(month(r["date"][:7]) - at) <= HAND_MONTHS]
+        same = [x for x in near if said(x[1].get("text") or "") == it["kind"]]
+        got = next((c for lst in (same, near) for n in range(1, len(lst) + 1 if len(lst) <= 10 else 4) for c in combinations(lst[:24], n) if sum(a for a, _ in c) == cost), None) \
+            or next((c for lst in (same, near) for c in _run(lst, cost)), ())
+        out.update(r["id"] for _, r in got)
+    return out
+
+
+def _run(lst: List[Tuple[int, dict]], cost: int) -> Iterable[List[Tuple[int, dict]]]:
+    """Payments one after the other (by day) that come to a cost."""
+    i, total = 0, 0
+    for j, (a, _) in enumerate(lst):
+        total += a
+        while total > cost and i <= j:
+            total -= lst[i][0]
+            i += 1
+        if total == cost and i <= j:
+            yield lst[i:j + 1]
+            return
+
+
 def default_kind(rel: str, purchase: str, text: str) -> Tuple[str, bool]:
     """(kind, unclear) of a cost by its category below the property's (rel, folded), what report.purchase_kind made of it and its
     booking's text (folded). unclear: the words leave open what it was for (a notary: the purchase or the land charge?)."""
@@ -355,8 +410,8 @@ def _degressive(adds: List[Tuple[int, Fraction]], last: int, switch: Optional[in
 
 def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int], business: bool = False) -> dict:
     """The register of one property. raw: its settings (real_estate[i].depreciation); calc: calc_facts of its active calculation;
-    rows: the payments of its branch that are costs or part of its purchase -- each {id, date, amount, path, rel, text, purchase,
-    rate (VAT % in it: 0, 7, 19), deduct (its input tax comes back)}; years: the years asked for (the tax's); business: held by
+    rows: the payments of its branch that are costs or part of its purchase -- each {id, date, amount, path, rel, text, purchase
+    (report.purchase_kind, or OPEN), first (its account began with it), rate (VAT % in it: 0, 7, 19), deduct (its input tax comes back)}; years: the years asked for (the tax's); business: held by
     a business (a company, a trading partnership) -- no upkeep spread over years (§ 82b EStDV: only outside one).
     Returns its settings as they count, assets, AfA and spread upkeep per year, its bookings with their parts, what goes into
     the tax per booking (parts) and the hints."""
@@ -367,12 +422,50 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
     bookings: List[dict] = []
     tax_parts: Dict[int, List[Tuple[str, float, bool]]] = {}
     sale_months = []
-    for r in sorted(rows, key=lambda r: (r["date"], r["id"])):
+    rows = sorted(rows, key=lambda r: (r["date"], r["id"]))
+    by_hand = [it for it in s["items"] if it["kind"] in ("price", "acq", "building")]
+    # (the price stands on its own: in the calculation, by hand, in a category for it -- then "Investitionen" is what came later)
+    priced_apart = bool(calc and calc.get("price")) or any(it["kind"] == "price" for it in by_hand) or any(r["amount"] < 0 and r.get("purchase") == "price" for r in rows)
+    known = priced_apart or any(r["amount"] < 0 and (r.get("purchase") == "price" or (
+        r.get("purchase") in OPEN and (said(r.get("text") or "") == "price" or (r.get("first") and not said(r.get("text") or ""))))) for r in rows)
+    # what it cost as far as Kontor knows: what was paid by then (put_in) beside what stands by hand, or the calculation's price
+    put_in = sum((money(it["amount"]) for it in by_hand), Fraction(0))
+    planned = money(calc["price"]) if calc and calc.get("price") else Fraction(0)
+    twice = entered(s["items"], [r for r in rows if str(r["id"]) not in txs])
+    if twice:
+        hints.append({"kind": "hand_same", "level": "info"})
+    for r in rows:
         at = month(r["date"][:7])
         amount = money(r["amount"])
+        put_in += max(-amount, 0) if r.get("purchase") in ("price", "improvement") + OPEN and r["id"] not in twice else 0
         kind, unclear = default_kind(r.get("rel") or "", r.get("purchase") or "", r.get("text") or "")
-        if kind == "price" and amount > 0:
-            kind = "sale"                           # (a price received: the property sold, as the investment reads it)
+        if r.get("purchase") in OPEN:
+            # put into it, but as what? By its text; what its account began with is its price; else named as unclear -- building work
+            # where the price is known, the first such payment the price where it is not
+            text = r.get("text") or ""
+            kind = said(text)
+            back = any(w in text for w in REFUND_WORDS)
+            unclear = kind == "acq" and any(w in text for w in UNCLEAR_WORDS)
+            if amount > 0 and not kind:                # (it brought money back: sold, where it is most of what was put in -- else a refund)
+                kind = "sale" if any(w in " " + text for w in SOLD_WORDS) or (known and not back and 2 * amount >= max(put_in, planned)) else "acq"
+                unclear = kind == "acq"
+            elif amount > 0 and back:                    # (part of the price or its costs paid back: it cost less)
+                kind, unclear = ("acq" if kind in ("price", "") else kind), True
+            elif not kind and r.get("first"):
+                kind = "price"
+            elif not kind and r.get("purchase") == "mixed" and priced_apart and not any(w in (r.get("rel") or "") for w in BOUGHT_WORDS):
+                kind = "building"                        # ("Investitionen" beside a price of its own)
+            elif not kind:
+                kind, unclear = "building" if known else "price", True
+                known = known or amount < 0
+            # (one of the same kind by hand, not found among the payments: which of them counts?)
+            unclear = (unclear or bool(r.get("ask")) or (r["purchase"] == "into" and any(
+                it["kind"] == kind and (kind == "price" or abs(month(it["month"]) - at) <= HAND_MONTHS) for it in by_hand))) and r["id"] not in twice
+        if kind == "price" and amount > 0:         # (a price received: the property sold, as the investment reads it -- a small part of it, or one paid back, is none)
+            text = r.get("text") or ""
+            # (against what was paid by then; a calculation's price counts only for less than that: one far off makes no sale a refund)
+            small = not any(w in " " + text for w in SOLD_WORDS) and (any(w in text for w in REFUND_WORDS) or 10 * amount < put_in or (10 * amount < planned and amount < put_in))
+            kind, unclear = ("acq", True) if small else ("sale", unclear)
         ov = txs.get(str(r["id"]))
         eff = [(kind, amount)]
         mismatch = False
@@ -408,8 +501,9 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
             # where the input tax comes back, an asset costs its net amount; the VAT in it is an expense when paid (§ 9b EStG)
             ak = cents(n) if r.get("deduct") and k in CAPITAL else c
             spread_n = ov.get("years") if ov and k == "repair" else None
-            parts.append(_Part(r["id"], k, ak, n, at, "booked", r.get("name") or r["path"].split(" / ")[-1],
-                               life=(ov or {}).get("life"), years=spread_n, near=bool(ov and ov.get("near")), gross=c))
+            if r["id"] not in twice:                      # (else the asset by hand counts)
+                parts.append(_Part(r["id"], k, ak, n, at, "booked", r.get("name") or r["path"].split(" / ")[-1],
+                                   life=(ov or {}).get("life"), years=spread_n, near=bool(ov and ov.get("near")), gross=c))
             tp.append([k, float(-ak), False])
             if ak != c:
                 tp.append(["vat", float(ak - c), False])

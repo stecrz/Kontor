@@ -2415,6 +2415,34 @@ anhängen – nie löschen.
   anderem Namen auch – der Nutzer legt weiter eigene an, die nie von selbst gelöscht werden. Dafür hat dieser eine Ablauf
   Schreibrecht im Repo. (umgesetzt in 3.18.441)
 
+- **Erst die Tests, für alle Szenarien** (Nutzer, 2026-12-28: „Das Erste, was du dann anpasst, ist die Tests und nicht auf dieses eine
+  konkrete Szenario, sondern für alle erdenklichen Szenarien“): Beim Kauf einer Immobilie oder Firma fiel immer wieder eine neue
+  Schreibweise durch, weil jeder Test eine bestimmte prüfte. Jetzt steht der Vorgang einmal als Wahrheit und wird in jeder Schreibweise
+  gebucht (`tests/test_notations.py`); jede Stelle, die Buchungen liest, muss sie zeigen. Damit gefunden und behoben: Kaufpreis, den das
+  Darlehen direkt zahlte oder der als Umbuchung bzw. ohne Kategorie lief, fehlte in der Abschreibung; „Anschaffungskosten“ zählte als
+  laufende Kosten; eine Wertanpassung mit Kategorie als Miete; Kaufnebenkosten mit Gegenbuchung als Kaufpreis; Verkaufskosten und
+  Ausschüttungen unter „Investitionen“ oder „Firmen“ falsch; eine Sammelkategorie wird gefragt statt still geraten.
+  (umgesetzt in 3.18.452)
+- **Drei einfache Regeln fürs Kategorisieren** (Nutzer, 2026-12-28: alles zu komplex; „sag mir einmal, wie ich alles kategorisieren muss“):
+  Auf dem Bankkonto sagt die Kategorie den Zweck; Geld zwischen zwei Konten mit Buchungen ist „Umbuchung“; auf dem Konto, das nur den
+  Wert hält, braucht nie etwas eine Kategorie – steht dort eine, ändert sie nichts. Das ergänzt „Eine Kategorie zählt auf jedem Konto“:
+  Im Konto einer Anlage ist, was nur ihren Wert meint („Wertanpassung“, „Abschreibung“), eine Wertänderung, nie Einnahme oder Kosten.
+  Stehen in der Hilfe unter „Immobilie einrichten“, mit einer Tabelle. Aufbau, privat wie in einer GbR (seine Frage vom selben Tag): eine
+  Gruppe (Name frei, etwa „Investitionen“), darunter je Objekt ein Ast mit eigenen Einnahmen und Kosten; was die ganze GbR betrifft,
+  daneben. Nicht umgekehrt „Einnahmen › Objekt“ und „Ausgaben › Objekt“: Der Ast ist die Einheit, für die Ergebnis, AfA und Anlage V
+  gerechnet werden, und Kauf, Verkauf und Zinsen sind weder Einnahme noch Ausgabe. Ein eigener Baum je Bereich („Privat › Ausgaben › …“,
+  „Muster GmbH › Ausgaben › …“) zählt wie dieselben Kategorien ohne ihn. (umgesetzt in 3.18.452)
+- **Die Zuordnung zählt, nicht der Name** (Nutzer, 2026-12-28): Wie eine Kategorie heißt und wo sie im Baum steht, darf nur Kontors ersten
+  Vorschlag bestimmen; was der Nutzer zuordnet, gilt überall – Cashflow, Investition, Anlagenverzeichnis, Steuer. Umbenennen, Verschieben,
+  eine flache Liste statt eines Baums ändern keine Zahl. Grund: „Der Kategorienname ist völlig irrelevant … Ich muss das immer steuern
+  können.“ Bisher ließ sich unter dem Ast einer Immobilie nicht wählen, was eine Kategorie ist (Miete, Kosten, Kaufpreis …): nur ihr Name
+  entschied. Fertig, wenn ein Test jede Kategorie beliebig umbenennt und verschiebt und jede Zahl gleich bleibt.
+- **Auf einen Schlag für andere Monate gezahlt** (Nutzer, 2026-12-28: „dass das Zahldatum nicht immer stimmen muss“, „in ganz vielen
+  Beispielen“, steuerlich sauber): Die Steuer folgt der Zahlung (§ 11 EStG, Ausnahme 10-Tage-Regel) – privat und in der GbR bewusst
+  nicht dem Monat, für den gezahlt wird. Mietkonto und Nebenkostenabrechnung folgen dem Monat: die Nachzahlung füllt die offenen
+  Monate; Kosten eines anderen Jahres lässt man dort weg und trägt sie im richtigen ein. Beides jetzt mit Zufallsfällen geprüft.
+  (umgesetzt in 3.18.452)
+
 - **Projekt zu einem Abschluss bringen** (Nutzer, 2026-12-26): letzte Fehler beheben und alles umsetzen, was noch sinnvoll ist. Umgesetzt
   in 3.18.400 bis 3.18.423: der Fahrplan ist abgearbeitet, bis auf das, was unter „Offen“ eine Entscheidung oder einen Vordruck braucht und
   was nur am echten Gerät prüfbar ist.

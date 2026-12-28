@@ -1791,6 +1791,7 @@ const I18N = {
 "dep_zeigen_tip":["Zeigt nur die Buchungen, die eine Entscheidung brauchen.", "Shows only the bookings that need a decision."],
 "dep_h_calc_diff":["Gebäudekosten laut Buchungen {0}, laut aktiver Kalkulation {1}.", "Building cost from the bookings {0}, from the active calculation {1}."],
 "dep_h_from_calc":["Kaufpreis nicht gebucht: Kaufpreis und Nebenkosten aus der aktiven Kalkulation.", "Purchase price not booked: price and closing costs from the active calculation."],
+"dep_h_hand_same":["Von Hand Eingetragenes ist auch als Zahlung ins Konto der Immobilie gebucht – es zählt einmal.", "What was entered by hand is also booked as a payment into the property's account – it counts once."],
 "dep_h_no_share":["Gebäudeanteil fehlt – ohne ihn keine AfA auf Kaufpreis und Nebenkosten.", "Building share missing – without it no depreciation on price and closing costs."],
 "dep_h_no_rate":["Fertigstellungsjahr fehlt – gerechnet mit 2 %.", "Year of completion missing – calculated at 2%."],
 "dep_h_degressive_off":["Degressive AfA nur für Wohngebäude, gekauft bis Ende des Fertigstellungsjahres – gerechnet wird linear.", "Declining balance only for residential buildings bought by the end of the year they were finished – calculated straight-line."],

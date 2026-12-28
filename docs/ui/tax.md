@@ -347,11 +347,11 @@ Regeln → Steuer), a category with only two levels counting for "(allgemein)". 
 what it books for the whole area (not below a property) counts there too -- VAT (with the option to tax: received with the rent
 income, paid an expense), tax advice, bank fees, its founding -- except interest earned, money of its partners, investments,
 loans and transfers. Loan interest that fits no object: "(Darlehen ohne Objekt)" – a column
-only beside real objects, without an AfA field (without any object: no table, the interest stands in the card Schuldzinsen). Rows, each the year's sum per object: the indented kinds that brought money in (e.g.
+only beside real objects, no AfA field (without any object: no table). Rows, each the year's sum per object: the indented kinds that brought money in (e.g.
 Mieteinnahmen), then "Einnahmen" = their sum; the indented kinds that cost (e.g. Hausgeld, red), then "Werbungskosten (ohne
 Zinsen/AfA)" = their sum. Left out: the property's price, purchase costs, sale and selling costs, building work that raises its
 value (written off by AfA), a deposit, a loan's repayment and money of the partners – all in the position "Vermietung: Kauf,
-Verkauf, Modernisierung, Kaution, Tilgung" – and interest of the owners' association's reserve ("Zinsen Instandhaltungsrücklage"):
+Verkauf, Modernisierung, Kaution, Tilgung" (there also what went into the property's account without its category: "→ <account>") – and interest of the owners' association's reserve ("Zinsen Instandhaltungsrücklage"):
 position "Anlage KAP" (a partnership: "Anlage FE-KAP"). "Schuldzinsen <loan>" = interest and fees on that loan account (assigned to an object under
 Konten & Regeln → Steuer, else to the property whose loan it is on its page, else to the only object; an early repayment charge
 only where the user chose "Umschuldung" for it, tax.penalty). "AfA (manuell)" = the year's depreciation as a positive amount: the
@@ -368,7 +368,8 @@ KAP, Spenden → Sonderausgaben, Handwerker → § 35a, Wohnen → nicht abziehb
 except a property's price, purchase costs, sale, selling costs, building work that raises its value, a deposit, a repayment and
 money of the partners, which stand in a group of their own, "Vermietung: Kauf, Verkauf, Modernisierung, Kaution, Tilgung (weder
 Einnahme noch Ausgabe)", also for a company (they are in no object's figures and in neither card) –,
-the rest "ohne Zuordnung". For a company "Oberkategorien": grouped by top-level category (the rental categories under the rental
+the rest "ohne Zuordnung". For a company "Oberkategorien": grouped by the first level that says what a payment was for (not the company's own name, "Einnahmen"
+or "Ausgaben" above it; the rental categories under the rental
 category's own name). Group rows: position name and its sum.
-Indented rows below: category (A › B; for a company without the top category its group row names), Betrag = its sum in the year, Umsätze = number of transactions. Groups alphabetical, categories by
+Indented rows below: category (A › B; for a company without the category its group row names), Betrag = its sum in the year, Umsätze = number of transactions. Groups alphabetical, categories by
 size of the amount.

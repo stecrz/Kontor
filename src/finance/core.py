@@ -38,7 +38,7 @@ import service_charges
 import accounting
 import valuation
 import categorize
-from report import COST_WORDS, FORMS, PARTNERSHIPS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, property_branch, property_part, purchase_kind, transfer_check
+from report import ASSET_ROLES, COST_WORDS, FORMS, INCOME_NAMES, PARTNERSHIPS, POS, PROPERTY_CONTEXT, ROLES, account_roles, area_form, build_dataset, equity_ratio, holding_key, mixed_categories, my_positions, property_branch, property_part, purchase_kind, transfer_check
 import rules
 from rules import Proposal, parse_start, plan_all
 from storage import Store, plain_copy
@@ -2172,6 +2172,8 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
         miete = kosten = zins_cat = 0.0
         left: Set[str] = set()                          # accounts in another currency left out of this year
         for t in mine.get(y, ()):
+            if roles.get(t.account_uuid) in ASSET_ROLES:
+                continue                                 # (its value written up or down, or the other side of a payment: no rent, no cost)
             if t.id in on_loan:                          # (interest booked on the loan's account with a category, too: once, below)
                 continue
             # (read below the property's category, as the cash flow: its purchase and sale -- an investment --, a deposit
@@ -2304,7 +2306,6 @@ def merged_groups(config: dict, ledger: Optional[Ledger]) -> List[dict]:
 
 
 # a category (or one above it) with one of these names is income while it has no bookings (positions_overview: its proposal)
-INCOME_NAMES = {"einnahmen", "einkuenfte", "einkommen", "ertraege", "erloese", "income", "revenue", "revenues", "earnings"}
 
 
 def positions_overview(ledger: Ledger, config: dict, categories: List[dict], today: date) -> dict:
@@ -2312,7 +2313,7 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     position can be chosen before the first one; those with bookings in your areas only that MoneyMoney no longer lists after
     them: bookings, sum of the last 12 months (also apart: what came in, what went out -- each booking by its sign), Kontor's
     proposal, what you chose, the property it belongs to, the account saving goes into, transfer category."""
-    from report import category_totals, foreign_currency, form_positions, POSITIONS, propose_position
+    from report import category_totals, foreign_currency, form_positions, investment_branches, investment_position, POSITIONS, propose_position, value_change
     from report import fold_text
     config = with_property_categories(config, ledger)
     bereiche = bereiche_for(ledger, config)
@@ -2324,16 +2325,20 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     year_in: Counter = Counter()                          # the last 12 months in cents: what came in, what went out (each booking by its sign)
     year_out: Counter = Counter()
     ever: Dict[str, float] = defaultdict(float)         # all its bookings: which side a category below an investment is on
+    ever_held: Dict[str, float] = defaultdict(float)    # ... those in an asset's account: only where it has no others (report.category_totals)
+    roles_all = account_roles(ledger, config)
     for t in ledger.txs:
         p = norm_cat(t.category_path)
         if t.booked and p and p not in categorize.STANDARD and t.account_uuid in keep:
             count[p] += 1
-            ever[p] += t.amount
+            (ever_held if roles_all.get(t.account_uuid) in ASSET_ROLES else ever)[p] += t.amount
             if t.account_uuid in firm:
                 in_firm[p] += 1
             if since <= t.booking_date <= today and not foreign_currency(ledger.accounts[t.account_uuid]):
                 c = int(round(t.amount * 100))            # (in euros: an account in another currency is not converted)
                 (year_in if c > 0 else year_out)[p] += c
+    on_banks = set(ever)
+    ever.update({p: v for p, v in ever_held.items() if p not in ever})
     used = set()
     for p in count:
         parts = p.split(" / ")
@@ -2361,32 +2366,37 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
     for b in bereiche:
         accs = {a.uuid for a in b["leaves"]}
         n = Counter(norm_cat(t.category_path) for t in ledger.txs if t.booked and t.category_path and t.account_uuid in accs)
-        per_area.append((category_totals(ledger, accs), n, b.get("kind") == "company", area_form(b)))
+        per_area.append((category_totals(ledger, accs, roles_all), n, b.get("kind") == "company", area_form(b), investment_branches(config, str(b.get("id") or ""))))
 
     objekte = {norm_cat(str(im.get("category"))): str(im.get("name") or "") for im in config.get("real_estate") or []
                if isinstance(im, dict) and im.get("category")}
     in_prop = lambda p: property_branch(p, objekte)          # (its branch: only the levels below it are read)
+    in_inv = lambda p: next((x for x in (property_branch(p, area[4]) for area in per_area) if x), "")      # (an investment's you set up)
+    only_worth = lambda p: p in ever_held and p not in on_banks and value_change(p)      # ("Wertanpassung" in its account: a change in value, wherever the category lies)
 
     def proposals(p: str) -> List[str]:
         if by_name(p):
             return ["transfer"]
+        if only_worth(p):
+            return ["saving"]
         c: Counter = Counter()
-        for tot, n, firm_area, form in per_area:
+        for tot, n, firm_area, form, inv_area in per_area:
             if n.get(p):
-                c[propose_position(p, tot.get(p, 0.0) > 0, firm_area, form, in_prop(p))] += n[p]
+                income = tot.get(p, 0.0) > 0
+                got = investment_position(p, property_branch(p, inv_area), income, firm_area, form) if not in_prop(p) else None      # (as the cash flow: classify.place)
+                c[got or propose_position(p, income, firm_area, form, in_prop(p))] += n[p]
         return [k for k, _ in c.most_common()]
 
     def forms_of(sub: List[str]) -> List[str]:
         """The legal forms of the areas a category (or one below it) has bookings in ("company": a company's not set) -- the
         positions offered for it are what they can have."""
-        return sorted({form or ("company" if firm_area else "private") for _, n, firm_area, form in per_area if any(n.get(q) for q in sub)})
+        return sorted({form or ("company" if firm_area else "private") for _, n, firm_area, form, _ in per_area if any(n.get(q) for q in sub)})
     kf = config.get("cashflow") or {}
     names_only = dict(config, cashflow=dict(kf, positions={}))
     by_name = transfer_check(names_only)                 # a transfer category by its name (Kontor's "proposal")
     konto = {norm_cat(k): v for k, v in (kf.get("category_to_account") or {}).items()}
     # the branches of your investments, named as investments.build counts them (the first that names one): a property's category
     # and its further ones, then the categories of an investment you set up, then a category whose target account is an equity stake
-    roles_all = account_roles(ledger, config)
     anlagen: Dict[str, str] = {}
     for c, ref in konto.items():
         try:
@@ -2410,6 +2420,7 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         sub = [q for q in count if q == p or q.startswith(p + " / ")]
         branch = in_prop(p)
         obj = objekte[branch] if branch else None
+        buy = purchase_kind(p, branch or in_inv(p))
         inv = [c for c in anlagen if p == c or p.startswith(c + " / ")]
         also: List[str] = []
         company = 2 * sum(in_firm[q] for q in sub) > sum(count[q] for q in sub)
@@ -2424,8 +2435,8 @@ def positions_overview(ledger: Ledger, config: dict, categories: List[dict], tod
         out.append({"path": p, "name": p.split(" / ")[-1], "depth": p.count(" / "), "count": count.get(p, 0),
                     "count_all": sum(count[q] for q in sub), "sum_12m": sum(year_in[q] + year_out[q] for q in sub) / 100,
                     "in_12m": sum(year_in[q] for q in sub) / 100, "out_12m": sum(year_out[q] for q in sub) / 100,
-                    "proposal": prop, "proposal_also": also, "purchase": bool(purchase_kind(p, branch)), "forms": forms_of(sub),
-                    "buy": purchase_kind(p, branch), "investment": anlagen[max(inv, key=len)] if inv else None, "investment_root": p in anlagen,
+                    "proposal": prop, "proposal_also": also, "purchase": bool(buy), "forms": forms_of(sub),
+                    "buy": buy, "investment": anlagen[max(inv, key=len)] if inv else None, "investment_root": p in anlagen,
                     "side": "in" if sum(ever.get(q, 0.0) for q in (sub if not count.get(p) else [p])) > 0 else "out",
                     "own": mine.get(p), "account": konto.get(p) or "", "property_name": obj,
                     "company": company, "group": p in folder})
@@ -2809,8 +2820,9 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         immobilien.append(entry)
     step(0.76, "Steuer")
     steuer, objekte = _cached(ledger, "tax", (ledger._kat_sig, today.isoformat(), _bereiche_sig(bereiche),
-                                                     json.dumps([config.get(k) for k in ("tax", "cashflow", "companies", "areas", "real_estate")]
-                                                                + [(config.get("balance") or {}).get(k) for k in ("roles", "accounts_mapping")], sort_keys=True, default=str)),
+                                                     json.dumps([config.get(k) for k in ("tax", "cashflow", "companies", "areas", "real_estate",
+                                                                                         "investments", "account_mirrors")]      # (report.asset_payments)
+                                                                + [(config.get("balance") or {}).get(k) for k in ("roles", "accounts_mapping", "history_source")], sort_keys=True, default=str)),
                               lambda: tax_with_parts(ledger, config, today, bereiche, roles, immo_res))
     for entry in immobilien:                         # each property's register (depreciation.py): its hints, AfA per year
         reg = (steuer.get("registers") or {}).get(str(entry.get("id")))

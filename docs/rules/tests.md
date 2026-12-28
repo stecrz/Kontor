@@ -87,6 +87,11 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
 ## Nachtlauf für jede Funktion
 Jede neue oder geänderte Funktion bekommt Fälle im Nachtlauf – zusätzlich zu den festen Tests, die jeder Push ausführt. Feste
 Tests prüfen den gedachten Fall, der Nachtlauf die Fälle, an die niemand gedacht hat (Zufallswelten, Zufallsklicks). Wohin:
+- **Was Buchungen bedeuten** (eine Kategorie, ein Name, eine Gegenbuchung, ein Zahltag wird gelesen): `tests/test_notations.py`. Dort
+  steht der Vorgang einmal als Wahrheit und wird auf jede Art gebucht, die ein Mensch wählen kann (`WAYS`, `S_WAYS`); jede Stelle, die
+  Buchungen liest, muss dieselbe Wahrheit zeigen – oder fragen („unklar“), nie still falsch sein. Ein gemeldeter Fehler dieser Art
+  bekommt nicht seinen einen Fall, sondern die fehlende Schreibweise in der Liste oder das fehlende Ereignis in `life`; eine neue
+  Stelle, die Buchungen liest, eine Zeile in `Notations.check`.
 - **Anfragen, Zahlen, Listen, Suche** (was eine Seite vom Dienst liest): `tests/test_data_worlds.py` (`check_requests` und die
   Prüfungen daneben, z. B. `check_transaction_list`) – Eigenschaften, die in jeder Welt gelten müssen (Summen gehen auf, jede
   Sortierung hält dieselben Zeilen, eine Suche findet, was sie finden soll, und nur das); neue Felder in den Welten selbst
@@ -164,6 +169,11 @@ nicht als entfernt. Ändert sich gewolltes Verhalten, wird der Test an das neue 
 - `program.py` (wo die Dateien des Programms liegen: `src/<bereich>/` im Suchpfad, `path()`, `files()`; `conftest.py` lädt es für pytest
   und macht auf GitHub einen fehlenden Browser zum Fehler – `KONTOR_BROWSERS`, siehe oben)
 - `test_rules`, `test_cashflow` (Abstimmung je Monat, Zufallsläufe; dazu die Steuer: `TurnOfYear` – Jahreswechsel –, `Leases` – Mietverträge: Miete je Stufe mit Umsatzsteuer, Fälligkeit mit Feiertagen, Soll/Ist auf den Cent, Zahler mehrerer Verträge einmal, wer pünktlich zahlt, ist nie im Rückstand (Texte, Zahltage, Beginn der Buchungen, Rückgaben, Kaution), Index/Staffel/fester Satz bis zum Eintragen, Zufallsläufe mit eigenen Nachtjobs –, `VatReturn` – Umsatzsteuer-Voranmeldung: Kennzahlen auf den Cent, Fristen mit Feiertagen, Vorsteuer nach Rechnungsdatum, Soll/Ist, Quartal = Summe der Monate, abgegeben/geändert; Zufallsläufe mit eigenem Nachtjob; `RentalForm` – Anlage V: die Rechenbeispiele aus ELSTERs Anleitung auf den Euro, Miete nach Mietvertrag geteilt, Hausgeld und Rücklage, § 82b, Umsatzsteuer, Zeilen je Jahr, Summe der Zeilen = Ergebnis der Steuerseite, Zufallsläufe; in jeder Datenwelt `check_forms`; das Paket für den Steuerberater in `test_e2e` – Dienst und Seite – und in jeder Datenwelt `check_tax_package`); in `test_rules` auch der Textkatalog (`CatalogTests`: jeder genutzte Schlüssel mit Deutsch und Englisch, kein Schlüssel, den nichts nutzt, Einzahl/Mehrzahl nur über `tn`/`trn`, was die Seite über Kontor selbst sagt – Netz, Anmeldung, Freigabe –, gleiche Wörter für dasselbe) und `web/app.css` (jedes `var(--x)` hat seine Definition, keine unsichtbar vergrößerte Tippfläche)
+- `test_notations` (ein Vorgang, jede Schreibweise: Immobilie und Beteiligung kaufen – in Raten, vom Darlehen direkt, zugekauft –,
+  Nebenkosten, Modernisierung, Miete, Ausschüttung, Zinsen, Wertanpassung, Verkauf; Depot und Rentenversicherung sparen; auf einen
+  Schlag für andere Monate gezahlt; daneben eine zweite Immobilie und Allgemeines des Bereichs; rundherum Rückzahlungen, Rücklage, Anzahlungskonto, geteiltes Konto, mehrere Darlehen, von Hand
+  Eingetragenes; Namen, die nur nach Kauf klingen; ein eigener Baum je Bereich; Barkasse. Cashflow, Bilanz, Investition, Anlagenverzeichnis, Steuer je Jahr, Soll/Ist, Cashflow-Positionen,
+  Mietkonto, Nebenkostenabrechnung zeigen dasselbe; jede Schreibweise einzeln und zufällig gemischt, eigene Nachtjobs)
 - `test_partners` (Gesellschafter durch das Jahr: Anteile auf den Cent, Jahr mit Wechsel von Hand nachgerechnet – Zahlungen nach Tag,
   AfA nach Monaten, der Rest gleichmäßig –, Jahre davor und danach, Steuerseite und Anlage V, Einstellungen und ihre Fehler; Zufallsläufe
   mit eigenem Nachtjob, jede Zahlung ein zweites Mal Tag für Tag gezählt)

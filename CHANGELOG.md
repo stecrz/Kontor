@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.18.452 (2026-12-28 17:24)
+- Immobilien & Beteiligungen: Kauf, Nebenkosten und Verkauf zählen gleich, egal wie gebucht – mit Kategorie, als Umbuchung, in Raten oder vom Darlehen direkt
+- Abschreibung: nimmt auch, was ohne Kategorie ins Konto der Immobilie ging oder das Darlehen direkt zahlte; Unklares fragt Kontor
+- Investitionen: vom Darlehen direkt Bezahltes gehört zum Kaufpreis
+- Steuer: Notar und Makler des Kaufs sind Kaufnebenkosten, auch unter „Investitionen“
+- Hilfe: drei Regeln, welche Kategorie wohin gehört, mit Tabelle
+- Entwicklung: jeder Vorgang wird in jeder Schreibweise geprüft, auch jede Nacht
+
 ## 3.18.451 (2026-12-28 17:11)
 - Gesamtprüfung vor 3.19.0: Buchhaltungsdateien: Steht neben „Saldo September“ nur eine Spalte Soll oder Haben und nennt die Datei keinen Monat, fragt Kontor nach, statt den Saldo ungefragt zu übernehmen
 

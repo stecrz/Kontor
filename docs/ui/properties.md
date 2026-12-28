@@ -111,16 +111,20 @@ belongs to (above, Weitere Kategorien) counts it there as the line Umsatzsteuer.
 
 ## properties.afa — Abschreibung
 The property's asset register (tab Abschreibung, the number = its open hints): built from the bookings of its branch (its
-category and below, in its own area -- none set: in any, its AfA counted where its price was paid) plus the assets entered on the tab (Anlage eintragen); the tax overview takes the property's AfA from here once it has bookings or a transfer entered (a value
+category and below, in its own area -- none set: in any, its AfA counted where its price was paid), from what went into the property's
+account without that category ("Umbuchung", no category, or paid by the loan directly to the seller: listed under "→ <account>"; the
+same payments as in the cash flow) plus the assets entered on the tab (Anlage eintragen); the tax overview takes the property's AfA from here once it has bookings or a transfer entered (a value
 typed under Steuer → AfA (manuell) still comes first; without a register: the active calculation's). The calculation stays the
 plan and is never changed by it. Nothing here is written to MoneyMoney: kinds and splits are Kontor's own, saved with the property
 by the booking's id. Hints on top (warn = counted as open, also as a line under Offen on the overview): costs of no clear kind
 (a notary or land register under the closing costs -- purchase contract or land charge? --, "Sanierung", costs booked on the
-property's own category: "Zeigen" filters the bookings), a split that no longer adds up to its booking (the category's kind
+property's own category, one category for price, costs and building work alike, money into or out of the property's account whose
+text says neither: "Zeigen" filters the bookings), a split that no longer adds up to its booking (the category's kind
 applies until it is set anew), building share missing (no AfA on price and closing costs), year of completion missing (2 %
 assumed), declining balance asked for without housing (or bought after the year it was finished), bookings from several
 areas with none set, the base from the bookings off the active calculation's by 1 € or more
-(both named); info: price not booked -- price and closing costs taken from the active calculation (its transfer month); only planned (no
+(both named); info: an asset entered by hand that is also a payment (or up to four together) into the property's account, the same to the
+cent within a year: counts once (one of the same kind that does not match: unclear); price not booked -- price and closing costs taken from the active calculation (its transfer month); only planned (no
 booking, no transfer entered): shown here, not counted in the tax.
 Without anything to write off: a note and "Anlage eintragen".
 
@@ -137,7 +141,7 @@ EStG -- before 1925 2.5 %, 1925–2022 2 %, from 2023 3 %; held by a business an
 AfA-Satz (%): own rate (comes before the year). Restnutzungsdauer (years, appraisal): rate = 1 / years, comes first of all.
 Order without them: the calculation's remaining life, then its rate, else 2 % ("angenommen"). Übergang Nutzen und Lasten
 (YYYY-MM): AfA from this month (it counts); empty: the calculation's transfer, else the month the price was paid. Verkauf
-(YYYY-MM): AfA up to and including this month; empty: the first incoming sale booking (a price received too). Überwiegend Wohnzwecke: needed for the
+(YYYY-MM): AfA up to and including this month; empty: the first incoming sale booking (a price received too; a small sum that comes back, or one paid back by its text, is a refund -- unclear, for you to say). Überwiegend Wohnzwecke: needed for the
 declining balance and for spreading maintenance (§ 82b EStDV, only outside a business); empty: the calculation's kind (residential). Degressiv 5 % (§ 7
 Abs. 5a EStG, new residential buildings, construction start or purchase contract 10/2023–9/2029; shown with housing): 5 % of the remaining value each
 year (pro rata by month in the first), Baubeginn oder Kaufvertrag (YYYY-MM, required), Linear ab (year): from then the remaining value times the

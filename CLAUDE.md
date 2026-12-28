@@ -69,6 +69,10 @@ Einzelheiten: `docs/rules/tests.md`. Was Claude selbst prüft und mitpflegt, hä
 | Unabhängig | `reviewer` bei neuen Wegen nach außen, Schreiben nach MoneyMoney, Zugang und Daten | `reviewer` auf alles seit dem letzten Sprung, auch Rechenlogik |
 | Mitpflegen | Texte und Tooltips de + en, `docs/ui`, deutsche Hilfe (nur der betroffene Abschnitt, nur wenn sich Bedienung oder Verhalten ändert), Fahrplan | englische Hilfe (alle seit dem letzten Sprung geänderten Abschnitte), README, Bilder für Hilfe und README, `HIGHLIGHTS.md`, Einheitlichkeit |
 
+**Ein Fehler steht für seine Art:** Zuerst der Test, und nie nur für den gemeldeten Fall, sondern für alle Szenarien derselben Art – ein
+Vorgang als Wahrheit, auf jede Art gebucht oder eingegeben, die ein Mensch wählen kann, und jede Stelle, die ihn liest, muss sie zeigen
+(oder fragen, nie still falsch sein). Für Buchungen: `tests/test_notations.py` (`docs/rules/tests.md`, „Was Buchungen bedeuten“).
+
 **Nachtlauf für jede Funktion:** Jede neue oder geänderte Funktion bekommt Fälle in den Tests des Nachtlaufs (Zufallswelten,
 Klickpfade, Bearbeitungsfolgen, Einstellungen, Rechenfälle – wo was hingehört: `docs/rules/tests.md`, „Nachtlauf für jede
 Funktion“), nicht nur einen festen Test. **Tests werden nie gelöscht oder abgeschwächt** – nur, wenn sicher ist, dass der Test

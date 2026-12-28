@@ -25,12 +25,13 @@ from __future__ import annotations
 import bisect
 import re
 from collections import defaultdict
+from dataclasses import replace
 from datetime import date, timedelta
 from functools import cache, lru_cache
-from typing import Callable, Dict, List, Optional, Set, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from model import Ledger, Tx, norm_cat
-from report import ASSET_ROLES, COST_WORDS, PARTNERSHIPS, PARTNER_TAXES, account_roles, area_form, below, fold_text, foreign_currency, position_of, property_branch, property_part, purchase_kind, pays_vat, row_names, _RENT_ZINS, _is_cost
+from report import ASSET_LIKE, ASSET_ROLES, COST_WORDS, PARTNERSHIPS, PARTNER_TAXES, account_roles, area_form, asset_payments, below, deposit_category, fold_text, foreign_currency, position_of, property_branch, property_part, purchase_kind, said_level, purchase_mixed, pays_vat, row_names, _RENT_ZINS, _is_cost
 from model import MARK, kontor_made, marks_in, own_marks, part
 from i18n import tr
 import depreciation
@@ -436,8 +437,89 @@ def _assigned(im: dict) -> dict:
 REGISTERS = kept.Results(400)                          # the properties' registers (depreciation.build), by all that goes into them
 
 
+def _mixed(path: str, im: dict) -> bool:
+    """A category of a property for all that is put into it (report.purchase_mixed), read below its branch."""
+    b = property_branch(path, [norm_cat(str(im["category"]))]) if im.get("category") else ""
+    if b:
+        return purchase_mixed(path, b)
+    parts = path.split(" / ")                            # ("Vermietung / ‹Objekt› / ‹Art›", or a further category of its own)
+    return purchase_mixed(" / ".join(parts[2:]) if len(parts) >= 3 else path, True)
+
+
+def _into(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str], props: List[dict], prop_of: Callable[[str], Optional[int]],
+          paths: Dict[str, Tuple[int, str, str]], verm: str) -> dict:
+    """What was paid for the properties of an area by way of the account that holds their worth (report.asset_payments): booked there
+    as the other side of a payment that says no more than "transfer" (or nothing), or paid by a loan directly to the seller. The
+    register had none of it -- the building was written off from a part of its price. {"rows": booking -> (payment, "cat", its
+    path)}, each under a path of its own below the property's branch (paths gets it: "… / → ‹account›"); "first": the bookings the
+    account began with (every payment, also one with a category of the branch); "ask": payments into an account several properties
+    share that name none of them. Not what is no payment for it: into the association's reserve, a deposit; moved there from an
+    account for down payments that was paid under the property's category, or is the property's too (it counted when it was paid)."""
+    out: dict = {"rows": {}, "first": set(), "ask": set()}
+    bid = str(area["id"])
+    at: Dict[str, List[int]] = defaultdict(list)         # account -> the property (or several) whose worth it holds
+    main: Set[str] = set()                               # ... as its own account, not a further one
+    aside = lambda s: reserve_category(fold_text(s)) or deposit_category(s)
+    for i, im in enumerate(props):
+        if str(im.get("area") or "") not in ("", bid):
+            continue
+        for ref in [im.get("property_account")] + [x for x in im.get("accounts") or [] if isinstance(x, str)]:
+            try:
+                u = ledger.resolve(str(ref)).uuid if ref else None
+            except KeyError:
+                u = None
+            if u and roles.get(u) in ASSET_ROLES:
+                if ref == im.get("property_account"):
+                    main.add(u)
+                elif aside(ledger.accounts[u].name):
+                    continue
+                if i not in at[u]:
+                    at[u].append(i)
+    if not at:
+        return out
+    said_for = lambda t: prop_of(norm_cat(t.category_path)) if t.category_path else None
+    all_paid = asset_payments(ledger, config, area, roles)
+    paid_on = {(v, i): sum(-t.amount for t, _, _ in lst if said_for(t) == i) for v, lst in all_paid.items() for i in {said_for(t) for t, _, _ in lst} - {None}}
+    for u, lst in all_paid.items():
+        if u not in at:
+            continue
+        name = ledger.accounts[u].name
+        for t, o, began in lst:
+            i = at[u][0]
+            if len(at[u]) > 1:                           # (whose? the one its category, or its text, names)
+                text = fold_text(" ".join(x for b in (t, o) if b is not None for x in (b.name, b.purpose, b.category_path) if x))
+                named = list(dict.fromkeys(x for x in (said_for(b) for b in (t, o) if b is not None) if x in at[u])) or \
+                    [x for x in at[u] if props[x].get("name") and fold_text(str(props[x]["name"])) in text]
+                if len(named) == 1:
+                    i = named[0]
+                else:
+                    out["ask"].add(t.id)
+            im = props[i]
+            top = norm_cat(str(im["category"])) if im.get("category") else "%s / %s" % (verm, im.get("name") or "")
+            if o is not None and roles.get(t.account_uuid) in ASSET_ROLES and roles.get(o.account_uuid) in ASSET_LIKE:
+                v = o.account_uuid
+                if i in at.get(v, ()) or paid_on.get((v, i), 0.0) >= -t.amount - 0.005:
+                    continue
+            words = " ".join(x for b in (t, o) if b is not None for x in (b.name, b.purpose) if x)
+            if aside(words) and not depreciation.said(fold_text(words)):
+                continue
+            if began and u in main:
+                out["first"].add(t.id)
+            if t.category_path and prop_of(norm_cat(t.category_path)) is not None:
+                if o is None or roles.get(t.account_uuid) == "cash":
+                    continue                             # (it stands in a property's branch: read there)
+            path = "%s / → %s" % (top, name)
+            paths[path] = (i, top.split(" / ")[-1], "→ " + name)
+            if o is not None and roles.get(t.account_uuid) != "cash":      # (paid by the loan: what either booking says)
+                own = [norm_cat(x.category_path).split(" / ")[-1] for x in (t, o)]
+                own = [c for c in own if purchase_kind(c, True) and not purchase_mixed(c, True)]
+                t = replace(t, name=t.name or o.name, purpose=" · ".join(dict.fromkeys(x for x in (t.purpose, o.purpose, *own) if x)))
+            out["rows"][t.id] = (t, "cat", path)
+    return out
+
+
 def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Callable, rental: Callable, rental_rel: Callable,
-               vat_mod, charges: Optional[Dict[int, List[dict]]] = None) -> Dict[int, dict]:
+               vat_mod, charges: Optional[Dict[int, List[dict]]] = None, first: Iterable[int] = (), ask: Iterable[int] = ()) -> Dict[int, dict]:
     """The registers (depreciation.build) of the properties, each once over the areas given (work: build_tax's): its bookings in
     the area it names (in any, where it names none), found by the branch they are booked in (prop_of: its own category, its further
     ones, else "Vermietung / ‹Objekt›"). Property (its index in real_estate) -> {im, name (its object as rental() names it), reg,
@@ -447,7 +529,7 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
     (a refund too), each with what its words say, the VAT in it (where the area files a VAT return the payment's own (tax.vat_of),
     else its category's rate -- then the input tax comes back --, else Kontor's proposal) and the text of its booking. charges:
     given, it gets each property's bookings of its rent and costs (either way, not its purchase or loan) for its service charge
-    statements (service_charges.py)."""
+    statements (service_charges.py). first: the payments a property's account began with (report.asset_payments); ask: those that may be another property's (_into)."""
     props = [im for im in config.get("real_estate") or [] if isinstance(im, dict)]
     chosen = st.get("vat_rates") or {}
     rows: Dict[int, List[dict]] = defaultdict(list)
@@ -473,6 +555,9 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
                 if r[2] not in ("buy", ""):
                     continue
                 rel, pk = rental_rel(path)
+                into = pk == "into"                    # (put into its account: no category of its own says what for)
+                if not into and _mixed(path, im):
+                    pk = "mixed"
                 if reserve_category(rel) and str(t.id) not in _assigned(im):
                     continue                           # (paid into the association's reserve: no expense yet, no upkeep)
                 if e["kind"] in LETTING and r[2] == "" and reserve_interest(rel):
@@ -480,10 +565,10 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
                 text = " · ".join(x for x in (t.name, t.purpose) if x)
                 if vat_on:                             # (a payment's own VAT, chosen in its side panel, before its category's)
                     mark = vat_mod.mark_of(st.get("vat_of") or {}, t)
-                    rate = (mark.split(":")[1] if ":" in mark else "none") if mark in vat_mod.CHOICES else vat_mod.choice_of(path, chosen, False)[1]
+                    rate = (mark.split(":")[1] if ":" in mark else "none") if mark in vat_mod.CHOICES else "none" if into else vat_mod.choice_of(path, chosen, False)[1]
                     deduct = rate in ("19", "7")
                 else:
-                    rate, deduct = vat_mod.proposed_rate(path), False
+                    rate, deduct = "none" if into else vat_mod.proposed_rate(path), False
                 if charges is not None and r[2] == "":
                     charges[i].append({"id": t.id, "date": t.booking_date.isoformat(), "amount": t.amount, "path": path, "rel": rel,
                                        "text_shown": text[:160], "rate": int(rate) if rate in ("19", "7") else 0, "area": str(e["id"])})
@@ -495,7 +580,7 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
                         continue
                 rows[i].append({"id": t.id, "date": t.booking_date.isoformat(), "amount": t.amount, "path": path, "rel": rel, "purchase": pk,
                                 "text": fold_text(text), "text_shown": text[:160], "name": t.name, "rate": int(rate) if rate in ("19", "7") else 0,
-                                "deduct": deduct, "area": str(e["id"])})
+                                "deduct": deduct, "area": str(e["id"]), "first": t.id in first, "ask": t.id in ask})
     out: Dict[int, dict] = {}
     for i, im in enumerate(props):
         area = str(im.get("area") or "")
@@ -505,7 +590,7 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
         if area:
             owner = area
         else:
-            paid = [r["area"] for r in sorted(rows.get(i, []), key=lambda r: (r["date"], r["id"])) if r["purchase"] == "price" and r["amount"] < 0]
+            paid = [r["area"] for r in sorted(rows.get(i, []), key=lambda r: (r["date"], r["id"])) if r["purchase"] in ("price",) + depreciation.OPEN and r["amount"] < 0]
             owner = paid[0] if paid else (seen[i][0] if seen.get(i) else None)
         counted = bool(seen.get(i)) or (bool(dep.get("items") or dep.get("from")) and owner is not None)
         calc = next((k for k in im.get("calcs") or [] if isinstance(k, dict) and k.get("active")), None)
@@ -572,9 +657,15 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 if isinstance(c, str) and norm_cat(c) and norm_cat(c) not in further:
                     further[norm_cat(c)] = norm_cat(str(im["category"])).split(" / ")[-1]
 
+    # what went into a property's account without a category of its branch (_into): the path it stands under -> the property (its
+    # index in real_estate, its object, the account)
+    into_path: Dict[str, Tuple[int, str, str]] = {}
+
     # (each category once: rental, prop_of and rental_rel are asked for every booking of every area)
     @cache
     def rental_of(path: str, income: bool) -> Optional[Tuple[str, str, str]]:
+        if path in into_path:
+            return into_path[path][1], into_path[path][2], "buy"
         b = property_branch(path, branches)
         if b:
             return branches[b], path.split(" / ")[-1], property_part(path, b, income)
@@ -595,6 +686,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     def rental_rel(path: str) -> Tuple[str, str]:
         """(the levels below a property's category that say what a payment was for, folded; report.purchase_kind of it) -- the
         same reading as rental()."""
+        if path in into_path:
+            return "", "into"
         b = property_branch(path, branches)
         if b:
             return fold_text(below(path, b) or ""), purchase_kind(path, b)
@@ -621,6 +714,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
 
     @cache
     def prop_of(path: str) -> Optional[int]:
+        if path in into_path:
+            return into_path[path][0]
         b = property_branch(path, by_branch)
         if b:
             return by_branch[b]
@@ -681,7 +776,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     ents: List[dict] = []
     for b in bereiche or []:
         art = area_form(b) or ("private" if b.get("kind") == "private" else "company")
-        ents.append({"id": b["id"], "name": b["name"], "leaves": b["leaves"], "kind": art,
+        ents.append({"id": b["id"], "name": b["name"], "leaves": b["leaves"], "kind": art, "area": b,
                      "share": b.get("share") if b.get("share") not in (None, "", 0) else None,
                      "of": next((x for x in config.get("areas") or [] if isinstance(x, dict) and str(x.get("id")) == str(b["id"])), {}) if art in PARTNERSHIPS else {}})
 
@@ -689,6 +784,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     roles = roles if roles is not None else account_roles(ledger, config)
     rules = year_rules(st)
     all_years = {t.booking_date.year for t in ledger.txs if t.booked} | {today.year}
+    first: Set[int] = set()                              # the payments a property's account began with: its price
+    ask: Set[int] = set()                                # ... those that may be another property's
     import vat as vat_mod
     work = []
     for e in ents:
@@ -712,8 +809,14 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         if e["kind"] in TURN_FORMS:
             ent["turn"] = turn
         by_year: Dict[int, List[Tuple[Tx, str, str]]] = defaultdict(list)
+        taken = _into(ledger, config, e["area"], roles, props, prop_of, into_path, verm)
         for r in rows:
-            by_year[tax_year.get(r[0].id, r[0].booking_date.year)].append(r)
+            if r[0].id not in taken["rows"]:
+                by_year[tax_year.get(r[0].id, r[0].booking_date.year)].append(r)
+        for r in taken["rows"].values():
+            by_year[r[0].booking_date.year].append(r)
+        first |= taken["first"]
+        ask |= taken["ask"]
         all_years |= set(by_year)
         work.append((e, ent, by_year, leaves))
     years = list(range(min(all_years), max(all_years) + 1))      # (a year without any booking between them too: its AfA counts)
@@ -721,7 +824,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     no_tax = _NO_TAX()                                   # privately: what counts nowhere in the tax
     # each property's register once, over all areas; its AfA (and upkeep spread) counts in the area that owns it
     rows_c: Optional[Dict[int, List[dict]]] = defaultdict(list) if charges is not None else None
-    regs_all = _registers(work, years, config, st, prop_of, rental, rental_rel, vat_mod, rows_c)
+    regs_all = _registers(work, years, config, st, prop_of, rental, rental_rel, vat_mod, rows_c, first, ask)
     if charges is not None:                              # (property id -> the bookings of its rent and costs: service_charges.py)
         for i, lst in rows_c.items():
             charges[str(props[i].get("id"))] = lst
@@ -917,7 +1020,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 elif rental(path, v["amount"]) or area_rental(path, v["amount"], e["kind"]):
                     pos = "Anlage V (Vermietung)"
                 else:
-                    pos = _position_for(path, pos_map) if e["kind"] == "private" else path.split(" / ")[0]
+                    pos = _position_for(path, pos_map) if e["kind"] == "private" else said_level(path, e["name"])
                 positionen[pos]["amount"] += v["amount"]
                 positionen[pos]["categories"].append({"path": path, "amount": round(v["amount"], 2), "count": v["count"]})
             for pos in positionen.values():

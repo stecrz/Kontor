@@ -7468,7 +7468,10 @@ class FormPositions(Reconciles):
                 ("Vermietung / Parkweg / KfW-Zuschuss Modernisierung", False, ""), ("Gemüseanbau", False, ""),
                 # everything put into it in one category with its price ("Kaufpreis & Investitionen"), or "Investitionen" alone
                 ("Parkweg / Kaufpreis & Investitionen", True, "price"), ("Parkweg / Investitionen", True, "improvement"),
-                ("Vermietung / Parkweg / Investitionen", False, "improvement"), ("Parkweg / Investitionen / Notar", True, "improvement"),
+                ("Vermietung / Parkweg / Investitionen", False, "improvement"),
+                # (a notary, the tax on the purchase, an agent: costs of the purchase wherever they stand -- part of them is for the land,
+                # § 255 HGB; as "improvement" all of it was written off with the building)
+                ("Parkweg / Investitionen / Notar", True, "costs"),
                 ("Parkweg / Investitionen", False, ""), ("Sparen & Anlegen / Investitionen", False, ""),
                 ("Parkweg / Investitionskredit", True, ""), ("Parkweg / Investitionszulage", True, ""),
                 ("Parkweg / Investitionsabzugsbetrag", True, ""), ("Parkweg / Investitionen / Zinsen", True, "")):
