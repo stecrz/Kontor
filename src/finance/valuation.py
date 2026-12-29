@@ -499,7 +499,7 @@ class Valued(ValueSeries):
                 got = ask(str(area.get("id")))
                 self.files = [dict(w, hi=_idx(w["to"])) for w in got["windows"] if self._year() in (None, int(w["to"][5:]))]
                 self.sheets = [dict(b, at=_idx(b["to"])) for b in got["balances"]]
-                self.owners = shareholder_ids(ledger)
+                self.owners = shareholder_ids(ledger, roles)
                 days.update(_end(i) for w in self.files if not w["why"] for i in (w["hi"], w["hi"] + BOOKS_AGE + 1))
                 days.update(_end(b["at"]) for b in self.sheets if not b["why"])
         begun = self.change_days[0] if self.change_days else date.min       # (never before the company's first booking: "alles" begins there)

@@ -148,26 +148,32 @@ def random_tests(path, _seen=None):
 
 
 def chosen(tests, root=ROOT, skip=()):
-    """What `pytest <tests>` of a night job runs of them: {(file, class, test)}. tests = files and at most one -k with a word
-    or `not <word>` (pytest: part of the file's, the class's or the test's name, whatever the case) -- anything else is not
-    understood here and raises."""
+    """What `pytest <tests>` of a night job runs of them: {(file, class, test)}. tests = files and at most one -k of words
+    with not, and, or and brackets (pytest: a word is part of the file's, the class's or the test's name, whatever the case) -- anything
+    else is not understood here and raises."""
     args = shlex.split(tests)
-    word, without = None, False
+    rule = None
     if "-k" in args:
         i = args.index("-k")
-        expr = args[i + 1].split()
+        expr = args[i + 1].strip()
         del args[i:i + 2]
-        if len(expr) not in (1, 2) or (len(expr) == 2 and expr[0] != "not") or not re.fullmatch(r"\w+", expr[-1]):
-            raise ValueError("-k %r: only a word or `not <word>`" % " ".join(expr))
-        word, without = expr[-1].lower(), len(expr) == 2
+        try:
+            rule = ast.parse(expr, mode="eval").body
+        except SyntaxError:
+            rule = None
+        if rule is None or not all(isinstance(n, (ast.Name, ast.Load, ast.BoolOp, ast.And, ast.Or, ast.UnaryOp, ast.Not)) for n in ast.walk(rule)):
+            raise ValueError("-k %r: only words with not, and, or" % expr)
     if not args or any(not a.endswith(".py") for a in args):
         raise ValueError("%r: only test files and -k" % tests)
+    def hit(n, names):
+        if isinstance(n, ast.BoolOp):
+            return (all if isinstance(n.op, ast.And) else any)(hit(v, names) for v in n.values)
+        return not hit(n.operand, names) if isinstance(n, ast.UnaryOp) else any(n.id.lower() in x.lower() for x in names)
     got = set()
     for f in args:
         for cls, names in random_tests(os.path.join(root, f)).items():
             for t in names:
-                hit = word is not None and any(word in x.lower() for x in (os.path.basename(f), cls, t))
-                if (word is None or hit != without) and "%s.%s" % (cls, t) not in skip:
+                if (rule is None or hit(rule, (os.path.basename(f), cls, t))) and "%s.%s" % (cls, t) not in skip:
                     got.add((f, cls, t))
     return got
 
@@ -346,7 +352,9 @@ class NightJobs(unittest.TestCase):
         # inherited from another file; taken out with `= None`, or replaced by one that draws nothing
         self.assertEqual(pick("tests/test_b.py"), ["Two.test_own"])
         self.assertEqual(pick("tests/test_a.py tests/test_b.py -k own"), ["Two.test_own"])
-        for bad in ("tests/test_a.py -k 'cash or plans'", "tests/test_a.py -x", "-k plans"):
+        self.assertEqual(pick("tests/test_a.py -k 'cash or plans'"), ["One.test_cash", "One.test_plans"])
+        self.assertEqual(pick("tests/test_a.py -k 'One and not (cash or base)'"), ["One.test_plans"])
+        for bad in ("tests/test_a.py -k 'cash plans'", "tests/test_a.py -k 'cash[1]'", "tests/test_a.py -k 'cash == plans'", "tests/test_a.py -x", "-k plans"):
             with self.assertRaises(ValueError, msg=bad):
                 chosen(bad, d)
         # the night as it was until 3.17.80: both of the cash flow's random tests in one job

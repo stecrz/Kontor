@@ -1147,7 +1147,38 @@ class MirrorWorlds(unittest.TestCase):
         return [w for w in out if w[4] == top]
 
     def check_mirror(self, legs, pairs, originals, links, held, chosen, prefer):
-        res = mirror_worlds.solve(legs, pairs, originals, links, held, chosen, prefer)
+        """The nearest worlds by hand -- and where a mirrored booking's own day is also that of a named transfer it may stand on, beside one by
+        amount alone, those in which it stands there, by hand too: Kontor's days are both together, asked where they differ in the month."""
+        near = self.check_worlds(legs, pairs, originals, links, held, chosen, prefer)
+        got = mirror_worlds.solve(legs, pairs, originals, links, held, chosen, prefer)
+        ends = lambda x: [(c if x == d else d, kind) for d, c, kind in pairs if x in (d, c)]
+        there = {}
+        for o, ds in held.items():
+            on = [x for x in links[o] if any(kind and legs[p][1] in ds for p, kind in ends(x))]
+            if on and originals[o][1] in ds and any(not kind for x in links[o] for _, kind in ends(x)):
+                there[o] = on
+        if not there:
+            self.assertEqual(got, near, "no day with two reasons: the nearest worlds alone")
+            return
+        also = self.check_worlds(legs, pairs, originals, {**links, **there}, held, chosen, prefer)
+        hit = lambda r: sum(chosen[o] in r.days[o] for o in chosen)
+        if hit(also) > hit(near):
+            near, also = also, near
+        for f in ("leg", "pairs", "clash", "own", "ahead"):
+            self.assertEqual(getattr(got, f), getattr(near, f), "the world booked by: %s" % f)
+        for o in originals:
+            new = set() if o in held or o in chosen else also.days[o] - near.days[o]
+            self.assertEqual(got.days[o], near.days[o] | new, "days of %s, two reasons" % o)
+            wait = near.wait.get(o, also.wait.get(o) if new else None)
+            self.assertEqual(got.wait.get(o), wait, "waiting, two reasons")
+            ds = got.days[o] - {self.LATER, self.SOMEDAY}
+            if new and wait is None and len(set(map(self.month, ds))) > 1:
+                self.assertEqual(got.ask.get(o), sorted(ds), "asked, two reasons")
+            else:
+                self.assertEqual(got.ask.get(o), near.ask.get(o), "asked as before")
+
+    def check_worlds(self, legs, pairs, originals, links, held, chosen, prefer):
+        res = mirror_worlds._solve(legs, pairs, originals, links, held, chosen, prefer)
         paired = {x for p in pairs for x in p[:2]}
         lk = {o: [x for x in links[o] if x in paired] for o in originals}
         up = {}
@@ -1214,6 +1245,7 @@ class MirrorWorlds(unittest.TestCase):
             best = sorted(p for p in prefer if p in real)
             if best and any(w[0] == best for w in target):
                 self.assertEqual(got[0], best, "the best transfers kept")
+        return res
 
     def test_random_mirror_worlds(self):
         for seed in F.fuzz_seeds("Spiegelwelten"):

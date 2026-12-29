@@ -2327,7 +2327,7 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
     area = str(im.get("area") or "")
     net = bool(area) and vat.settings(config, area) is not None
     is_transfer = transfer_check(config)                 # a transfer below the property's category ("Umbuchung (Objekt)"): no rent, no cost
-    partners = shareholder_ids(ledger)
+    partners = shareholder_ids(ledger, roles)
     aside, settled = beside_the_banks(ledger, config, roles)      # (what a partner paid for it, and what only gave him his money back)
     for y in years:
         soll = next(j for j in res["years"] if j["year"] == y)

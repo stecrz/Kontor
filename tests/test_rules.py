@@ -544,6 +544,13 @@ class RoundingTests(unittest.TestCase):
             # ... and in the order they came in (September first): Kontor's last adjustment set that balance -- it stays
             led = make_ledger(dict(raw, **{"priv.bet.ga": 617.28}), [pay, dict(sept, id=octo["id"]), dict(octo, id=sept["id"])])
             self.assertEqual([p.amount for p in plan_all(led, cfg, today).proposals if p.kind == "value" and p.booking_date >= date(2026, 10, 1)], [], cycle)
+        # the adjustment's text names the value it was made with: the same -- the cent of old stays; another (a booking of the company
+        # moved to another day since, no newer one) -- the exact value (a night of 3.18.475)
+        cfg["companies"][0].update(retroactive_from="", cycle="daily")
+        for said, want in (("1.234,57 €", []), ("1.234,56 €", [0.01])):
+            octo = F.tx("priv.bet.ga", date(2026, 10, 1), 617.28, "Alpha GbR", "Anteilswertanpassung: 50 %% × %s (Wert Alpha GbR) = 617,28 € · #kontor-wert-20261001-1" % said)
+            led = make_ledger(dict(raw, **{"priv.bet.ga": 617.28}), [pay, octo])
+            self.assertEqual([p.amount for p in plan_all(led, cfg, today).proposals], want, said)
         # a cent of old that stays (617.28 in October), and earlier days to book whose sum is nothing (deleted in MoneyMoney):
         # made last, they end the October cent's stay -- booked in the same run, nothing waits again right after (a night of 3.18.299)
         early = [F.tx("ga.kk", date(2026, 8, 3), 100.0, "Kunde", "Rechnung"), F.tx("ga.kk", date(2026, 9, 3), -100.0, "Kunde", "Storno")]

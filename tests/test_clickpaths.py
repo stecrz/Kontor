@@ -163,6 +163,8 @@ FOUND_CLICKS += [844981384, 82232440, 931891659, 490468386, 53666636, 144452837,
 FOUND_CLICKS += [188353724]     # the night of 3.18.446 (the Mac app): beside the assistant a hidden file field made the window itself longer; a jump into the settings pushed its title bar out
 FOUND_CLICKS += [930296334, 473405181]     # (473405181 the walk's own: the quick search leads to a lease's tab, not the one left open)
 #                                  (by hand) the Mac app, a low window: the "?" of a window over the page lay in the strip that moves the window -- a click moved it
+FOUND_CLICKS += [368673769, 79781449, 600970731]     # the night of 3.18.475: a right click on a field's label (WebKit) -- the field took the focus from the menu; the chat moved up and to its
+#                                  end again within half a second: a word drawn meanwhile, and it followed the answer no more (under load: test_assistant)
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -3350,7 +3352,8 @@ class Walk:
         as wide as the case's again (as a side panel or the window's own width does it) -- at each width the page checked, the
         rows in view drawn and the first of them where it stood (the rows' height measured anew at another width: taken as 34 px
         meanwhile, the rows drawn were those of another place, none in view -- a night of 3.18.261). Unless the frame stood at
-        its end (a taller frame is scrolled back by the browser)."""
+        its end (a taller frame is scrolled back by the browser) -- or within the height of two lines of filters of it: beside the
+        assistant, which follows the window's width a moment later, the frame is that much taller on the way (a night of 3.18.475)."""
         if self.mobile:
             return
         v = self.js("""f => { const t = document.querySelector('#ums-table'), w = t && t.closest('.wrap');
@@ -3360,7 +3363,7 @@ class Walk:
             return
         first = """(() => { const t = document.querySelector('#ums-table'), w = t && t.closest('.wrap'); if (!w) return null;
             const top = w.getBoundingClientRect().top + w.clientTop + t.tHead.offsetHeight, f = [...document.querySelectorAll('#ums-rows tr[data-i]')].find(x => x.getBoundingClientRect().bottom > top + 1);
-            return f ? [+f.dataset.i, Math.round(f.getBoundingClientRect().top - top), w.scrollTop + w.clientHeight < w.scrollHeight - 2] : null; })()"""
+            return f ? [+f.dataset.i, Math.round(f.getBoundingClientRect().top - top), w.scrollTop + w.clientHeight < w.scrollHeight - 80] : null; })()"""
         drawn = lambda: (self.js("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"),
                          self.until("!UV.raf && !document.querySelector('#ums-rows .vs-wait')", 3))
         self.note("Liste auf %d gescrollt" % v); drawn()
@@ -5439,12 +5442,15 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
                         ctx = b.new_context(viewport={"width": width, "height": height}); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
                         pg = ctx.new_page(); errors = []
                         pg.on("pageerror", lambda e: errors.append(str(e)))
+                        # (the row glides into view: read once the list stands still -- on a busy machine half a second was the middle of it)
+                        still = lambda: pg.evaluate("async () => { const w = document.querySelector('#ums-table').closest('.wrap'), t0 = performance.now(); let y = null, same = 0;"
+                                                    " while (same < 10 && performance.now() - t0 < 5000) { await new Promise(r => requestAnimationFrame(r)); same = w.scrollTop === y ? same + 1 : 0; y = w.scrollTop; } }")
                         self.sign_in(pg, base, c)
                         pg.evaluate("location.hash = '#transactions'"); T.until(pg, ready); TT.settle(pg)
                         pg.evaluate("(w => { w.scrollTop = w.scrollHeight; })(document.querySelector('#ums-table').closest('.wrap'))"); TT.settle(pg); T.until(pg, ready); TT.settle(pg)
                         last = pg.locator("#ums-rows tr[data-id]").last
                         self.assertEqual(int(last.get_attribute("data-i")), pg.evaluate("UMS.hits") - 1, say)
-                        last.locator("td").nth(1).click(); T.until(pg, DRAWER_READY, 6); pg.wait_for_timeout(500)
+                        last.locator("td").nth(1).click(); T.until(pg, DRAWER_READY, 6); pg.wait_for_timeout(500); still()
                         self.assertEqual(pg.evaluate(sees), "", say)
                         pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(100)
                         self.assertEqual(pg.evaluate(sees), "", say + ", ↓")

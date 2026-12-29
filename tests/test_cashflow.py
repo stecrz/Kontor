@@ -3338,6 +3338,22 @@ class StatementGroups(Reconciles):
         val = rows(data["Privat"], "valuation")["Darlehen ohne Konto"]["amounts"]
         self.assertEqual((val["2026-03"], val["2026-04"]), (20000.0, -400.0))
 
+    def test_what_an_account_is_counts_not_its_name(self):
+        """A bank account called "Kapitalkonto", the capital account "Kontokorrent", each assigned as what it is: every figure as
+        under their own names -- a rate to the loan stays one beside a rent of the same amount."""
+        txs = [(1, "kk", date(2025, 12, 28), 250.0, {"cat": "Miete"}), (2, "kk", date(2026, 1, 2), -250.0, {"cat": "Umbuchung"}),
+               (3, "vd", date(2026, 1, 2), 250.0, {"purpose": "Annuität · #kontor-tx-2", "cat": "Umbuchung"}), (4, "kap", date(2026, 1, 9), -80.0, {"cat": "Kosten\\Strom"})]
+        seen = []
+        for names in ({}, {"kk": "Kapitalkonto", "kap": "Kontokorrent"}, {"kk": "Gesellschafterkonto"}):
+            led = make_ledger(txs)
+            for k, n in names.items():
+                led.accounts[k].name, led.accounts[k].path = n, "%s / %s" % (ACCOUNTS[k][1], n)
+            roles = {k: v[2] for k, v in ACCOUNTS.items()}
+            self.assertEqual(report.shareholder_ids(led, roles) & {"kk", "tg"}, set(), names)
+            cf = datasets(led, {}, date(2026, 3, 5))["Muster GbR"]["cashflow"]
+            seen.append(sorted((s["name"], z.get("account") or "", mk, round(x, 2)) for s in cf["sections"] for z in s["rows"] for mk, x in (z.get("amounts") or {}).items() if x))
+        self.assertEqual(seen[0], seen[1]); self.assertEqual(seen[0], seen[2]); self.assertTrue(seen[0])
+
     def test_partners_outside_the_areas(self):
         """Payments from and to partners outside your areas: a company's equity under financing, yours a participation under
         investing -- neither income nor expense."""
@@ -8783,9 +8799,11 @@ class VatReturn(unittest.TestCase):
                         self.assertAlmostEqual(x["net"] + x["vat"], -x["amount"], 2)
                         gone, tax_so_far = gone + round(-x["amount"] * 100), tax_so_far + round(x["vat"] * 100)
                         # (an exchange: what was paid goes back, another of them is paid whole, just the difference is transferred -- the tax is then
-                        # that one's, more than the difference could hold: only where all that was paid so far is one of them or some, to the cent)
-                        if gone != -round(x["amount"] * 100) and any(sum(left[j] for j in js) == gone and abs(sum(Fraction(left[j] * fs[j]["tax"], fs[j]["gross"]) for j in js) - tax_so_far) <= Fraction(1, 2)
-                                                                     for k in range(1, len(fs) + 1) for js in itertools.combinations(range(len(fs)), k)):
+                        # that one's, more than the difference could hold: only where all that was paid so far is one of them or some, to the cent
+                        # -- whole, or less the discount it offers)
+                        asks = [{left[j]} | {sg(f, round(f["due"] * (1 - float(s) / 100) + 1e-9)) for s in f["skonto"]} for j, f in enumerate(fs)]
+                        if gone != -round(x["amount"] * 100) and any(sum(vs) == gone and abs(sum(Fraction(v * fs[j]["tax"], fs[j]["gross"]) for j, v in zip(js, vs)) - tax_so_far) <= Fraction(1, 2)
+                                                                     for k in range(1, len(fs) + 1) for js in itertools.combinations(range(len(fs)), k) for vs in itertools.product(*(asks[j] for j in js))):
                             continue
                         if all(v * left[0] > 0 for v in left) and all(f["due"] == f["gross"] - f["prepaid"] for f in fs):          # (an invoice less a credit note at another rate: no bound)
                             self.assertLessEqual(abs(x["vat"]), abs(x["amount"]) * 19 / 119 + 0.0151 * len(fs), (how, left, x))

@@ -888,7 +888,7 @@ def distribution(app: "App", area_id: str, year: int, today: Optional[date] = No
     b, money = _funds_plan(app, area_id), None
     if b is not None:
         owed, unpaid = _vat_owed(app, area_id, today)
-        money = distributions.funds(b, owed, sett["months"], sett["reserve"], _loan_payments(app, area, b, roles), _capital_accounts(app.ledger))
+        money = distributions.funds(b, owed, sett["months"], sett["reserve"], _loan_payments(app, area, b, roles), _capital_accounts(app.ledger, roles))
         money.update(vat_unpaid=unpaid, vat_special=_vat_special(app, area_id, today, sett["months"]), events_now=_events_now(b, app.plan_for(area_id)),
                      skipped=[a.name for a in area["leaves"] if roles.get(a.uuid) == "cash" and foreign_currency(a)])
     payments, put_in, since = _withdrawals(app, area, areas, b, roles)
@@ -960,10 +960,10 @@ def _funds_plan(app: "App", area_id: str) -> Optional[dict]:
     return b
 
 
-def _capital_accounts(ledger) -> Set[str]:
+def _capital_accounts(ledger, roles: Dict[str, str]) -> Set[str]:
     """The partners' capital accounts: what is paid from them is a withdrawal. A partner's loan is none -- it is owed, and paid back
     by its own rate like any other."""
-    return {u for u in shareholder_ids(ledger) if not re.search(r"darlehen|kredit", ledger.accounts[u].name.lower())}
+    return {u for u in shareholder_ids(ledger, roles) if not re.search(r"darlehen|kredit", ledger.accounts[u].name.lower())}
 
 
 def _loan_payments(app: "App", area: dict, b: dict, roles: Dict[str, str]) -> Dict[str, List[Tuple[date, float]]]:
@@ -1078,7 +1078,7 @@ def _withdrawals(app: "App", area: dict, areas: List[dict], b: Optional[dict], r
     if b is None:
         return None, {}, None
     rows = (app.store.load_shared("cf-ids.json", {}) or {}).get(str(area["id"])) or {}
-    equity = _capital_accounts(app.ledger)
+    equity = _capital_accounts(app.ledger, roles)
     ids: Dict[int, str] = {}                      # booking -> the capital account it was paid from ("" none)
     for z in next((s["rows"] for s in b["cashflow"]["sections"] if s["name"] == "financing"), []):
         capital = z.get("account") in equity and z.get("kind") in ("repayment", "drawdown")

@@ -449,14 +449,24 @@ class InBooks(unittest.TestCase):
         slip = rnd.choice(sorted(people)) if rnd.random() < 0.5 else ""
         mine = {no: v + (1 if no == slip else 0) for no, v in people.items()}
         mine = {no: v for no, v in mine.items() if v}
-        items, _, what = W.open_list(rnd, "both", mine)
+        items, truth, what = W.open_list(rnd, "both", mine)
         area = "s%d" % seed
         books.add(area, "SuSa 10-2026.csv", W.as_csv(rows))
-        asked = books.add(area, "OPOS.csv", W.as_csv(items))["sum"]["ask"]
+        said = books.add(area, "OPOS.csv", W.as_csv(items))
+        asked = said["sum"]["ask"]
         if asked:                                    # (signs that say nothing: asked, and nothing counts)
             self.assertEqual((asked, "signed" in what, books.items(area)), ("side", True, {}), "seed %d %s" % (seed, what))
             return
         got = books.items(area)
+        if said["sum"]["unsure"]:                    # (each sum so far might as well be what is left of its line, as in Reading: asked where the two differ -- the lines that count are items, each account not whole is named)
+            self.assertTrue(", running" in what and Reading.could_be_left(truth), "seed %d %s" % (seed, what))
+            self.assertEqual(said["sum"]["lines"] + said["sum"]["unsure"], len(truth), "seed %d %s" % (seed, what))
+            so_far, parted = {}, set()
+            for _, no, _, _, _, v in truth:
+                so_far[no] = so_far.get(no, 0) + v
+                parted |= {no} if so_far[no] != v else set()
+            self.assertEqual({d["no"] for w in got.values() for d in w["against"]["diffs"]} - ({slip} - {""}), parted - ({slip} - {""}), "seed %d %s" % (seed, what))
+            return
         for w, sign in zip(O.WHO, (1, -1)):
             want = sum(sign * v for no, v in mine.items() if O.who_of(no) == w)
             if w not in got:

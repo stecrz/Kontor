@@ -6,6 +6,7 @@ Verkaeuferdarlehen (manuell) und Kapitalkonten. Namen und Betraege sind frei erf
 """
 from __future__ import annotations
 
+import itertools
 import os
 import random
 import time
@@ -113,7 +114,13 @@ FOUND += [151918524]                                 # ... (transfers of known t
 FOUND += [914508238]                                 # ... (entered by hand): a price by hand that a rate, a notary, taxes and building work happened to add up to -- left out without a word
 FOUND += [534611156]                                 # ... (refunds, overlapping): a withdrawal and a cost paid back of one amount in the same days, crossed
 FOUND += [965679244]                                 # ... (worth of any size): the price of one property taken for the worth of another, as high, entered three days before
-FOUND_ACCOUNTING: List[int] = [923107329,             # night of 3.18.465 (columns): "Saldo Sep 2026" beside debit and credit in a file called October -- all asked, but shown as September's
+FOUND += [372607194, 287885839]                      # night of 3.18.475 (plans): a bank account called "Kapitalkonto", a capital account called "Kontokorrent" -- the first read as a partner's
+FOUND += [332933420, 370116204]                      # ... (rents and their VAT): a rent due over a month after its month, left out; a debit returned, with the fee just another tenant's rent
+FOUND += [261044512]                                 # ... (worlds of rules): a repayment moved to another day after the value adjustment -- half a cent of the share stayed as if nothing had changed
+FOUND += [504714447]                                 # ... (input tax of electronic invoices): all paid so far is one invoice less its discount and another, to the cent -- its tax with this payment
+FOUND += [102118799, 30330691, 964040875]            # ... (account mirror by trial): a mirrored day with two reasons -- both sets of worlds are held against it
+FOUND_ACCOUNTING: List[int] = [71316700, 962024232, 490122429, 464266473,   # night of 3.18.475: a page of a PDF without a credit balance; January, the year's columns alone filled and no balance
+                               923107329,             # night of 3.18.465 (columns): "Saldo Sep 2026" beside debit and credit in a file called October -- all asked, but shown as September's
                                206367464, 286358337, 467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them
                                460591140,             # ... debit and credit under one heading, the credits empty, beside a balance of the month before
                                29858025,              # ... a short list with several figures misread: its lines no longer held against each other
@@ -179,6 +186,16 @@ def fuzz_seeds(name: str = "", fixed_env: str = "KONTOR_FUZZ_SEEDS", fixed_defau
             with open(summary, "a", encoding="utf-8") as f:
                 old = sum(1 for x in known if x < fixed)
                 f.write("- %s: %d feste, %d gefundene, %d neue Fälle\n" % (name, old, len(known) - old, done))
+
+
+def in_batches(seeds: Iterator[int], n: int = 200) -> Iterator[List[int]]:
+    """The cases n at a time -- for a test that judges many in one go (one start of node for all): gathered over all the minutes of a
+    night they filled the machine's memory, and it stopped the run."""
+    while True:
+        some = list(itertools.islice(seeds, n))
+        if not some:
+            return
+        yield some
 
 
 @contextmanager

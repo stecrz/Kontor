@@ -1243,6 +1243,51 @@ class Random(unittest.TestCase):
         wrong = {k: (v, truth.get(k)) for k, v in counted(r, how["digits"]).items() if truth.get(k) != v}
         self.assertEqual(wrong, {}, "%s -- with slips, as %s" % (say, fmt))
 
+    def test_a_page_of_assets_alone(self):
+        """The first page of a PDF holds debit balances only: "Saldo Haben" is a column there all the same -- and the whole list is read, nothing asked."""
+        t, a, c = (lambda s: ("t", s)), (lambda s: ("a", s)), (lambda v: ("c", v))
+        rows = [[t("Beispiel Handels GmbH")], [t("Summen- und Saldenliste September 2026")],
+                [t(x) for x in ("Konto", "Bezeichnung", "Jan-Sep Soll", "Jan-Sep Haben", "Saldo Soll", "Saldo Haben")]]
+        debit = [("%04d" % (300 + 10 * i), 100000 + 1111 * i) for i in range(30)]
+        credit = [("2900", 2500000), ("3300", sum(b for _, b in debit) - 2500000 - 5000), ("4400", 5000)]
+        rows += [[a(no), t("Maschine %d" % i), None, c(100 + i), c(b), None] for i, (no, b) in enumerate(debit)]
+        rows += [[a(no), t(name), None, None, None, c(b)] for (no, b), name in zip(credit, ("Gezeichnetes Kapital", "Verbindlichkeiten aus Lieferungen", "Erlöse 19 % USt"))]
+        for per_page in (12, 20, 28):
+            book = P.book(W.as_pages(rows, per_page=per_page).layout())
+            self.assertEqual([v[1] for (r, k), v in sorted(book["sheets"][0]["cells"].items()) if r == 2][-2:], ["Saldo Soll", "Saldo Haben"], per_page)
+            r = A.read(book, "SuSa.pdf")
+            self.assertEqual((counted(r, 4), r["unsure"], r["checks"]["diff"]), ({**dict(debit), **{no: -b for no, b in credit}}, [], 0), per_page)
+
+    def test_a_page_of_credits_alone(self):
+        """... and the first page with credit balances only: "Saldo Soll" stands empty between two columns of figures."""
+        t, a, c = (lambda s: ("t", s)), (lambda s: ("a", s)), (lambda v: ("c", v))
+        rows = [[t("Beispiel Handels GmbH")], [t("Summen- und Saldenliste September 2026")], [t(x) for x in ("Konto", "Bezeichnung", "Soll", "Haben", "Saldo Soll", "Saldo Haben")]]
+        credit = [("%04d" % (800 + 10 * i), 200000 + 1111 * i) for i in range(30)]
+        debit = [("1200", sum(b for _, b in credit) - 5000), ("4100", 5000)]
+        rows += [[a(no), t("Darlehen %d" % i), None, c(100 + i), None, c(b)] for i, (no, b) in enumerate(credit)]
+        rows += [[a(no), t(name), c(b), None, c(b), None] for (no, b), name in zip(debit, ("Bank", "Löhne und Gehälter"))]
+        for per_page in (12, 20, 28):
+            book = P.book(W.as_pages(rows, per_page=per_page).layout())
+            self.assertEqual([v[1] for (r, k), v in sorted(book["sheets"][0]["cells"].items()) if r == 2][-3:], ["Haben", "Saldo Soll", "Saldo Haben"], per_page)
+            r = A.read(book, "SuSa.pdf")
+            self.assertEqual((counted(r, 4), r["unsure"], r["checks"]["diff"]), ({**dict(debit), **{no: -b for no, b in credit}}, [], 0), per_page)
+
+    def test_no_balance_in_january_is_no_nought(self):
+        """January: the month's columns and the year's prove the balance alike -- a supplier with something booked under the year alone and no balance is
+        asked about, never counted as nought; with its balance it counts."""
+        t, a, c = (lambda s: ("t", s)), (lambda s: ("a", s)), (lambda v: ("c", v))
+        for gone in (False, True):
+            rows = [[t("Beispiel Handels GmbH")], [t("Summen- und Saldenliste")], [t("Januar 2026")], [],
+                    [t(x) for x in ("Konto", "Beschriftung", "EB-Wert", "Jan/2026 Soll", "Jan/2026 Haben", "Jan/2026 - Jan/2026 Soll", "Jan/2026 - Jan/2026 Haben", "Saldo")]]
+            rows += [[a("%04d" % (400 + 10 * i)), t("Maschine %d" % i), c(500000 + i), c(700 + i), c(300), c(700 + i), c(300), c(500400 + 2 * i)] for i in range(12)]
+            rows += [[a("0800"), t("Gezeichnetes Kapital"), c(-6000066), None, None, None, None, c(-6000066)],
+                     [a("1600"), t("Verbindlichkeiten"), c(0), None, c(4866), None, c(4866), c(-4866)],
+                     [a("70007"), t("Lieferant Mühlbach"), c(0), None, None, c(3715), c(8581), None if gone else c(-4866)]]
+            for per_page in (15, 40):
+                r = A.read(P.book(W.as_pages(rows, per_page=per_page).layout()), "SuSa.pdf")
+                self.assertEqual({k: v for k, v in counted(r, 4).items() if len(k) > 4}, {} if gone else {"70007": -4866}, (gone, per_page))
+                self.assertEqual([u["no"] for u in r["unsure"]], ["70007"] if gone else [], (gone, per_page))
+
     def test_random_shapes(self):
         """Trial balances as other programs write them (accounting_worlds.other_shape): a balance counts only when it is the account's own; where
         the headings leave open which column that is, none does until the user says it -- and then each is right."""

@@ -1,5 +1,14 @@
 # Änderungen
 
+## 3.18.476 (2026-12-29 18:53)
+- Beteiligungen: Ob ein Konto zu einem Gesellschafter gehört, entscheidet allein die Zuordnung, nicht mehr sein Name
+- Umsatzsteuer aus Mietverträgen: Miete, die erst mehr als einen Monat später fällig wird, zählt in ihrem Monat; eine Rücklastschrift hebt zuerst die Miete auf, deren Monat und Mieter ihr Text nennt
+- Buchhaltungsdateien: Saldenlisten als PDF werden auch gelesen, wenn auf einer Seite eine Soll- oder Haben-Spalte leer ist; fehlt einer Zeile der Saldo, obwohl sie Bewegungen hat, fragt Kontor nach, statt null anzunehmen
+- Buchungsregeln: Eine kleine Rundungsdifferenz bleibt nur ungebucht, wenn die letzte Anpassung denselben Wert nennt
+- Rechtsklick-Menü: In Safari bleibt die Tastatur im Menü, statt in ein Feld dahinter zu springen
+- Assistent: Wer beim Schreiben der Antwort kurz nach oben und wieder ganz nach unten scrollt, bleibt sofort wieder am Ende
+- Entwicklung: Nachtlauf – die Seiten der Datenwelten in zwei Teilen, die Zufallstests der Kategorien prüfen in Portionen statt alles im Speicher zu sammeln; Kontenspiegel, Offene Posten und Vorsteuer kennen erlaubte Fälle, die bisher rot waren
+
 ## 3.18.475 (2026-12-29 08:42)
 - Übersicht: Der letzte Monatsname unter „Monatlicher Cashflow“ und die Überschrift „Finanziert durch“ sind in schmalen Fenstern nicht mehr angeschnitten
 

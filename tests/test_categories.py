@@ -1725,12 +1725,7 @@ class WhereItLies(unittest.TestCase):
         odd = ["Zinsen", "zinsen", " Zinsen", "Zinsen ", "Miete", "A", "B", "A|B", "u-3", "u-1|Zinsen", "/", " / ", "A / B", "A/B", "/A", "A/", "\u203a", "A \u203a B",
                "A\u203aB", "\u2215", "A \u2215 B", "\u02c3", " ", "\u00a0Zinsen", "Zinsen\ufeff", "Zinsen\x1f", "Zinsen\u0085", "A  /  B", "A /B", "A\tB", "A / B / C",
                "Umbuchung", "0", "null", "undefined"]
-        for seed in F.fuzz_seeds("Regelkategorie: Seite wie Dienst"):
-            worlds.append((seed, F.category_tree(F.category_rows(random.Random(seed)))))
-            if seed % 3 == 0:
-                rnd = random.Random(seed)
-                rows = [(n, d, g, rnd.choice(["u-1", "u-3", "", u])) if rnd.random() < 0.1 else (n, d, g, u) for n, d, g, u in F.category_rows(rnd, odd, most=14)]
-                worlds.append((-seed - 1, F.category_tree(rows)))
+        import mm_categories as M
         def pairs(seed, cats):                       # each writing alone, with the id of some category (its own or not), with one that is gone
             rnd, ids = random.Random(seed), [c["uuid"] for c in cats if c["uuid"]] or [""]
             texts = F.category_writings(cats)
@@ -1739,16 +1734,23 @@ class WhereItLies(unittest.TestCase):
             return ([[t, ""] for t in texts] + [[t, M.keep(rnd.choice(ids), t)] for t in texts] + [[t, M.keep("u-gone", t)] for t in texts[::3]]
                     + [[M.rule_texts(cats)[i], M.keep(c["uuid"], M.rule_texts(cats)[i])] for i, c in enumerate(cats)]
                     + [[t, M.keep(rnd.choice(ids), rnd.choice(texts))] for t in texts[::2]] + [[t, rnd.choice(ids)] for t in texts[::4]])      # (kept for another text, or without one: neither counts)
-        import mm_categories as M
-        got = self.run_rule_js([[cats, pairs(seed, cats)] for seed, cats in worlds], shown=False)
-        for (seed, cats), g in zip(worlds, got):
-            with self.subTest(seed=seed), F.case(seed):
-                self.check_found(cats, pairs(seed, cats), g)
-                # (what the service hands the page to store for a choice: rule_text, for each that takes a booking)
-                self.assertEqual([k["rule"] for k in self.as_served(cats)], M.rule_texts(cats))
-                # (... and its id only where no other row has it: the page keeps a category by nothing else)
-                self.assertEqual([k["keep"] for k in self.as_served(cats)], [M.keep(c["uuid"], r) if r and c["uuid"] and sum(1 for x in cats if x["uuid"] == c["uuid"]) == 1 else ""
-                                                                              for c, r in zip(cats, M.rule_texts(cats))])
+        for seeds in F.in_batches(F.fuzz_seeds("Regelkategorie: Seite wie Dienst")):
+            for seed in seeds:
+                worlds.append((seed, F.category_tree(F.category_rows(random.Random(seed)))))
+                if seed % 3 == 0:
+                    rnd = random.Random(seed)
+                    rows = [(n, d, g, rnd.choice(["u-1", "u-3", "", u])) if rnd.random() < 0.1 else (n, d, g, u) for n, d, g, u in F.category_rows(rnd, odd, most=14)]
+                    worlds.append((-seed - 1, F.category_tree(rows)))
+            got = self.run_rule_js([[cats, pairs(seed, cats)] for seed, cats in worlds], shown=False)
+            for (seed, cats), g in zip(worlds, got):
+                with self.subTest(seed=seed), F.case(seed):
+                    self.check_found(cats, pairs(seed, cats), g)
+                    # (what the service hands the page to store for a choice: rule_text, for each that takes a booking)
+                    self.assertEqual([k["rule"] for k in self.as_served(cats)], M.rule_texts(cats))
+                    # (... and its id only where no other row has it: the page keeps a category by nothing else)
+                    self.assertEqual([k["keep"] for k in self.as_served(cats)], [M.keep(c["uuid"], r) if r and c["uuid"] and sum(1 for x in cats if x["uuid"] == c["uuid"]) == 1 else ""
+                                                                                  for c, r in zip(cats, M.rule_texts(cats))])
+            worlds = []
 
     def test_names_with_signs_and_the_same_tree_in_any_order(self):
         tree = ["A & B", "A & B / <i>", "A & B / <i> / \"x\"", "C / <i> / \"x\"", "C / <i>", "C", "Ä/Ö", "Ä/Ö / Kauf/Verkauf", "C / Kauf/Verkauf"]
@@ -1757,19 +1759,20 @@ class WhereItLies(unittest.TestCase):
         self.assertEqual({p: g["short"] for p, g in zip(tree, got)}, {p: g["short"] for p, g in zip(tree[::-1], back)}, "the order of the tree says nothing")
 
     def test_random_trees_say_where(self):
-        trees = []
-        for seed in F.fuzz_seeds("Wo eine Kategorie liegt"):
-            rnd = random.Random(seed)
-            names = rnd.sample(["Einnahmen", "Ausgaben", "Miete", "Zinsen", "Kauf/Verkauf", "Objekt A", "Objekt B", "Muster GbR", "Privat", "Tilgung", "Steuer", "A & B", "x"], rnd.randint(2, 9))
-            tree = set()
-            for _ in range(rnd.randint(1, 40)):
-                path = [rnd.choice(names) for _ in range(rnd.randint(1, rnd.choice((2, 3, 4, 6))))]
-                tree.update(" / ".join(path[:i]) for i in range(1, len(path) + 1))      # (every parent is a category too)
-            tree = sorted(tree)
-            rnd.shuffle(tree)
-            trees.append((seed, tree))
-        ruled = self.run_rule_js([[self.cats_of(t), self.rule_values(t)] for _, t in trees])
-        for (seed, tree), got, rules in zip(trees, self.run_js([t for _, t in trees]), ruled):
-            with self.subTest(seed=seed), F.case(seed):
-                self.check(tree, got)
-                self.check_rule(tree, self.rule_values(tree), rules)
+        for seeds in F.in_batches(F.fuzz_seeds("Wo eine Kategorie liegt")):
+            trees = []
+            for seed in seeds:
+                rnd = random.Random(seed)
+                names = rnd.sample(["Einnahmen", "Ausgaben", "Miete", "Zinsen", "Kauf/Verkauf", "Objekt A", "Objekt B", "Muster GbR", "Privat", "Tilgung", "Steuer", "A & B", "x"], rnd.randint(2, 9))
+                tree = set()
+                for _ in range(rnd.randint(1, 40)):
+                    path = [rnd.choice(names) for _ in range(rnd.randint(1, rnd.choice((2, 3, 4, 6))))]
+                    tree.update(" / ".join(path[:i]) for i in range(1, len(path) + 1))      # (every parent is a category too)
+                tree = sorted(tree)
+                rnd.shuffle(tree)
+                trees.append((seed, tree))
+            ruled = self.run_rule_js([[self.cats_of(t), self.rule_values(t)] for _, t in trees])
+            for (seed, tree), got, rules in zip(trees, self.run_js([t for _, t in trees]), ruled):
+                with self.subTest(seed=seed), F.case(seed):
+                    self.check(tree, got)
+                    self.check_rule(tree, self.rule_values(tree), rules)

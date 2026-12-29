@@ -1113,10 +1113,12 @@ function ctxMenu(x, y, items, from) {          // items: [label, action], '-' (a
   m.style.left = mx + 'px'; m.style.top = my + 'px';
   m.style.transformOrigin = `${Math.round(Math.max(0, Math.min(r.width, x - mx)))}px ${Math.round(Math.max(0, Math.min(r.height, y - my)))}px`; m.classList.add('ctx-in');          // it opens out of the pointer, also when moved in from the edge
   const t0 = performance.now(), scrolled = () => { if (performance.now() - t0 > 250) close(); };          // a scroll still on its way from before the click: not one
-  const close = () => { m.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc_, true); window.removeEventListener('scroll', scrolled); $('main').removeEventListener('scroll', scrolled); if (CTX.close === close) CTX.close = null; };
-  const away = e => { if (!m.contains(e.target)) close(); }, esc_ = e => { if (e.key === 'Escape') { close(); if (from && from.isConnected) from.focus(); } };
+  const close = () => { document.removeEventListener('focusin', taken); m.remove(); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc_, true); window.removeEventListener('scroll', scrolled); $('main').removeEventListener('scroll', scrolled); if (CTX.close === close) CTX.close = null; };
+  // (a right click on a field's label: Safari's engine puts the focus into the field as the button is let go -- the menu's keys would do nothing)
+  const taken = e => { if (performance.now() - t0 < 600 && !keyed && !m.contains(e.target)) $('button', m).focus(); }; let keyed = false;
+  const away = e => { if (!m.contains(e.target)) close(); }, esc_ = e => { keyed = true; if (e.key === 'Escape') { close(); if (from && from.isConnected) from.focus(); } };
   CTX.close = close;
-  document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc_, true); window.addEventListener('scroll', scrolled); $('main').addEventListener('scroll', scrolled);          // the page scrolled (not a table inside it)
+  document.addEventListener('pointerdown', away, true); document.addEventListener('focusin', taken); document.addEventListener('keydown', esc_, true); window.addEventListener('scroll', scrolled); $('main').addEventListener('scroll', scrolled);          // the page scrolled (not a table inside it)
   m.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (!b) return; close(); items[+b.dataset.i][1](); });
   m.addEventListener('keydown', e => {          // up and down between the entries (as a menu of macOS)
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -17262,7 +17264,7 @@ const asAtEnd = b => b.scrollHeight - b.scrollTop - b.clientHeight < 1;         
 function asFollowSeen(b) {
   const y = b.scrollTop, max = b.scrollHeight - b.clientHeight, end = asAtEnd(b);
   if (y < AS.y - 0.5 && !(end && max < AS.max - 0.5)) AS.follow = false;          // moved up -- not taken along by a chat grown shorter
-  else if (end && performance.now() - AS.up > 500) AS.follow = true;          // (a turn upwards that moved nothing -- an inner box, no room: follows again)
+  else if (end && (y > AS.y + 0.5 || performance.now() - AS.up > 500)) AS.follow = true;          // (moved down to the end: at once, however soon after a turn upwards -- a word drawn within that half second took the end away again; else a turn upwards that moved nothing -- an inner box, no room: follows again)
   AS.y = y; AS.max = max;
 }
 // (only where the chat itself moves: not at its top, not in a box of its own that still scrolls up -- the thoughts)

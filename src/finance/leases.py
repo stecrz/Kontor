@@ -546,21 +546,22 @@ def _text(t: Any) -> str:
     return _fold("%s %s" % (getattr(t, "purpose", "") or "", getattr(t, "booking_text", "") or ""))
 
 
-def gone_back(payer: Callable[[Any], List[int]], txs: List[Any]) -> List[Tuple[Any, Any]]:
+def gone_back(payer: Callable[[Any], List[int]], txs: List[Any], refs: Any = None) -> List[Tuple[Any, Any]]:
     """The tenants' payments that went back, each with the booking that took it: [(payment, return)]. A return is an amount
     going out to a payer of the leases whose text calls it one; it takes the payment of the same amount before it (the newest),
-    else one it exceeds by no more than a bank's fee -- each payment once. One that fits none takes nothing."""
+    else one it exceeds by no more than a bank's fee -- first of those that name a month its own text names (refs: months_named; with the fee it
+    may be just what another month's was) -- each payment once. One that fits none takes nothing."""
     out, taken = [], set()
     returns = [(t, set(payer(Back(t)))) for t in txs if t.amount < 0]
     for r, whose in sorted(((t, w) for t, w in returns if w and (_BACK.search(_fold(getattr(t, "name", "") or "")) or _goes_back(t))),
                            key=lambda x: (x[0].booking_date, str(x[0].id))):
-        fits = []
+        fits, named = [], set(months_named(r, refs))
         for t in txs:
             days = (r.booking_date - t.booking_date).days
             if t.amount > 0 and 0 <= days <= BACK_DAYS and 0 <= cents(-r.amount - t.amount) <= BACK_FEE and id(t) not in taken and whose & set(payer(t)):
-                fits.append((cents(-r.amount - t.amount), days, str(t.id), t))
+                fits.append((not named & set(months_named(t, refs)) if named else True, cents(-r.amount - t.amount), days, str(t.id), t))
         if fits:
-            t = min(fits, key=lambda x: x[:3])[3]
+            t = min(fits, key=lambda x: x[:4])[4]
             taken.add(id(t))
             out.append((t, r))
     return out
@@ -788,7 +789,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
     beside: List[Dict[Any, float]] = [{} for _ in group]
     went: Dict[Any, Dict[int, Tuple[str, float]]] = {}            # a payment -> per lease the newest month it paid there, how much
     his = whose(group)
-    back = gone_back(his, txs)
+    back = gone_back(his, txs, refs)
     gone = {id(t) for t, _ in back}
     start, turn, prior, unseen = [], [], [], []                   # per lease: its first month known, the last day the month before was
     known = known or [date.min] * len(group)

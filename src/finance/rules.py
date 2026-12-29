@@ -789,7 +789,11 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
         # the balance since) -- and it came after everything in the company, none of which is dated after it: a booking
         # entered before the adjustment but dated later changes the value of this day, not of the adjustment's (a night's
         # case, 3.17.89 -- the balance then is the exact value of the earlier day, a cent from this day's by chance)
-        return i > 0 and mine[i - 1][1] == mine_top[i - 1] > series.newest(d) and not series.moved(mine[i - 1][0], d)
+        # Nor where that adjustment's text names another value than today's: a booking of the company moved to another day since
+        # (or its amount changed) is no newer one, and the value is another all the same (a night of 3.18.475)
+        named = _EUROS.findall(said.get(mine[i - 1], "")) if i > 0 else []
+        return i > 0 and mine[i - 1][1] == mine_top[i - 1] > series.newest(d) and not series.moved(mine[i - 1][0], d) \
+            and (not named or fmt_eur(round(value, 2)) in named)
     exact_now, src_now, unknown_now = series.at(None)
     want_now, had = exact_now, round(target.balance - twice, 2)
     kept = abs(exact_now - target.balance) >= 0.005 and not unknown_now and stays(None, had, src_now)
@@ -886,6 +890,9 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
         res.info.append(tr("s_wert_wartet") % (rule, ", ".join(later[-6:]), later_why))
     if monthly:          # what is open now is booked at the end of the month
         preview["diff"] = round(sum(p.amount for p in res.proposals if p.account_uuid == target.uuid), 2)
+
+
+_EUROS = re.compile(r"-?\d[\d.]*,\d\d €")              # the amounts a value adjustment's text names (fmt_eur)
 
 
 def _target_ok(ledger: Ledger, config: Optional[dict], res: RuleResult, rule: str, target, inside: set) -> bool:

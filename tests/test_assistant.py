@@ -10211,8 +10211,16 @@ class Browser(unittest.TestCase):
                       const x = d.querySelector(':scope > div'); x.scrollTop = 30; wheel(x); add(); out.push(x.scrollTop === 30 && gap() < 1 && AS.follow);
                       b.scrollTop = 0; await frame(); const u = AS.up; wheel(b); out.push(AS.up === u);
                       b.scrollTop = b.scrollHeight; await new Promise(r => setTimeout(r, 600)); add(); out.push(gap() < 1 && AS.follow);
+                      // up and to the end again within half a second: moved down by hand, it follows at once
+                      wheel(b); b.scrollTop -= 40; await frame(); b.scrollTop = b.scrollHeight; await frame(); add(); out.push(gap() < 1 && AS.follow);
                       return out; }""")
-                    self.assertEqual(got, [True] * 12, engine)
+                    self.assertEqual(got, [True] * 13, engine)
+                    # a right click on a field's label: the menu keeps the keyboard, though Safari's engine puts the focus into the field
+                    pg.evaluate("document.body.insertAdjacentHTML('beforeend', '<div id=\"lb-t\" style=\"position:fixed;left:300px;top:200px;z-index:9;background:#888\"><label for=\"lb-f\">Beschriftung</label><input id=\"lb-f\"></div>');"
+                                "document.querySelector('#lb-t label').addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); ctxMenu(e.clientX, e.clientY, [['Kopieren', () => {}]]); })")
+                    pg.click("#lb-t label", button="right"); pg.wait_for_timeout(150)
+                    self.assertEqual(pg.evaluate("document.activeElement.closest('#ctx') !== null"), True, engine)
+                    pg.keyboard.press("Escape"); self.assertIsNone(pg.query_selector("#ctx"), engine); pg.evaluate("document.querySelector('#lb-t').remove()")
                     self.assertEqual(errors, [], engine)
                     pg.evaluate("asNew()"); b.close()
                 self.assertGreaterEqual(engines, 1)

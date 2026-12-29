@@ -708,7 +708,7 @@ class _Layout:
 
     def __init__(self, opening: Optional[Pair], move: Optional[Pair], bal: Optional[Pair], flip: int = 1, more: Optional[Pair] = None) -> None:
         self.opening, self.move, self.bal, self.flip, self.more = opening, move, bal, flip, more
-        self.beside: List[Pair] = []                     # what was booked, where it does not prove the balance: a line with no balance at all is then no nought
+        self.beside: List[Pair] = []                     # what was booked besides (where it does not prove the balance, or proves it just as well): a line with no balance at all is then no nought
         self.ok = self.count = self.told = self.held = 0
 
     def parts(self) -> List[Optional[Pair]]:
@@ -731,7 +731,7 @@ class _Layout:
         b_sure = self.bal is None or self.bal[1] is not None or self.bal[0].signed
         if self.bal is None:
             return ("side", None) if o and not o_sure else ("", o + m)
-        if b is None and self.beside and self.move is None and self._booked(r):
+        if b is None and self.beside and not o + m and self._booked(r):
             return "sum", None
         b = b or 0
         if self.bal[1] is None:
@@ -906,7 +906,12 @@ class _Said:
             tried += [x for o, more in opens if not self._later(o, bal) for flip in (1, -1) for x in [_Layout(o, m, bal, flip, more).prove(some)] if x.ok > bare and x.proven()]
         tried.sort(key=lambda x: (x.ok, x.flip), reverse=True)
         good = [x for x in tried[:3] if some is lines or x.prove(lines).proven()]
-        return max(good, key=lambda x: (x.ok, x.flip)) if good else None
+        if not good:
+            return None
+        # (in January the month's columns and the year's prove it alike -- on this page; on the next, customers and suppliers may have the year's alone)
+        best = max(good, key=lambda x: (x.ok, x.flip, self.on(x.move)[0] == "range" or bool(_CUMULATED.search(self.text(x.move)))))
+        best.beside = [x.move for x in tried if x.move is not best.move and x.opening is best.opening and x.more is best.more and x.flip == best.flip]
+        return best
 
     def adds_up(self, bal: Pair, lines: List[int]) -> Optional[_Layout]:
         """The layout the headings mean -- the opening balance, all that was booked since, this balance -- where its lines hold, but too many
@@ -1554,6 +1559,18 @@ def _as_before(s: _Sheet, cols: List[int], col: int, label: Optional[int], last:
     return _Sheet(s.i, {**s.sh, "cells": {(r, at[c]): v for (r, c), v in s.sh["cells"].items() if c in at}, "ends": before})
 
 
+def _side_empty(s: _Sheet, lines: List[int], col: int, cols: List[int], marks: Any) -> List[int]:
+    """A debit or credit column without a figure on this page (one of assets: nothing under "Saldo Haben"), right beside the other one and
+    headed as it: one of the columns all the same -- without it the page was read otherwise than the ones after it, and all of them asked about."""
+    held = {c for r in lines for c, v in s.rows[r].items() if _text(v).strip()}
+    empty = sorted({c + d for c in cols for d in (1, -1) if c + d not in held and c + d not in marks and c + d > col})
+    head = s.heads(lines[0], sorted({*cols, *empty}))[0] if empty else {}
+    side = lambda c: next((x for x, y in ((_SOLL, _HABEN), (_HABEN, _SOLL)) if x.search(fold(head.get(c, ""))) and not y.search(fold(head.get(c, "")))), None)
+    rest = lambda c: " ".join(side(c).sub(" ", fold(head[c])).split())
+    pair = lambda a, b: side(a) is _SOLL and side(b) is _HABEN and rest(a) == rest(b)
+    return [c for c in empty if c - 1 in cols and pair(c - 1, c) or c + 1 in cols and pair(c, c + 1)]
+
+
 def _susa_sheet(s: _Sheet, last: Optional[dict], name: str, moved: bool = False) -> Optional[dict]:
     """The accounts of a sheet and which of its columns is what."""
     col, accounts = s.accounts()
@@ -1565,6 +1582,7 @@ def _susa_sheet(s: _Sheet, last: Optional[dict], name: str, moved: bool = False)
     lines = sorted(accounts)[:MAX_LINES]
     marks = _marks(s, lines, col)
     cols = [c for c in s.amounts(lines, col) if c not in marks]
+    cols = sorted(cols + _side_empty(s, lines, col, cols, marks))
     texts = {c: sum(1 for r in lines if LETTERS.search(_text(s.rows[r].get(c)))) for c in range(col + 1, col + 5) if c not in cols and c not in marks}
     label = max(texts, key=lambda c: (texts[c], -c)) if any(texts.values()) else None
     of = _marks_of(cols, marks, {c for r in lines for c in s.rows[r] if c > col} - {label, *cols, *marks})
@@ -1651,7 +1669,7 @@ def _sums_among(s: _Sheet, lines: List[int], odd: List[int], columns: List[_Colu
 
 def _shape(lay: _Layout, place: Dict[int, int]) -> Tuple:
     at = lambda p: None if p is None else (place[p[0].c], place[p[1].c] if p[1] else None)
-    return at(lay.opening), at(lay.move), at(lay.bal), lay.flip, at(lay.more)
+    return at(lay.opening), at(lay.move), at(lay.bal), lay.flip, at(lay.more), [at(p) for p in lay.beside if all(c is None or c.c in place for c in p)]
 
 
 def _same(columns: List[_Column], shape: Optional[Tuple]) -> Optional[_Layout]:
@@ -1659,7 +1677,9 @@ def _same(columns: List[_Column], shape: Optional[Tuple]) -> Optional[_Layout]:
         return None
     get = lambda p: None if p is None else (columns[p[0]], columns[p[1]] if p[1] is not None else None)
     try:
-        return _Layout(get(shape[0]), get(shape[1]), get(shape[2]), shape[3], get(shape[4]))
+        lay = _Layout(get(shape[0]), get(shape[1]), get(shape[2]), shape[3], get(shape[4]))
+        lay.beside = [get(p) for p in shape[5]]
+        return lay
     except IndexError:
         return None
 

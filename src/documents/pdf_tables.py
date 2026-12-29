@@ -489,11 +489,40 @@ def _columns(lines: List[Line]) -> List[Tuple[float, float]]:
             continue
         if not any(min(c.x1, b) - max(c.x0, a) > 0.5 and not (c.x0 >= a - 0.5 and c.x1 <= b + 0.5) for c in ln.cells for a, b in rivers):
             more.append(ln)
-    if not more:
+    if more:
+        again = _rivers(table + more)
+        if len(again) > len(rivers) and all(any(min(b, d) - max(a, c) > 0 for c, d in again) for a, b in rivers):
+            rivers = again
+    return _headed(lines[at[0] - 1], table, rivers) if at[0] else rivers
+
+
+def _headed(head: Line, table: List[Line], rivers: List[Tuple[float, float]]) -> List[Tuple[float, float]]:
+    """The rivers, and more where a heading stands over a column that is empty on the whole page (a page of assets: nothing under "Saldo
+    Haben"; one of revenue: nothing under "Saldo Soll") -- it ran into the heading beside it, and which balance that column held nobody could
+    tell. Only where every column with figures has a heading of its own, and only a heading that stands in a river, or to the right of all the
+    table holds: nothing of the table below it."""
+    cells, right = [c for c in head.cells if c.words], max(c.x1 for ln in table for c in ln.cells)
+    if head.plain or head.numbers or len(cells) < 3:
         return rivers
-    again = _rivers(table + more)
-    kept = all(any(min(b, d) - max(a, c) > 0 for c, d in again) for a, b in rivers)
-    return again if kept and len(again) > len(rivers) else rivers
+    bounds = [(a + b) / 2.0 for a, b in rivers]
+    spans: Dict[int, Tuple[float, float]] = {}
+    for ln in table:
+        for c in ln.cells:
+            if c.number:
+                k = _column(c, bounds)
+                spans[k] = (min(spans[k][0], c.x0), max(spans[k][1], c.x1)) if k in spans else (c.x0, c.x1)
+    if not all(any(min(c.x1, b) - max(c.x0, a) > 0 for c in cells) for a, b in spans.values()):
+        return rivers
+    out = list(rivers)
+    for prev, c in zip(cells, cells[1:]):
+        if c.x0 > right:
+            out.append((max(right, prev.x1), c.x0))
+            continue
+        at = next(((a, b) for a, b in out if a <= c.x0 and c.x1 <= b), None)
+        if at is not None and prev.x1 > rivers[0][0] and any(b > at[1] for _, b in spans.values()):          # (figures on after it: between two columns, not a heading of the last one)
+            out.remove(at)
+            out += [(max(at[0], prev.x1), c.x0), (c.x1, at[1])]
+    return sorted(out)
 
 
 def _rivers(lines: List[Line]) -> List[Tuple[float, float]]:

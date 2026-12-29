@@ -526,8 +526,8 @@ class Book:
         beside = [c for c in hit if c.lease not in first]              # (that month of a lease its category does not speak for: after the rent of its own)
         hit = [c for c in hit if c.lease in first]
         if len(who) > 1:
-            this = [c for i in who for m in range(k, max(k, self.now) + 1) for c in (self._at(i, m),)            # (this month's, however late it is due, and in advance)
-                    if c is not None and c.open > 0 and c not in near and not c.unknown]
+            this = [c for i in who for c in self.claims[i][self._first[i]:]            # (up to this month's, however late they are due -- the last one's may be due after next month --, and in advance)
+                    if c.m <= max(k, self.now) and c.open > 0 and c not in near and not c.unknown]
             can = [c for c in hit or sorted((c for c in near + this if not gone(c)), key=lambda c: (max(c.m, k), c.due, c.lease)) if c.lease in first]
             meant = told if told is not None else self._meant(left, can, bool(hit), k)
             hit.sort(key=lambda c: order(c)[:2])
@@ -673,8 +673,11 @@ class Book:
                 mine.append(p)
         if plain and not words:                                        # only what was paid beyond that month can have been paid twice
             mine = [] if less or statement else [p for p in mine if p["credit"] > 0 or not p["parts"] or any(c.m > k for c, _ in p["parts"])]
-        p = best([p for p in mine if p["amount"] == r and days(p) <= (400 if words and who else RETURN_DAYS)]) \
-            or best([p for p in mine if words and 0 < r - p["amount"] <= RETURN_FEE and days(p) <= RETURN_DAYS])
+        same = lambda ps: best([p for p in ps if p["amount"] == r and days(p) <= (400 if words and who else RETURN_DAYS)]) \
+            or best([p for p in ps if words and 0 < r - p["amount"] <= RETURN_FEE and days(p) <= RETURN_DAYS])
+        # (first the payment of the month its text names, of the tenant it names: with the bank's fee it may be just what another month's or lease's was)
+        told = [p for p in mine if any(c.m in named for c, _ in p["parts"])]
+        p = same([p for p in told if _words(self.items[p["lease"]]["tenant"]) & _words(text)]) or same(told) or same(mine)
         if p is not None:
             p["back"] = True
             for c, x in p["parts"]:

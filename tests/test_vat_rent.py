@@ -5,6 +5,7 @@ import copy
 import os
 import random
 import sys
+import types
 import unittest
 from datetime import date, timedelta
 
@@ -382,11 +383,34 @@ class ByHand(unittest.TestCase):
         w.pay(date(2026, 1, 3), 1190.0, "Miete"); w.pay(date(2026, 1, 4), 1190.61, "Miete", iban="DE78", name="Zweite GmbH")
         w.pay(date(2026, 1, 6), -1193.0, "Rücklastschrift", cat="", iban="", name="Sparkasse Musterstadt")
         self.assertEqual([t["diff"] for t in w.returns(today=date(2026, 1, 20))[0]["rent"]["tenants"]], [1190.0, 0.0])
+        # the month its text names counts before the sum: with the fee it is just what another tenant paid -- the return and the tab alike
+        w = World([lease(), lease("l2", "Zweite GmbH", "DE78", net=1002.52, utilities=0)])          # (1,193.00)
+        w.pay(date(2026, 4, 1), 1190.0, "Miete 04/2026"); w.pay(date(2026, 4, 3), 1193.0, "Miete 04/2026", iban="DE78", name="Zweite GmbH")
+        w.pay(date(2026, 5, 1), 1190.0, "Miete 05/2026"); w.pay(date(2026, 5, 2), 1193.0, "Miete 05/2026", iban="DE78", name="Zweite GmbH")
+        w.pay(date(2026, 5, 4), -1193.0, "Rückbelastung Miete 05/2026 Muster Handel GmbH", cat="", iban="", name="Sparkasse Musterstadt")
+        self.assertEqual([[t["diff"] for t in p["rent"]["tenants"]] for p in w.returns(today=date(2026, 5, 20))[3:5]], [[0.0, 0.0], [1190.0, 0.0]])
+        tx = lambda i, day, amount, text: types.SimpleNamespace(id=i, booking_date=date(2026, *day), amount=amount, purpose=text, booking_text="", name="", counter_iban="DE77")
+        refs = lambda t: tax.period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date)
+        txs = [tx(1, (4, 1), 1193.0, "Miete 04/2026"), tx(2, (5, 1), 1190.0, "Miete 05/2026"), tx(3, (5, 4), -1193.0, "Rückbelastung Miete 05/2026")]
+        self.assertEqual([(a.id, b.id) for a, b in leases.gone_back(lambda t: [0], txs, refs)], [(2, 3)])
+        txs[2].purpose = "Rückbelastung"                               # (it names none: the sum)
+        self.assertEqual([(a.id, b.id) for a, b in leases.gone_back(lambda t: [0], txs, refs)], [(1, 3)])
         # nothing it could be: as its category says
         w = World()
         monthly(w, [1, 2, 3])
         w.pay(date(2026, 3, 9), -300.0, "Rücklastschrift", iban="", name="Sparkasse Musterstadt")
         self.assertEqual(w.net()[2], 747.9)
+
+    def test_a_rent_due_long_after_its_month(self):
+        """One payer of two leases, one's rent due on the 28th workday after its month: "Miete" in January pays December's, still open, never January's first --
+        the month was more than a month before its day and was left out."""
+        late = dict(due_day=28, due_workday=True, in_advance=False)
+        w = World([lease(start="2026-10", **late), lease("l2", net=2000, utilities=0, start="2026-10")])
+        monthly(w, [10, 11, 12], amount=2380.0)
+        monthly(w, [10, 11])
+        w.pay(date(2027, 1, 3), 1190.0, "Miete")
+        w.returns(today=date(2027, 1, 18))
+        self.assertEqual([(c.key, c.paid) for c in w.book.claims[0]][:4], [("2026-10", 119000), ("2026-11", 119000), ("2026-12", 119000), ("2027-01", 0)])
 
     def test_a_credit_kept_from_the_rent(self):
         """In one month, in parts, more than a month's rent -- and the month it lowers stays the same when more comes in."""

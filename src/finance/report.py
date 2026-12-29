@@ -2402,7 +2402,7 @@ def category_totals(ledger: Ledger, accounts: Optional[Set[str]] = None, roles: 
     also on a partner's account that shows a claim, before any asset's."""
     out: Dict[str, float] = defaultdict(float)
     held: Dict[str, float] = defaultdict(float)
-    partners = shareholder_ids(ledger) if roles else set()
+    partners = shareholder_ids(ledger, roles) if roles else set()
     claims: Dict[str, float] = defaultdict(float)
     owed: Dict[Tuple[str, str], List[Tuple[date, int, float]]] = defaultdict(list)
     for t in ledger.txs:
@@ -3217,9 +3217,9 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     # what somebody else paid for you, on the account of what you owe him, and paying it back: a transfer, whatever its category
     ibans = ledger.own_ibans()
     elsewhere = lambda t: bool(t.counter_iban) and ibans.get(t.counter_iban) is not None and ibans[t.counter_iban] not in root_leaves
-    partners_ = shareholder_ids(ledger)
+    partners_ = shareholder_ids(ledger, roles)
     stands, settled, sides, repeated = paid_back([t for t in in_root if not own_booking(t) or mirrored(t)], roles,
-                                       shareholder_ids(ledger) & root_leaves if company else set(), real,
+                                       shareholder_ids(ledger, roles) & root_leaves if company else set(), real,
                                 lambda cat: bool(cat) and not is_transfer(cat) and place(cat)[0] == "advances", elsewhere,
                                 lambda t: t.account_uuid not in partners_ and _is_cost(t, cost_words) and _lender_takes(t), goes, is_transfer,
                                 lambda t: ledger.accounts[t.account_uuid].offline, lambda t: ibans.get(t.counter_iban) or "" if t.counter_iban else "")
@@ -3322,7 +3322,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
                 return True
         return False
     mate, partner, by_cat = pair_transfers(ledger, in_root, flows, roles, is_transfer, cost_words, kf, pairable, keep=kept | (stands - set(repeated)), sides=sides, apart=apart)          # (what somebody paid or took for you is the payment itself, no side of a transfer of that amount)
-    lent_direct = paid_by_loan(in_root, roles, mate, partner, kept, by_cat, cost_words, buy_kind, shareholder_ids(ledger), asset_loans(ledger, config), said)
+    lent_direct = paid_by_loan(in_root, roles, mate, partner, kept, by_cat, cost_words, buy_kind, shareholder_ids(ledger, roles), asset_loans(ledger, config), said)
     # An account that starts within these months with a balance of its own (its opening balance in MoneyMoney: before its first
     # booking the balance sheet has none): a transfer where a bank account of the area shows the opposite amount that month
     # and nothing else explains that booking (a balance moved over from an old card, say), else a row of its own among the
@@ -3771,7 +3771,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     parts_done: Set[int] = set()
     claimed = {r_.id for r_ in reserved.values()}       # bookings by hand a payment to another area took
     lone = lambda x: mate.get(x.id) is None and x.id not in reserved and x.id not in claimed
-    capital = shareholder_ids(ledger)
+    capital = shareholder_ids(ledger, roles)
     by_loan: Dict[str, List[Tx]] = {u: [] for u in sorted(root_leaves) if roles.get(u) == "liabilities" and u in ledger.accounts
                                     and u not in capital and "kaution" not in fold_text(ledger.accounts[u].name)}
     paid: Dict[int, List[Tx]] = defaultdict(list)       # cents -> payments from the bank without a counterpart
@@ -3869,7 +3869,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     # and the register know what the loan paid of it)
     lent_part: Set[int] = set()
     for t, o in lent_in_whole(in_root, roles, mate, partner, kept, cost_words,
-                              lambda x: bool(x.category_path) and buy_kind(norm_cat(x.category_path)) in ("price", "costs", "improvement"), shareholder_ids(ledger), stands):
+                              lambda x: bool(x.category_path) and buy_kind(norm_cat(x.category_path)) in ("price", "costs", "improvement"), shareholder_ids(ledger, roles), stands):
         noncash.append({"month": month_key(t.booking_date), "from": t.account_uuid, "to": o.account_uuid, "amount": -t.amount, **direct(t, o)})
         into.append((o.account_uuid, t, o))
         lent_part.add(t.id)
@@ -4374,7 +4374,7 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
     # Bilanzzeilen nach Positionen ("illiquid": fixed by position, ILLIQUID_DEFAULT -- cash and securities count as available)
     bilanz_rows: List[dict] = []
     pos_sums: Dict[str, Dict[str, float]] = {}
-    partners = shareholder_ids(ledger) if bereich.get("kind") != "private" else None
+    partners = shareholder_ids(ledger, roles) if bereich.get("kind") != "private" else None
     for role in ROLES:
         if role in OFF_BALANCE:
             continue
@@ -4522,14 +4522,18 @@ def build_dataset(ledger: Ledger, config: dict, state: dict, today: date, bereic
 # Planung
 # ---------------------------------------------------------------------------
 
-def shareholder_ids(ledger: Ledger) -> Set[str]:
-    """Capital and shareholder accounts (by their own name, otherwise their group's): the partners' equity in a company."""
+_NO_PARTNERS = ("cash", "securities", "term_investments", "real_estate", "tangibles")
+
+
+def shareholder_ids(ledger: Ledger, roles: Optional[Dict[str, str]] = None) -> Set[str]:
+    """Capital and shareholder accounts (by their own name, otherwise their group's): the partners' equity in a company. roles: what the
+    accounts are -- one you count as money or as a thing you own (_NO_PARTNERS) is no partner's, whatever it is called."""
     out: Set[str] = set()
 
     def walk(acc: Account, inherited: bool):
         own = _hint_role(acc.name)
         here = own == "capital_amount" or (own is None and inherited)
-        if not acc.group and here:
+        if not acc.group and here and (roles or {}).get(acc.uuid) not in _NO_PARTNERS:
             out.add(acc.uuid)
         for c in acc.children:
             walk(ledger.accounts[c], here)
@@ -4556,7 +4560,7 @@ def equity_ratio(ledger: Ledger, config: dict, roles: Dict[str, str], bereiche: 
         for r in (ds.get("balance") or {}).get("rows") or []:
             if not r.get("group") and r.get("id") and isinstance(r.get("amounts"), dict):
                 vals.setdefault(r["id"], r["amounts"])
-    sh = shareholder_ids(ledger)
+    sh = shareholder_ids(ledger, roles)
     links: List[dict] = []
     by_id = {b["id"]: b for b in bereiche}
     for e in config.get("companies") or []:
