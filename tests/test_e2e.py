@@ -7137,6 +7137,67 @@ class SecurityHttpTests(_AppBase):
         self.assertEqual(self.app.store.load("config.json")["loans"][0]["booking"]["category_interest"], "Finanzierung\\Darlehenszinsen")
         self.assertFalse([f for f in self.call("/api/check", {})[1].get("findings", []) if "Kategorie" in f.get("text", "")])
 
+    def test_a_rule_from_before_the_update_follows_by_the_tree_it_was_written_for(self):
+        """Settings of an older version name their categories only; before the first sync of the new one two categories swapped
+        their names in MoneyMoney. Each rule keeps the one its text meant in the last tree Kontor read -- and books into it --,
+        whether a sync or a read outside one sees the change first."""
+        import mm_categories
+        self.login(); self._read_only()
+        first, plain = copy.deepcopy(self.app.categories_raw), {"counterparty": "Verkäufer", "category_repayment": "Umbuchung", "category_interest": "Zinsen"}
+        want = [("\\Zinsen", F.uid("cat:Umbuchung")), ("Finanzierung\\Umbuchung", F.uid("cat:Zinsen"))]
+        self._renamed(Umbuchung="Zinsen", Zinsen="Umbuchung")
+
+        def before_the_update():
+            cfg = copy.deepcopy(self.app.config); cfg["loans"][0]["booking"] = dict(plain)
+            self.app.save_config(cfg)
+            self.app.store.update("state.json", lambda st: st.update(categories_raw=copy.deepcopy(first)), {})
+            self.app.categories_raw = copy.deepcopy(first)
+        before_the_update()
+        self.call("/api/check", {})                                                           # (a read outside a sync)
+        self.assertEqual(self._loan_rule(), want)
+        before_the_update()
+        self.run_and_wait()
+        self.assertEqual(self._loan_rule(), want)
+        marks = lambda kind: {t["categoryPath"] for t in MockBridge.state["txs"] if "#kontor-" + kind in (t.get("purpose") or "")}
+        self.assertEqual((marks("zins-"), marks("tx-")), ({"Finanzierung\\Umbuchung"}, {"Zinsen"}))
+        # a package names its categories too: each held by its id from the import on
+        pkg = core.export_package(self.app.config, strip_uuids=True)
+        code, r = self.call("/api/package/import", {"package": pkg, "mode": "replace", "anyway": True})
+        self.assertEqual((code, r.get("ok")), (200, True), r)
+        self.assertEqual(self._loan_rule(), want)
+        self.assertEqual(mm_categories.follow_rules(self.app.config, self.app.categories_raw), None)
+
+    def test_a_rename_read_outside_a_sync_proposes_nothing_you_booked(self):
+        """Interest you booked yourself into the rule's category (its text says nothing of interest) waits nowhere. The category
+        renamed, read by "Verbindung prüfen": the list is planned from what was read with the new name -- never the new name
+        against the bookings under the old one, which proposed all of it again. The preview of a page drawn before says the same."""
+        self.login()
+        was = copy.deepcopy(MockBridge.state)
+        self.addCleanup(lambda: (MockBridge.state.clear(), MockBridge.state.update(was)))
+        self._renamed()
+        self._read_only()
+        waiting = lambda: [p["date"] for p in ((self.app.store.load("state.json", {}) or {}).get("last_run") or {}).get("proposals") or [] if p["kind"] == "interest"]
+        days = sorted(set(waiting()))
+        self.assertGreater(len(days), 5)
+        like = MockBridge.state["txs"][0]
+        for i, d in enumerate(days):
+            MockBridge.state["txs"].append(dict(like, id=990000 + i, accountUuid=F.uid("ga.vd"), bookingDate=d, valueDate=d, amount=-3000.0, name="Bank", purpose="Kosten",
+                                                categoryPath="Finanzierung\\Zinsen", categoryUuid=F.uid("cat:Zinsen")))
+        self._read_only()
+        self.assertEqual(waiting(), [])
+        code, drawn = self.call("/api/config")
+        self._renamed(Zinsen="Kreditkosten")
+        for t in MockBridge.state["txs"]:
+            if t.get("categoryPath") == "Finanzierung\\Zinsen":
+                t["categoryPath"] = "Finanzierung\\Kreditkosten"
+        self.assertEqual(self.call("/api/check", {})[1].get("available"), True)
+        self.assertEqual(self.app.config["loans"][0]["booking"]["category_interest"], "Finanzierung\\Kreditkosten")
+        self.assertEqual(waiting(), [])
+        code, r = self.call("/api/rules/preview", {"config": drawn})
+        self.assertEqual((code, r["bookings"]), (200, len(((self.app.store.load("state.json", {}) or {}).get("last_run") or {}).get("proposals") or [])), r["warnings"])
+        self._read_only()
+        self.assertEqual(waiting(), [])
+
     def test_a_rule_follows_its_category_whatever_was_saved_in_between(self):
         """Two categories swap their names in MoneyMoney, and what Kontor saves on the way fails or is cut off -- the settings
         saved but not the list of categories, or the list but not the settings (Kontor ended between the two). Each rule keeps
@@ -13645,8 +13706,8 @@ class WhereACategoryLiesBrowserTest(unittest.TestCase):
         """A rule holds a name alone (settings from a backup, from before Kontor kept ids). The rules page saves: the service
         keeps the category's id beside it, and the page's field holds what is stored now -- without being drawn anew. Another
         category gets that name in MoneyMoney; the same page saves again: the rule still holds its category. Before, the page
-        sent the name alone once more, and the rule lost its category ("mehrfach"). A company's category -- the card has no
-        field for it -- stays through every save of the page."""
+        sent the name alone once more, and the rule lost its category ("mehrfach"). A company's category stays through every
+        save of the page, too; its card shows a field only where one is held -- there it can be taken out."""
         import mm_categories
         MockBridge.extra_cats = [(n, d, g, {"uuid": F.uid("cat:%d:%s" % (i, n))}) for i, (n, d, g, _x) in enumerate(self.TREE)]
         self.app.do_run(False, True)
@@ -13692,6 +13753,14 @@ class WhereACategoryLiesBrowserTest(unittest.TestCase):
         self.assertEqual((firm()["category"], firm()["category_id"]), (path, mm_categories.keep(zins, path)))
         self.assertEqual(warned(), [])
         self.assertEqual(mm_categories.meant(cats(), rule()["category_interest"], mm_categories.kept(rule()["category_interest"], rule()["category_interest_id"]))[0]["uuid"], zins)
+        # the company's: its field, "none" chosen -- gone, and with it the field
+        until(pg, "document.querySelector('#save-rules').disabled && !DIRTY.on"); quiet(pg)
+        self.assertEqual(pg.evaluate("[document.querySelectorAll('#companies .co-card .c-kat').length, document.querySelector('#companies .c-kat').selectedOptions[0].textContent]"),
+                         [1, "Finanzierung › Zinsen"])
+        pg.evaluate("document.querySelector('#companies .c-kat').closest('details').open = true")
+        pg.select_option("#companies .c-kat", value=""); pg.click("#save-rules")
+        stored(pg, lambda: "category" not in firm())
+        self.assertNotIn("category_id", firm())
         # a field the user set otherwise while the save was on its way is not overwritten by what came back
         until(pg, "document.querySelector('#save-rules').disabled && !DIRTY.on"); quiet(pg)
         pg.evaluate("""() => { const f = [{sel: document.querySelector('#loans .item .f-kz'), list: 'loans', i: 0, key: 'category_interest', value: 'x', id: null, n: 1}];

@@ -108,6 +108,7 @@ FOUND += [709201675]                                 # night of 3.18.445 (input 
 FOUND += [843340355, 152366827, 649126997]                                 # night of 3.18.446 (paid rents never reminded): a tenant called Jan taken for January
 FOUND += [318314048, 317970167]                      # night of 3.18.465 (input tax, mixed): two leases of one payer, one due later in the month or the next -- what was paid ahead went to the other's month to come, the tab says this month's
 FOUND += [998570428, 466664216]                      # ... (a property's life): sold under the category it was bought in, its calculation's price many times what was paid -- its sale taken for a refund
+FOUND += [386043466]                                 # ... (worlds of data): a position chosen for a group did not count in the account of an asset, chosen for each category it did
 FOUND_ACCOUNTING: List[int] = [923107329,             # night of 3.18.465 (columns): "Saldo Sep 2026" beside debit and credit in a file called October -- all asked, but shown as September's
                                206367464, 286358337, 467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them
                                460591140,             # ... debit and credit under one heading, the credits empty, beside a balance of the month before

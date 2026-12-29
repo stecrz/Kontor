@@ -528,7 +528,8 @@ class Book:
         if len(who) > 1:
             this = [c for i in who for m in range(k, max(k, self.now) + 1) for c in (self._at(i, m),)            # (this month's, however late it is due, and in advance)
                     if c is not None and c.open > 0 and c not in near and not c.unknown]
-            meant = told if told is not None else self._meant(left, [c for c in hit or sorted((c for c in near + this if not gone(c)), key=lambda c: (max(c.m, k), c.due, c.lease)) if c.lease in first])
+            can = [c for c in hit or sorted((c for c in near + this if not gone(c)), key=lambda c: (max(c.m, k), c.due, c.lease)) if c.lease in first]
+            meant = told if told is not None else self._meant(left, can, bool(hit), k)
             hit.sort(key=lambda c: order(c)[:2])
         deposit = any(w in text for w in DEPOSIT)
         if deposit and not rent and not hit and not beside:
@@ -561,7 +562,10 @@ class Book:
             left, rest = 0, 0                                          # (the rest is the deposit: no consideration -- named)
             if sum(x for _, x in parts) < whole:
                 self.aside.append({"id": t.id, "k": k, "date": day.isoformat(), "name": t.name, "amount": (whole - sum(x for _, x in parts)) / 100})
-        fill([c for c in soon if c.lease in first and c.open == left][:1])
+        if len(who) > 1 and soon:                                      # (month by month over its leases: before one's month after next, the other's next one, however late that is due)
+            last = max(c.m for c in soon)
+            soon = sorted((c for i in who for c in self.claims[i] if c in soon or k < c.m <= last and c.open > 0 and not c.unknown and not gone(c)), key=order)
+        fill([c for c in soon if c.lease in first and c.open == left and (len(who) == 1 or c.m <= max(k, min((x.m for x in soon if x.open > 0), default=k)))][:1])
         fill(beside)
         fill([c for c in others if c.open == left][:1])
         fill([c for c in owed if not gone(c)])
@@ -603,13 +607,13 @@ class Book:
         text = fold_text(_text(t))
         return 3 if any(w in text for w in MORE + ("rest",)) else 1 if self._named(t) else 2
 
-    def _meant(self, amount: int, open_: List[Claim]) -> Optional[int]:
-        """Which of its payer's leases a payment whose text names none is for: the one it pays to the cent, as on the tab Mieter (leases._meant)."""
+    def _meant(self, amount: int, open_: List[Claim], named: bool, k: int) -> Optional[int]:
+        """Which of its payer's leases a payment whose text names none is for: the one it pays to the cent, as on the tab Mieter (leases._whose): named: the months its text names."""
         who = {c.lease for c in open_}
         if len(who) < 2:
             return None
-        owed = {(c.lease, c.key): c.open / 100 for c in open_}
-        return leases._meant(amount / 100, list(owed), lambda i, m: owed[i, m], sorted(who - self._called) if self._called & who else ())
+        owed, full = {(c.lease, c.key): c.open / 100 for c in open_}, {(c.lease, c.key): c.owed / 100 for c in open_}
+        return leases._whose(amount / 100, list(owed) if named else [], list(owed), leases.month_of(k), lambda i, m: owed[i, m], lambda i, m: full[i, m], sorted(who - self._called) if self._called & who else ())
 
     def _likely(self, who: List[int], path: str) -> List[int]:
         """Of the leases a payment can be for those its category speaks for: under their property's branch, at their rate."""

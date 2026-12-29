@@ -4018,6 +4018,15 @@ class WritePathTests(unittest.TestCase):
             br = self.Rec()
             core.apply_proposals(br, make_ledger({"ga.vd": -1200000.0}, []), [Proposal("r", "interest", F.uid("ga.vd"), "x", today, -3.0, "p", "x · #kontor-zins-2026-01", path, "#kontor-zins-2026-01")], [], None, None, gone, [])
             self.assertEqual(br.calls[0][-1], M.booking_category(gone, path))
+            # ... and became a folder: said as that, not as missing
+            folder = F.category_tree([(n, d, g or u == uid, u) for n, d, g, u in rows])
+            warned = [f["text"] for f in core.check_config(make_ledger({"ga.vd": -1200000.0}, []), folder, core.merged_config({"loans": [rule]})) if path in f["text"]]
+            self.assertEqual(len(warned), 1, warned); self.assertIn("ist eine Gruppe", warned[0])
+        # --- one named "Haus / Zinsen", one "Zinsen" in the folder "Haus": typed so (by the assistant), it is asked which; what a rule holds stays its name
+        near = F.category_tree([("Haus", 0, True, "u-h"), ("Zinsen", 1, False, "u-hz"), ("Haus / Zinsen", 0, False, "u-x")])
+        self.assertEqual((M.rule_setting(near, "Haus / Zinsen"), M.meant(near, "Haus / Zinsen")[0]["uuid"]), (("", "", 2), "u-x"))
+        self.assertEqual([M.rule_setting(near, x)[1:] for x in ("Haus\\Zinsen", "u-x", "Zinsen")], [(M.keep("u-hz", "Haus\\Zinsen"), 1), (M.keep("u-x", M.rule_text(near[2], near)), 1), (M.keep("u-hz", "Haus\\Zinsen"), 1)])
+        self.assertEqual((M.meant(near, "Haus\\Zinsen")[0]["uuid"], M.meant(near, M.rule_text(near[2], near))[0]["uuid"]), ("u-hz", "u-x"))
         # --- two at one very place: the rule holds their path (never an id as its text) and the id of its one; MoneyMoney is
         # told by the id; interest you booked into that category yourself is still found by its name
         twice = [("Finanzierung", 0, True, "u-f"), ("Kreditkosten", 1, False, "u-k1"), ("Umbuchung", 0, False, "u-u")]

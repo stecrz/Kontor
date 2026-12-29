@@ -223,6 +223,10 @@ def rule_setting(categories: Optional[List[Dict[str, Any]]], text: Any) -> Tuple
     the one it means, what stands beside it (keep: its id), and how many it could be -- "" with 0: none such, with more: several
     (or two not told apart)."""
     c, n = meant(categories, text)
+    if c is not None and "\\" not in str(text) and str(text).strip() != str(c.get("uuid") or ""):          # (typed: "Haus / Zinsen" is a name, and the path of "Zinsen" in the folder "Haus" -- asked which)
+        alike = [x for x in categories or [] if isinstance(x, dict) and not x.get("group") and x is not c and norm_cat(str(x.get("path") or "")) == norm_cat(str(text))]
+        if alike:
+            return "", "", 1 + len(alike)
     held, own = (rule_text(c, categories), own_id(c, categories)) if c is not None else ("", "")
     return (held, keep(own, held), 1) if c is not None and meant(categories, held, own)[0] is c else ("", "", max(n, 2) if c is not None else n)
 

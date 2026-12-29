@@ -1,5 +1,15 @@
 # Änderungen
 
+## 3.18.473 (2026-12-29 07:07)
+- Gesamtprüfung vor 3.19.0: Anlagenverzeichnis: Geht Geld vom Konto einer Immobilie an einen Gesellschafter oder ein anderes Vermögenskonto (Verkaufserlös, Rückzahlung), zählt es nicht mehr als Kaufpreis oder Baukosten
+- Gesamtprüfung vor 3.19.0: Zwei Mietverträge eines Zahlers: Reiter Mieter und Umsatzsteuer lesen dieselben Monate als bezahlt; ein kleiner Rest wird vor einem künftigen Monat bezahlt
+- Gesamtprüfung vor 3.19.0: Buchungsregeln älterer Versionen und aus Paketen behalten ihre Kategorie auch dann, wenn sie vor dem ersten Abgleich nach dem Update in MoneyMoney umbenannt oder getauscht wurde
+- Gesamtprüfung vor 3.19.0: Nach dem Umbenennen einer Kategorie zeigen Freigabeliste und Vorschau keine Zinsen mehr, die du schon selbst gebucht hast
+- Gesamtprüfung vor 3.19.0: Beteiligungen: Trägt die Regel noch eine Kategorie aus einer älteren Version, lässt sie sich auf der Karte ändern oder entfernen; eine Kategorie, die zur Gruppe wurde, wird so benannt
+- Gesamtprüfung vor 3.19.0: Offene Posten: eine Summenzeile mit Datum („Summe per 31.10.2026“) zählt nicht mehr als Posten
+- Cashflow: Eine Position, die für eine ganze Gruppe gewählt ist, zählt auch auf dem Konto eines Vermögenswerts für jede Kategorie darin, wie einzeln gewählt
+- Auto-Buchungen: Am iPhone stehen in der Zeile einer Gruppe wieder die Kategorien statt „[object Object]“
+
 ## 3.18.472 (2026-12-29 05:59)
 - Buchhaltungsdateien: Fragt Kontor nach den Spalten einer Saldenliste und nennen Dateiname und Überschrift verschiedene Monate, zeigt es keinen Monat mehr, bis die Spalten geklärt sind
 

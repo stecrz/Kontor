@@ -3106,7 +3106,10 @@ class App:
         self.config = new
         log.info("Configuration saved (changed: %s)", ", ".join(changed) or "nothing")
         if any(k in changed for k in RULE_SECTIONS + ("counter_bookings",)):          # a rule saved: what waits for approval is planned again from it
-            replan_waiting(self, now=not getattr(self, "_by_sync", False))
+            if getattr(self, "_by_sync", False) and not self.running:
+                self._replan = True                         # (a read outside a sync: planned once its state is taken over, never against the old names -- refresh_ledger)
+            else:
+                replan_waiting(self, now=not getattr(self, "_by_sync", False))
         access.write_start(self.data_dir, self.config)          # what the service needs before the next sign-in
         if "ui" in changed:
             self.sync_touchid()
@@ -3297,10 +3300,12 @@ class App:
         with RULES_LOCK:                                 # (settings a page saves meanwhile keep what is followed here)
             now, was = booked_sides(read, self.config), booked_sides(self.ledger, self.config)
             sides = {**{p: now[q] for p, q in category_moves(old, cats).items() if q in now}, **was}
-            cfg = follow_categories(self.config, old, cats, sides)
-            # what your booking rules book into: each by the id it keeps, from this tree alone -- as often as it is seen (a
-            # save that fails further down, Kontor ending in between), never from what its old name means by now
-            ruled = mm_categories.follow_rules(cfg if cfg is not None else self.config, cats)
+            # what your booking rules book into: each by the id it keeps -- one without any yet (settings of an older version, a
+            # package) first by the tree its text was written for, never by what that name means by now --, then as it lies in the
+            # new one: as often as it is seen (a save that fails further down, Kontor ending in between)
+            held = mm_categories.follow_rules(self.config, old) or self.config
+            cfg = follow_categories(held, old, cats, sides)
+            ruled = mm_categories.follow_rules(cfg if cfg is not None else held, cats) or (held if cfg is None and held is not self.config else None)
             if cfg is not None or ruled is not None:
                 self._save_followed(ruled if ruled is not None else cfg)
                 log.info("Categories changed in MoneyMoney: settings followed")
@@ -4769,6 +4774,9 @@ class App:
             step("save")
             self.set_ledger(ledger, reuse=True)
             self.categories_since(t0)
+            if getattr(self, "_replan", False):          # (rules that followed the new names, planned from what was read with them)
+                self._replan = False
+                replan_waiting(self)
             self._baseline(ledger)
             step("done")
             self.store.update("state.json", lambda st: st.__setitem__("read_duration", took), {})
@@ -11235,8 +11243,10 @@ def make_handler(app: App):
                     return self._json(200, {"preview": [], "warnings": [], "bookings": 0})
                 st = app.store.load("state.json", {}) or {}
                 led = app.ledger.fork()
+                cfg = merged_config(dict(cfg, not_book=app.config.get("not_book") or []))
+                cfg = mm_categories.follow_rules(cfg, app.categories_raw) or cfg          # (a page drawn before a category was renamed)
                 try:
-                    res = plan_rules(led, merged_config(dict(cfg, not_book=app.config.get("not_book") or [])), date.today(),
+                    res = plan_rules(led, cfg, date.today(),
                                      seen=Seen.from_state(st.get("seen"), led, date.today()))
                 except Exception as e:          # something unexpected in MoneyMoney or the rules: named, the page stays usable
                     log.warning("Rules preview failed (%s)", type(e).__name__)
@@ -11432,6 +11442,7 @@ def make_handler(app: App):
                 with RULES_LOCK:                           # ... then read, changed and saved in one go: nothing saved meanwhile is lost
                     cfg, unresolved, report = taken(app.config)
                     _rules_off_where_moved(app, app.config, cfg)
+                    cfg = mm_categories.follow_rules(cfg, app.categories_raw) or cfg          # (a package names its categories: each kept by its id from here on)
                     app.save_config(cfg)                   # (a package never brings a planning: a "plan" in the file is not read)
                 log.info("Settings package '%s' imported (%s)", pkg.get("name"), body.get("mode") or "merge")
                 return self._json(200, {"ok": True, "report": report, "findings": findings, "config": app.config})

@@ -1142,6 +1142,36 @@ class PaidForYou(Notations):
                 self.check(case)
 
 
+class OutOfAProperty(unittest.TestCase):
+    """What leaves a property's own account -- its price sold for, or moved on -- is never a price paid for it, whichever account holds it
+    next: the register counted a sale paid out to a partner as building work of that amount."""
+    OWN = {"oa": ("Objekt A", "Muster GbR", "real_estate", "DE77", "offline"), "ob": ("Objekt B", "Muster GbR", "real_estate", "DE78", "offline")}
+    IBAN = {"oa": "DE77", "ob": "DE78", "kap": "DE83"}
+
+    def register(self, txs, linked):
+        with mock.patch.dict(C.ACCOUNTS, dict(self.OWN, kap=C.ACCOUNTS["kap"][:3] + (self.IBAN["kap"], "offline"))):
+            led = C.make_ledger([(i + 1,) + t for i, t in enumerate(txs)])
+            home = dict({"id": "h1", "name": "Objekt A", "area": "m", "category": "Muster GbR\\Objekt A", "depreciation": {"completed": 1980, "share": 80}}, **({"property_account": "Objekt A"} if linked else {}))
+            cfg = core._shape(core.merged_config({"balance": {"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, "areas": C.LegalForms.areas("asset_partnership"), "real_estate": [home]}))
+            regs = {}
+            tax.build_tax(led, cfg, date(2026, 12, 1), core.bereiche_for(led, cfg), report.account_roles(led, cfg), registers=regs)
+        return regs["h1"]
+
+    def test_sold_to_whoever_holds_the_money(self):
+        for to in ("kap", "ob"):
+            for word in ("Verkauf", "Kaufpreis"):
+                for side in ("oa", to, "both"):          # (the booking that has the category)
+                    for ibans in (("oa", to), ("oa",), (to,)):
+                        for linked in (False, True):
+                            cat = lambda k: {"cat": "Muster GbR\\Objekt A\\" + word} if side in (k, "both") else {}
+                            txs = [("kk", date(2025, 1, 5), -500000.0, {"cat": "Muster GbR\\Objekt A\\Kaufpreis"}), ("oa", date(2025, 1, 5), 500000.0, {}),
+                                   (to, date(2026, 3, 5), 600000.0, dict(cat(to), **({"iban": self.IBAN["oa"]} if to in ibans else {}))),
+                                   ("oa", date(2026, 3, 5), -600000.0, dict(cat("oa"), **({"iban": self.IBAN[to]} if "oa" in ibans else {})))]
+                            with self.subTest(to=to, word=word, side=side, ibans=ibans, linked=linked):
+                                paid = round(sum(-b["amount"] for b in self.register(txs, linked)["bookings"] if b["amount"] < 0), 2)
+                                self.assertEqual(paid, 500000.0)
+
+
 class RefundsInEveryWay(unittest.TestCase):
     """What a partner paid for the company and got back, beside what the company paid itself: each cost counts once, on the day it was
     paid -- however late, early or together the refund is booked; what a mirror repeats and what the lender charges stay what they are."""

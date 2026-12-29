@@ -733,6 +733,19 @@ def _meant(amount: float, targets: List[Tuple[int, str]], want, quiet: Iterable[
     return whole
 
 
+def _whose(amount: float, named: List[Tuple[int, str]], open_: List[Tuple[int, str]], month: str, want, full, quiet: Iterable[int] = ()) -> Optional[int]:
+    """_meant, of the months a payment names, else of those open: first those begun by its month (none: the next one). One lease's
+    rent in advance only where nothing begun is paid in part: that rest is paid before a month to come (full: a month's rent, want: what is open of it)."""
+    if named:
+        return _meant(amount, named, want, quiet)
+    last = max(month, min((m for _i, m in open_), default=month))
+    begun = [x for x in open_ if x[1] <= last]
+    i = _meant(amount, begun, want, quiet)
+    if i is not None or any(want(*x) < full(*x) for x in begun):
+        return i
+    return _meant(amount, open_, want, quiet)
+
+
 def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: date, holidays=None, refs=None,
                  known: Optional[List[Optional[date]]] = None, extras: Optional[List[List[dict]]] = None) -> List[dict]:
     """Soll and Ist: each month's rent due (frm..to, months up to today's) against the payments of the tenants. Leases with a
@@ -916,7 +929,7 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
                       key=lambda x: (max(x[1], t.booking_date.isoformat()[:7]), next(s["due"] for s in sched[x[0]] if s["month"] == x[1]), x[0]))
         # (a month begun by then before one to come, and that before the next, whichever lease is due first: else a month seen paid was open again once the next began)
         if len(who) > 1 and left > 0:
-            i = names[t.id] if names[t.id] is not None else _meant(left, [x for x in named if want(*x) > 0] or [x for x in rest if want(*x) > 0], want, [j for j in who if j not in called] if called & set(who) else ())
+            i = names[t.id] if names[t.id] is not None else _whose(left, [x for x in named if want(*x) > 0], [x for x in rest if want(*x) > 0], t.booking_date.isoformat()[:7], want, lambda j, m: gross[j][m], [j for j in who if j not in called] if called & set(who) else ())
             if i is not None:
                 named.sort(key=lambda x: x[0] != i)
                 rest.sort(key=lambda x: x[0] != i)

@@ -129,6 +129,7 @@ jobs:
           - {name: "Umsatzsteuer: Miete um den Jahreswechsel (früh oder spät gezahlt, jede Zahlung in genau einem Jahr) · feste + neue Fälle", tests: "tests/test_cashflow.py -k random_sales_paid", fixed: "1000", minutes: "20"}
           - {name: "Umsatzsteuer aus Mietverträgen neben E-Rechnungen (keine Kennzahl der einen Seite ändert die der anderen) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_beside_electronic", fixed: "1000", minutes: "20"}
           - {name: "Umsatzsteuer aus Mietverträgen neben Mahnungen (Verzugszinsen und Mahnkosten sind Schadenersatz, kein Umsatz) · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_rents_beside_reminders", fixed: "1000", minutes: "20"}
+          - {name: "Zwei Mietverträge eines Zahlers: Reiter Mieter und Umsatzsteuer lesen dieselben Monate als bezahlt · feste + neue Fälle", tests: "tests/test_vat_rent.py -k random_two_leases_agree", fixed: "1000", minutes: "20"}
           - {name: "MoneyMoneys Antwort schnell gelesen (dasselbe wie plistlib, auch Beschädigtes) · feste + neue Fälle", tests: "tests/test_mm_plist.py -k random_answers", fixed: "1000", minutes: "20"}
           - {name: "E-Rechnungen (CII, UBL: erzeugt und auf den Cent zurückgelesen) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_invoices_read_back", fixed: "1000", minutes: "20"}
           - {name: "E-Rechnung findet ihren Umsatz (Betrag, Skonto, IBAN, Nummer im Zweck) · feste + neue Fälle", tests: "tests/test_einvoice_read.py -k random_invoices_find", fixed: "1000", minutes: "20"}

@@ -62,7 +62,7 @@ from mm_bridge import MoneyMoneyNotRunning  # noqa: E402
 from test_data_worlds import PASSWORD, Running, finite, get_requests, no_nan  # noqa: E402
 from test_kept import kept_requests   # noqa: E402
 
-FOUND = [444030935, 780602242, 503440098, 899213934, 718516315, 935124292, 57891836, 214873279, 543891969, 191136445, 234760281, 616329600, 597838139, 192296836]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
+FOUND = [444030935, 780602242, 503440098, 899213934, 718516315, 935124292, 57891836, 214873279, 543891969, 191136445, 234760281, 616329600, 597838139, 192296836, 166534435, 835169298]          # sequences a night found -- once fixed, their number goes here; 3.18.1: a share above
 # 100 % saved anyway stopped the report (old figures stayed), a world with one booking stopped the walk itself; 3.18.42: a world
 # without accounts stopped the booking by hand, a category with a long path was refused as too long; 3.18.298: a suggestion kept
 # from before the report paired its counter-booking with another transfer
@@ -1275,17 +1275,27 @@ class Sequence:
         added = lambda: [x for b in self.bridges for x in b.written if x[0] == "add"]
         n0 = len(added())
 
-        def test_run():
+        def test_run(full=None):
             self.syncing = True
             try:
-                return app.do_run(True, True)
+                return app.do_run(True, True, full=full)
             finally:
                 self.syncing = False
         res = test_run()
         self.t.assertEqual(len(added()), n0, "a test run booked")
+        turned = lambda: {x["key"] for x in app.config.get("not_book") or [] if x.get("how") == made_file.HOW}
+        if gone - turned() and res.get("status") == "ok" and app.ledger.incremental:
+            # a quick read has the accounts of your rules whole, of any other only the last weeks (core.fetch): an older booking deleted
+            # there -- no rule would make it again -- is noticed by the next full read
+            old, ruled = (w.today - timedelta(days=core.INCREMENT_DAYS)).isoformat(), core.rule_accounts(app.ledger, app.config)
+            late = {"%s|%s" % (x["accountUuid"], m) for x in lost for m in rules.TAG_RE.findall(x["purpose"]) if x["accountUuid"] not in ruled and x["bookingDate"].date().isoformat() < old}
+            if gone & late - turned():
+                self.t.assertFalse([p for p in res.get("proposals") or [] if "%s|%s" % (p.get("account_id"), p.get("tag")) in late], "deleted, not read yet and proposed again")
+                res = test_run(full=True)
+                self.t.assertEqual(len(added()), n0, "a test run booked")
         rows = res.get("proposals") or []
         if gone and res.get("status") == "ok":
-            held = {x["key"] for x in app.config.get("not_book") or [] if x.get("how") == made_file.HOW}
+            held = turned()
             same = {"%s|%s" % (x["accountUuid"], m) for x in lost for m in rules.TAG_RE.findall(x["purpose"]) if any(y["purpose"] and y["purpose"] in x["purpose"] for y in byhand)}
             self.t.assertLessEqual(gone - same, held, "deleted in MoneyMoney, not noticed")          # (not read back yet and entered by hand: as if you had taken its mark out)
             self.t.assertEqual([p["key"] for p in rows if p["key"] in held], [], "deleted in MoneyMoney, proposed all the same")

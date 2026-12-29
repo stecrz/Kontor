@@ -1716,6 +1716,8 @@ class WhereItLies(unittest.TestCase):
                   ("Zins / Gebühr", 1, False, "u-zg"), ("Zins / Gebühr", 1, False, "u-zh"), ("Tilgung", 0, True, "u-t"), ("Tilgung", 1, False, "")]]
         # (two that share an id -- MoneyMoney has no such, a list from elsewhere might: neither is kept by it)
         fixed.append([("Haus", 0, True, "u-h"), ("Zinsen", 1, False, "u-same"), ("Miete", 1, False, "u-same"), ("Zinsen", 0, False, "u-z"), ("Hof", 0, True, "u-z")])
+        # (a name that reads like another one's path)
+        fixed.insert(1, [("Haus", 0, True, "u-h"), ("Zinsen", 1, False, "u-hz"), ("Haus / Zinsen", 0, False, "u-x"), ("Haus › Miete", 0, False, "u-y"), ("Miete", 1, False, "u-hm")])
         worlds = [(0, F.category_tree(rows)) for rows in fixed]
         self.assertEqual([k["keep"] for k in self.as_served(worlds[-1][1])], ["", "", "", "", ""])          # ("Zinsen" at the top shares its id with a folder)
         # names nobody would choose but MoneyMoney would take: blanks of every kind at their ends (the page cuts them as the

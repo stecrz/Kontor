@@ -3470,9 +3470,10 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     def says_value(cat: str, role: str) -> bool:
         """A category that says no more there than that the account changed in value: by its name (value_change) -- in an asset's
         account also one whose words name nothing Kontor knows ("Immobilie", "Korrektur"), or a property's own category: nothing
-        is earned or paid in such an account by itself. Not one you gave a position."""
-        if cat in mine_pos and rules(cat) == cat:
-            return mine_pos[cat] == "value"
+        is earned or paid in such an account by itself. Not one you gave a position, itself or by its group."""
+        by = rules(cat)                                  # (its own choice or its group's: chosen for a group is chosen for each category in it)
+        if by and not rules.default(cat):
+            return mine_pos[by] == "value"
         branch = property_branch(cat, objekte)
         rel = below(said(cat), branch) if branch else said(cat)
         if value_change(rel or ""):

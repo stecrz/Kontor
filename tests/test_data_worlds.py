@@ -494,11 +494,11 @@ def check_group_choices(t, run):
         kids = within(g)
         k = rnd.choice(["living", "saving", "ignore", "transfer", "taxes", "other_income", "operations"])
         some = {q: rnd.choice(["housing", "transfer", "other_expenses"]) for q in rnd.sample(kids, min(len(kids), 2))}
-        choose(some); own = figures()
+        choose(some); own, before_g = figures(), rows()
         choose({g: k}); now, got = rows(), figures()
         free = {q for q in kids if plain(k) and now[q]["branch_levels"] >= len(g.split(" / "))}          # (an investment's levels)
         for q in kids:
-            t.assertEqual(now[q]["by"], "" if q in free else g, (g, k, q)); t.assertEqual(now[q]["own"], some.get(q, was[q]["own"]), (g, k, q))
+            t.assertEqual(now[q]["by"], before_g[q]["by"] if q in free else g, (g, k, q)); t.assertEqual(now[q]["own"], some.get(q, was[q]["own"]), (g, k, q))
             if q not in free:
                 t.assertEqual(now[q]["counts"], k, (g, k, q))
         if not free:                                     # the same chosen for each category itself, none for a group

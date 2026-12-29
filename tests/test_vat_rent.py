@@ -995,6 +995,48 @@ class RandomWorlds(unittest.TestCase):
              "Rechnung {y}-{m}", "Abrechnung {m}/{y}"]
     ALWAYS = TEXTS + ["Miete Januar", "Dauerauftrag Laden, Vertrag 11/2025", "Dauerauftrag seit 11/2023"]      # (a standing order's: the same each time)
 
+    def two_leases(self, terms, pays, today):
+        """Two leases of one payer, payments that name none: (the months as the tab Mieter shows them, as the VAT return reads them), in cents paid."""
+        rooms = [{"name": "Lager", "kind": "storage"}]
+        ls = [lease("l%d" % i, net=net, utilities=0, due_day=due, in_advance=ahead, **({"units": rooms} if i else {})) for i, (net, due, ahead) in enumerate(terms)]
+        w = World(copy.deepcopy(ls))
+        for d, a in pays:
+            w.pay(d, a, "Miete")
+        refs = lambda t: tax.period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date)
+        now = today.year * 12 + today.month - 1
+        acc = leases.account_many([leases.normalized(x) for x in ls], [t for t in w.ledger().txs if t.amount > 0], "2026-01", key(now), today, vat.holidays, refs)
+        w.returns(today=today)
+        return [{m["month"]: round(m["paid"] * 100) for m in a["months"]} for a in acc], [{c.key: c.paid for c in w.book.claims[i] if c.m <= now} for i in range(len(ls))]
+
+    def test_two_leases_of_one_payer_are_paid_month_by_month(self):
+        """Paid at the end of January for February, one of the two due only in March: February of both, not February and March of
+        the other (a rest is paid before a month to come). A rest left open in February, then a full payment in March: nothing of April is
+        paid while March is open."""
+        for terms, pays, today, want in (
+                (((500, 27, False), (500, 1, True)), [(date(2026, 1, 4), 1190.0), (date(2026, 1, 30), 1190.0)], date(2026, 3, 10), [[59500, 59500, 0], [59500, 59500, 0]]),
+                (((800, 3, False), (500, 1, True)), [(date(2026, 1, 5), 952.0), (date(2026, 1, 5), 585.0), (date(2026, 1, 30), 952.0), (date(2026, 1, 30), 595.0)], date(2026, 3, 7), [[95200, 94200, 0], [59500, 59500, 0]]),
+                (((500, 3, True), (500, 15, True)), [(date(2026, 1, 2), 1190.0), (date(2026, 2, 8), 1161.0), (date(2026, 3, 4), 1190.0)], date(2026, 3, 20), [[59500, 59500, 59500], [59500, 59500, 56600]]),
+                (((500, 3, True), (500, 15, True)), [(date(2026, 1, 2), 1190.0), (date(2026, 2, 8), 1161.0), (date(2026, 3, 4), 1190.0)], date(2026, 4, 2), [[59500, 59500, 59500, 0], [59500, 59500, 56600, 0]])):
+            tab, ret = self.two_leases(terms, pays, today)
+            self.assertEqual(([list(x.values()) for x in tab], ret), (want, tab), (terms, today))
+
+    def test_random_two_leases_agree(self):
+        """Two leases of one payer (due early, late, in advance or after the month), paid together or each by itself, at the end of the month
+        before or in it, a little short or over: the tab Mieter and the VAT return read the very same months as paid."""
+        for seed in F.fuzz_seeds("Zwei Mietverträge: Reiter wie Umsatzsteuer"):
+            rnd = random.Random("two leases %d" % seed)
+            terms = [(rnd.choice(nets), rnd.choice([1, 3, 15, 27, 28]), rnd.random() < 0.7) for nets in ([800, 500], [100, 500, 250])]
+            gross = [round(n * 1.19, 2) for n, _d, _a in terms]
+            pays = []
+            for m in range(1, rnd.randint(3, 6)):
+                d = date(2026, m, 1) + timedelta(days=-rnd.randint(1, 3) if m > 1 and rnd.random() < 0.5 else rnd.randint(0, 9))
+                short = rnd.choice([0, 0, 0, 0, 10, 19, 50, -10, -19])
+                pays += [(d, gross[0]), (d, round(gross[1] - max(short, 0), 2))] if rnd.random() < 0.35 else [(d, round(sum(gross) - short, 2))]
+            today = date(2026, rnd.randint(2, 6), rnd.randint(1, 28))
+            pays = [p for p in sorted(pays, key=lambda p: p[0]) if p[0] <= today]
+            tab, ret = self.two_leases(terms, pays, today)
+            self.assertEqual(ret, tab, "seed %d: %s, %s, today %s" % (seed, terms, [(str(d), v) for d, v in pays], today))
+
     def test_random_rents_any_text(self):
         """Tenants who in the end paid exactly what they owe -- in time, late, in advance, in parts, twice and given back, a debit returned
         and paid again, statements paid with the rent or alone, credits kept or paid out, a new lease following the old, a second

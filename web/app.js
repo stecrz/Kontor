@@ -7347,7 +7347,7 @@ function bkGroupRow(g, {pick, ed, cols, made}) {
   const when = made ? g.rows.map(r => r.v.created || '').sort() : [], last = when[when.length - 1] || '', mixed = when[0] !== last;          // (made at different times: the last)
   const box = pick ? `<td class="c"><input type="checkbox" class="bk-gon" title="${esc(t('bk_gruppe_on_tip'))}" aria-label="${esc(name + ', ' + count)}"></td>` : '', sign = sum < 0 ? 'neg' : 'pos';
   return `<tr class="bk-g" data-ex="bookings.list.group" data-group="${esc(g.key)}">` + (umsNarrow()
-    ? `${box}<td>${bkLine1(`${disc}${esc(name)}${pill}`, F(sum), sign)}${bkLine2([count, bkSpan(from, to), ed && cats.length ? '' : kinds.map(esc).join(', '), bkMadeAt(last)])}${ed && about ? bkLine2([esc(v.rule || ''), cats.map(catSet).join(', ')]) : ''}</td>`
+    ? `${box}<td>${bkLine1(`${disc}${esc(name)}${pill}`, F(sum), sign)}${bkLine2([count, bkSpan(from, to), ed && cats.length ? '' : kinds.map(esc).join(', '), bkMadeAt(last)])}${ed && about ? bkLine2([esc(v.rule || ''), cats.map(x => catSet(x.category, x.category_id)).join(', ')]) : ''}</td>`
     : `${box}<td class="nowrap">${disc}${FD(from)}${from === to ? '' : `<div class="small muted">– ${FD(to)}</div>`}</td>${made ? `<td class="nowrap">${bkMade(last)}${last && mixed ? `<div class="small muted">${t('bk_zuletzt')}</div>` : ''}</td>` : ''}<td class="bk-acct">${acctCell(name, v.account_id)}</td><td class="bk-art">${kinds.map(esc).join(', ')}</td><td class="num ${sign}">${F(sum)}</td><td>${count}${pill}${sums ? ` <span class="small muted">${sums}</span>` : ''}${about ? `<div class="small muted">${about}</div>` : ''}</td>${cols > 5 ? '<td></td>' : ''}`) + '</tr>';
 }
 // a row's attributes in a group: folded away with it
@@ -12315,6 +12315,7 @@ function companyCard(b, g) {
     + row(t('co_rueck'), 'h_co_rueck', backField(g.retroactive_from))
     + row(t('co_schwelle'), 'h_co_schwelle', `<div class="row tight"><input type="number" step="0.01" min="0.01" class="c-sw" value="${g.threshold ?? 0.01}" style="width:110px"> €</div>`)
     + row(t('gegenpartei'), 'h_co_gp', `<input type="text" class="c-gp" value="${esc(g.counterparty || '')}" placeholder="${esc(b.name)}">`)
+    + (g.category ? row(t('kategorie'), 'h_gk_kat', `<select class="c-kat">${catOptions(g.category, g.category_id)}</select>`) : '')          // (only where one is held -- settings of an older version, a package: to choose another one or none)
     + `</details>`;
 }
 // what a rule would book, behind its count: a click opens it in the side panel (with the way to approve it)
@@ -12486,7 +12487,7 @@ function catOptions(selected, id) {
   return `<option value="">${t('keine_2')}</option>` + leaves.map(k => k === f.hit ? opt(selected, id, katShort(k.path), true) : opt(k.rule || k.raw, k.keep, katShort(k.path))).join('')
     + (selected && !f.hit ? opt(selected, id, t(f.many > 1 ? '0_mehrfach' : '0_nicht_in_moneymoney', catBrief(selected)), true, catPlain(selected)) : '');
 }
-const catOf = rule => rule && rule.category ? {category: rule.category, ...(rule.category_id ? {category_id: rule.category_id} : {})} : {};          // (a rule's category as it is stored, where the page has no field for it)
+const catOf = rule => rule && rule.category ? {category: rule.category, ...(rule.category_id ? {category_id: rule.category_id} : {})} : {};          // (a rule's category as it is stored: a company's, while its field was not touched)
 // the category fields of the rules page as they stand: [the field, the list its rule is in, its place there, its key]. After a
 // save each holds what is stored now -- the service keeps the category's id beside its text (mm_categories.follow_rules), and a
 // second save from this form must send that, not what the form was drawn with (catStored: only a field not touched since)
@@ -12534,7 +12535,7 @@ function collectRules(strict) {
   const shown = new Set($$('#companies .co-card').map(c => c.dataset.b)), rest_ = (S.CFG.companies || []).filter(g => !shown.has(String(g.area)) && (S.CFG.areas || []).some(b => String(b.id) === String(g.area)));          // (a company of an area that has no card -- switched off: its settings stay; one of an area deleted goes with it)
   cfg.companies = $$('#companies .co-card').map(c => ({ area: c.dataset.b, participation: $('.c-bet', c).value,
     retroactive_from: backValue(c), cycle: $('.c-takt', c).value, threshold: parseFloat($('.c-sw', c).value) || 0.01, counterparty: $('.c-gp', c).value.trim(),
-    ...(v => (v ? {valuation: v} : {}))(fwOf(c, amount, strict)), ...catOf((S.CFG.companies || []).find(g => String(g.area) === c.dataset.b)), ...(c.dataset.review ? {review: true} : {}) }))
+    ...(v => (v ? {valuation: v} : {}))(fwOf(c, amount, strict)), ...(k => (!k || k.selectedOptions[0].defaultSelected ? catOf((S.CFG.companies || []).find(g => String(g.area) === c.dataset.b)) : k.value ? {category: k.value, ...(catId(k) ? {category_id: catId(k)} : {})} : {}))($('.c-kat', c)), ...(c.dataset.review ? {review: true} : {}) }))
     .filter(g => g.participation || g.counterparty || g.valuation).concat(rest_);          // a counterparty alone: the name on mirrored bookings; how it is valued stays entered without its account
   cfg.counter_bookings = $$('#counters .item').map(it => Object.assign($('.b-name', it).value.trim() ? {name: $('.b-name', it).value.trim()} : {}, {accounts: gbAccts(it), ibans: $$('.b-ibans', it).flatMap(x => ibansIn(x.value)),
     direction: $('.b-richtung', it).value, target: $('.b-ziel', it).value, from_date: backValue(it)}, $('.b-kat', it).value ? {category: $('.b-kat', it).value, ...(catId($('.b-kat', it)) ? {category_id: catId($('.b-kat', it))} : {})} : {}, it.dataset.review ? {review: true} : {}));

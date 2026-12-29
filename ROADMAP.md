@@ -2767,6 +2767,12 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   Privatsphäre-Prüfung findet keine IBAN, die direkt an einem Wort klebt, kein `/home/<name>`, keine Namen, Anschriften, Telefonnummern.
 - Die Änderungsliste unter Updates ist nur deutsch (im Englischen so gekennzeichnet).
 - Am iPhone verlangt die Offline-Ansicht nach jeder Sperre wieder das Passwort.
+- Immobilie, seltene Buchungswege: Geht der Verkaufserlös vom Objektkonto direkt an einen Gesellschafter (mit IBAN) oder trägt bei einem
+  Konto für Anzahlungen nur dessen eigene Buchung die Kategorie, fehlen Verkauf bzw. Anzahlung auf der Seite und im
+  Anlagenverzeichnis; stehen dort alle Buchungen in der Kategorie, zählt die Anzahlung im Verzeichnis zweimal. Empfehlung: beide
+  Seiten einer Umbuchung einmal je Immobilie auflösen und Seite und Verzeichnis daraus speisen; bis dahin das Konto der Immobilie wählen.
+- Offene Posten mit laufendem Saldo, Spalte „Gezahlt“ und Seitenwechsel mitten im Kunden: eine Gutschrift am Seitenanfang kann mit dem
+  Saldo statt mit ihrem Betrag gelesen werden (3 von 2.000 Zufallslisten).
 
 So umgesetzt nach den geschriebenen Regeln (strengere Lesart) – sag, wenn du es anders willst:
 - Eine Sicherung vom hinzugefügten iPhone enthält das Gedächtnis des Assistenten nicht (Regel: Gedächtnis mitnehmen nur am Mac).

@@ -1171,6 +1171,12 @@ class Positions(Reconciles):
         self.assertEqual(where(dict(own, Wohnen="living")), {"Lebenshaltung": -97.0, "Freizeit & Reisen": -1.0})
         self.assertEqual(where({"Wohnen / Garten": "living", "Wohnen / Garten / Pflanzen": "taxes"})["Lebenshaltung"], -7.0)      # a group within a group
         self.assertEqual(where(dict(own, Wohnen="")), before)
+        # ... also in the account of something you own, where a name that says nothing is only its value: paid out of it either way
+        txs = [(1, "auto", date(2026, 2, 6), -40.0, {"cat": "Kostenstelle 3\\Kostenart 1"}), (2, "auto", date(2026, 2, 7), -50.0, {"cat": "Kostenstelle 3\\Kostenart 2"})]
+        each = where({"Kostenstelle 3 / Kostenart 1": "living", "Kostenstelle 3 / Kostenart 2": "living"})
+        self.assertEqual(each["Lebenshaltung"], -90.0)
+        self.assertEqual((where({"Kostenstelle 3": "living"}), where({"Kostenstelle 3": "living", "Kostenstelle 3 / Kostenart 1": "value"})), (each, each))
+        self.assertEqual(where({"Kostenstelle 3": "value"}), where({}))
         cfg = core.merged_config({"cashflow": {"positions": dict(own, Wohnen="transfer")}})
         self.assertTrue(all(report.transfer_check(cfg)(c) for c in ("Wohnen / Miete", "Wohnen / Strom", "Wohnen / Garten / Pflanzen")))
         cfg = core.merged_config({"cashflow": {"positions": dict(own, Wohnen="ignore")}})

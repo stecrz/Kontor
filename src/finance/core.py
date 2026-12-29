@@ -1412,7 +1412,8 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Op
         c, n = mm_categories.meant(categories, name, uid)
         if c is None or mm_categories.booking_category(categories, name, uid) is None:
             shown = name.strip().lstrip("\\")
-            add("warning", tr("s_s_kategorie_s_mehrfach" if n or c is not None else "s_s_s_ist_eine_gruppe" if not uid and mm_categories.known(categories, name)
+            add("warning", tr("s_s_kategorie_s_mehrfach" if n or c is not None else "s_s_s_ist_eine_gruppe" if (any(uid == str(x.get("uuid") or "") for x in categories if isinstance(x, dict))
+                                                                                                                              if uid else mm_categories.known(categories, name))
                               else "s_s_kategorie_s_existiert_nicht") % (label, shown))
 
     for l in config.get("loans", []) or []:
@@ -3305,6 +3306,8 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
                 ledger = fetch(bridge, config, today, with_portfolio=with_report, base=base, full=full)
             # this run plans with rules that follow the tree just read (a category renamed or moved; the service saves the same
             # afterwards -- App.take_categories): each by the id it keeps, so the same again changes nothing
+            # (one without an id yet: first by the tree its text was written for)
+            config = mm_categories.follow_rules(config, mm_categories.with_paths(state.get("categories_raw") or [])) or config
             config = mm_categories.follow_rules(config, categories) or config
         except MoneyMoneyError as e:
             txt = unavailable_text(e)

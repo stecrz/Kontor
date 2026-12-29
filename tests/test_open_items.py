@@ -82,7 +82,7 @@ class Reading(unittest.TestCase):
 
     def test_a_scan_counts_only_where_its_sums_prove_it(self):
         text = TOP + "Konto;Rechnungsnummer;Datum;Fällig;Betrag\n10000;1;01.10.2026;05.11.2026;10,00\n10001;2;01.10.2026;05.11.2026;50,00\n%s"
-        for last, lines, open_ in ((";Summe;;;60,00\n", 2, 0), ("", 0, 2)):
+        for last, lines, open_ in ((";Summe;;;60,00\n", 2, 0), (";Summe per;31.10.2026;;60,00\n", 2, 0), (";Zwischensumme zum;31.10.2026;;60,00\n", 2, 0), (";Gesamt per 31.10.2026;;31.10.2026;60,00\n", 2, 0), ("", 0, 2)):          # (a total's day makes no item of it)
             r = A.read(dict(csv(text % last), scan=True), "x.pdf")
             self.assertEqual((len(r["lines"]), [u["why"] for u in r["unsure"]]), (lines, ["scan"] * open_))
 

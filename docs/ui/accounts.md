@@ -356,6 +356,7 @@ drawer.booked), "✓ aktuell" or "N Buchungen offen" (a click lists them). On th
 the name, for loans and counter booking rules alike. Unfolded:
 - **Beteiligungskonto**: the user's offline account with position Beteiligungen for this company ("– keine –": no bookings).
 - **Firmenwert nach** and its fields: accounts.rules.companies.value, accounts.rules.companies.ebitda.
+- **Kategorie** (only where the rule holds one, from an older version or a package): the category of its bookings; "– keine –" removes it.
 - **Buchungshäufigkeit**: täglich (the difference at every sync, dated today) or monatlich (one booking at each month-end); a hint
   says which fits "Vollautomatisch buchen". With monatlich, "Heute buchen" beside it (held; App.book_today, core.plan_today, rules
   TODAY_KEY) books today's value once – only the value adjustments of this participation's own rule (its open month-ends and today),

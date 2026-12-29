@@ -520,6 +520,9 @@ def _into(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str], props
     said_for = lambda t: prop_of(norm_cat(t.category_path)) if t.category_path else None
     all_paid = asset_payments(ledger, config, area, roles)
     paid_on = {(v, i): sum(-t.amount for t, _, _ in lst if said_for(t) == i) for v, lst in all_paid.items() for i in {said_for(t) for t, _, _ in lst} - {None}}
+    kinds = lambda t, o: {rental_rel(norm_cat(b.category_path))[1] for b in (t, o) if b is not None and b.category_path}
+    bought = {(v, i) for v, lst in all_paid.items() for t, o, _ in lst if t.amount < 0 and kinds(t, o) - {"", "sale", "sale_costs"}
+              for i in (said_for(b) for b in (t, o) if b is not None)}         # (the accounts the property's own price went into)
     for u, lst in all_paid.items():
         if u not in at and (u in taken or roles.get(u) not in ASSET_ROLES):          # ("other": a partner's account, mostly)
             continue
@@ -531,6 +534,9 @@ def _into(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str], props
                 if {t.id, o.id if o is not None else t.id} & (there | settled):
                     continue                             # (read in its branch already: what somebody else paid for you, too)
                 whose = {said_for(b) for b in (t, o) if b is not None and b.category_path and rental_rel(norm_cat(b.category_path))[1]} - {None}          # (its purchase: a cost goes through a partner's account, too)
+                here = {b.account_uuid for b in (t, o) if b is not None} - {u}
+                if kinds(t, o) & {"sale", "sale_costs"} or any((v, i) in bought for v in here for i in whose):
+                    continue                             # (out of the property: sold, or moved on from the account it was paid into -- no price)
                 if len(whose) != 1 or str(props[min(whose)].get("area") or "") not in ("", bid):
                     continue
                 i = min(whose)
