@@ -292,7 +292,11 @@ def entered(items: List[dict], rows: List[dict]) -> Tuple[Set[int], Set[int]]:
         fits = [x for x in near if _fits(it["kind"], x[1].get("text") or "")]
         got = next((c for lst in (same, fits, near) for n in range(1, len(lst) + 1 if len(lst) <= 10 else 4) for c in combinations(lst[:24], n) if sum(a for a, _ in c) == cost), None) \
             or next((c for lst in (same, fits, near) for c in _run(lst, cost)), ())
-        (out if all(_fits(it["kind"], r.get("text") or "") for _, r in got) else doubt).update(r["id"] for _, r in got)
+        # (several that say different things add up to it by chance as well: a notary, a builder and a rate of the price -- unless they are all
+        # there are; a price with what buying it cost is one thing. Nor several of which none says it, beside one that does)
+        kinds = {{"acq": "price", "land": "price"}.get(x, x) for _, r in got for x in [said(r.get("text") or "")]}
+        mixed = 1 < len(got) < len(near) and (len(kinds - {""}) > 1 or bool(same) and not any(x in same for x in got))
+        (out if not mixed and all(_fits(it["kind"], r.get("text") or "") for _, r in got) else doubt).update(r["id"] for _, r in got)
     return out, doubt - out
 
 

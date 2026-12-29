@@ -896,6 +896,21 @@ class EnteredByHand(C.Reconciles):
         got = {b["id"]: b for b in self.register(case)["bookings"]}
         self.assertTrue(all(got[b["id"]]["unclear"] for b in price))
 
+    def test_what_adds_up_by_chance_is_asked(self):
+        # a price by hand that a notary, a builder and a rate of the price happen to come to: never left out without a word; the rates
+        # of a price, or all there is, are it
+        from depreciation import entered
+        row = lambda i, day, amount, text: {"id": i, "date": day, "amount": -amount, "purchase": "into", "text": report.fold_text(text)}
+        rows = [row(1, "2024-02-12", 200000.0, "Kaufpreis Rate 1"), row(2, "2024-02-17", 3000.0, "Notar Muster"), row(3, "2024-06-10", 1500.0, "Umbau Elektro"), row(4, "2024-08-11", 50000.0, "Kaufpreis Rate 2")]
+        item = lambda amount: [{"id": "h", "kind": "price", "month": "2024-02", "amount": amount}]
+        self.assertEqual(entered(item(54500.0), rows), (set(), {2, 3, 4}))
+        self.assertEqual(entered(item(250000.0), rows), ({1, 4}, set()))
+        self.assertEqual(entered(item(254500.0), rows), ({1, 2, 3, 4}, set()))
+        self.assertEqual(entered(item(50000.0), rows), ({4}, set()))
+        self.assertEqual(entered(item(203000.0), rows), ({1, 2}, set()))          # (what buying it cost belongs to the price)
+        plain = [rows[0], row(2, "2024-02-17", 3000.0, "Notar Muster"), row(3, "2024-06-10", 1500.0, "Rechnung 17"), row(4, "2024-08-11", 50000.0, "Muster GmbH")]
+        self.assertEqual(entered(item(54500.0), plain), (set(), {2, 3, 4}))          # (none of them says it is the price, another one does)
+
     def test_random_entered_by_hand(self):
         for seed in F.fuzz_seeds("Notation: entered by hand"):
             with self.subTest(seed=seed), F.case(seed):
@@ -1352,6 +1367,26 @@ class RefundsInEveryWay(unittest.TestCase):
         self.check(rows(("kap", D(2025, 1, 10), -600, A), ("kk", D(2025, 2, 1), -180, A), ("kap", D(2025, 2, 1), 180, T), ("kk", D(2025, 2, 5), -600, A), ("kap", D(2025, 2, 5), 600, T),
                         ("kap", D(2025, 2, 7), -180, A)), {(A, 2025): -780})
 
+    def test_two_paid_back_in_the_same_days(self):
+        # a withdrawal booked as a transfer and a cost paid back without a word, crossing: each with its own -- and where the days say
+        # which is whose, they do
+        D, A = date, self.CATS[0]
+        with mock.patch.dict(C.ACCOUNTS, {"kap2": ("Kapitalkonto Beta", "Muster GbR", "liabilities", None, "offline")}):
+            def back(*days):
+                p, m, n, q = days
+                txs = [(1, "kap", D(2025, 2, 20), -100.0, {"cat": A}), (2, "kap2", D(2025, 2, 22), -100.0, {"cat": A}), (3, "kk", p, -100.0, {"cat": A}), (4, "kap", m, 100.0, {"cat": T}),
+                       (5, "kk", n, -100.0, {"cat": T}), (6, "kap2", q, 100.0, {})]
+                got = {}
+                real = report.paid_back
+
+                def seen(*a, **k):
+                    r = real(*a, **k); got.update({frozenset((x.id, y.id)): 1 for x, y in r[2]}); return r
+                with mock.patch.object(report, "paid_back", seen):
+                    self.read(txs, "asset_partnership")
+                return {tuple(sorted(x)) for x in got}
+            self.assertIn((3, 4), back(D(2025, 3, 31), D(2025, 3, 31), D(2025, 4, 2), D(2025, 4, 2)))
+            self.assertIn((3, 6), back(D(2025, 3, 8), D(2025, 3, 9), D(2025, 3, 7), D(2025, 3, 10)))
+
     def test_random_refunds_all_at_once(self):
         """One after the other without a pause, between two partners: whatever overlaps -- reports of several months, the same amount
         again, withdrawals and deposits, a supplier's credit -- each cost once."""
@@ -1562,6 +1597,17 @@ class WorthOfAnySize(unittest.TestCase):
                     self.assertEqual((pages["Objekt C"]["price"], pages["Objekt C"]["income"]), (-300000.0, 900.0))
                     self.assertEqual({k: v["price"] for k, v in pages.items() if k != "Objekt C"}, {"Objekt A": 0, "Objekt B": 0, "Objekt D": 0}, "nobody else's")
                     self.assertEqual((flow.get(("p", "investing"), 0), flow.get(("p", "valuation"), 0), flow.get(("p", "unclear"), 0)), (-300000.0, 0, 0))
+
+    def test_the_price_of_one_is_not_the_worth_of_the_next(self):
+        # two bought days apart, one worth what the other cost: each payment stays with the property its category names
+        price = lambda n: {"cat": "Muster GbR\\Objekt %s\\Kauf/Verkauf\\Kaufpreis" % n, "name": "Muster"}
+        for gap in (0, 1, 3):
+            for there in ({}, {"cat": "Umbuchung"}):
+                with self.subTest(gap=gap, there=there):
+                    day = date(2025, 5, 11)
+                    pages, _, flow = self.figures([(1, "kk", day + timedelta(days=gap), -270000.0, price("A")), (2, "kk", day, -135000.0, price("B")), (3, "w2", day, 270000.0, there)], {"w2"})
+                    self.assertEqual((pages["Objekt A"]["price"], pages["Objekt B"]["price"]), (-270000.0, -135000.0))
+                    self.assertEqual((flow[("m", "investing")], flow[("m", "valuation")]), (-405000.0, -135000.0))
 
     def test_random_worths(self):
         for seed in F.fuzz_seeds("Worth of any size"):

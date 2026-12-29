@@ -565,7 +565,7 @@ class Book:
         if len(who) > 1 and soon:                                      # (month by month over its leases: before one's month after next, the other's next one, however late that is due)
             last = max(c.m for c in soon)
             soon = sorted((c for i in who for c in self.claims[i] if c in soon or k < c.m <= last and c.open > 0 and not c.unknown and not gone(c)), key=order)
-        fill([c for c in soon if c.lease in first and c.open == left and (len(who) == 1 or c.m <= max(k, min((x.m for x in soon if x.open > 0), default=k)))][:1])
+        fill([c for c in soon if c.lease in first and c.open == left and (len(who) == 1 or not parts and c.m <= max(k, min((x.m for x in soon if x.open > 0), default=k)))][:1])
         fill(beside)
         fill([c for c in others if c.open == left][:1])
         fill([c for c in owed if not gone(c)])
@@ -613,7 +613,7 @@ class Book:
         if len(who) < 2:
             return None
         owed, full = {(c.lease, c.key): c.open / 100 for c in open_}, {(c.lease, c.key): c.owed / 100 for c in open_}
-        return leases._whose(amount / 100, list(owed) if named else [], list(owed), leases.month_of(k), lambda i, m: owed[i, m], lambda i, m: full[i, m], sorted(who - self._called) if self._called & who else ())
+        return leases._whose(amount / 100, list(owed) if named else [], list(owed), leases.month_of(k), lambda i, m: owed[i, m], lambda i, m: full[i, m], sorted(who - self._called) if self._called & who else (), leases.month_of(self.now))
 
     def _likely(self, who: List[int], path: str) -> List[int]:
         """Of the leases a payment can be for those its category speaks for: under their property's branch, at their rate."""

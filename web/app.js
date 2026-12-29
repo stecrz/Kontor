@@ -52,7 +52,7 @@ function chromeApply(c) {
 }
 function chromeHoles() {
   const holes = [];
-  if (CHROME.tb > 0) for (const box of document.querySelectorAll('.topbar, .side, #assist.open .as-head, #drawer.open, .ctx')) for (const el of box.querySelectorAll(CHROME_CLICK + ', .brand')) {
+  if (CHROME.tb > 0) for (const box of document.querySelectorAll('.topbar, .side, #assist.open .as-head, #drawer.open, .ctx, .dlg')) for (const el of box.querySelectorAll(CHROME_CLICK + ', .brand')) {
     const r = el.getBoundingClientRect();
     if (r.width && r.height && r.top < CHROME.tb && r.bottom > 0 && r.right > 0 && r.left < innerWidth) holes.push([r.left, r.top, r.width, r.height].map(v => Math.round(v)));
   }

@@ -1014,9 +1014,14 @@ class RandomWorlds(unittest.TestCase):
         paid while March is open."""
         for terms, pays, today, want in (
                 (((500, 27, False), (500, 1, True)), [(date(2026, 1, 4), 1190.0), (date(2026, 1, 30), 1190.0)], date(2026, 3, 10), [[59500, 59500, 0], [59500, 59500, 0]]),
-                (((800, 3, False), (500, 1, True)), [(date(2026, 1, 5), 952.0), (date(2026, 1, 5), 585.0), (date(2026, 1, 30), 952.0), (date(2026, 1, 30), 595.0)], date(2026, 3, 7), [[95200, 94200, 0], [59500, 59500, 0]]),
+                (((800, 3, False), (500, 1, True)), [(date(2026, 1, 5), 952.0), (date(2026, 1, 5), 585.0), (date(2026, 1, 30), 952.0), (date(2026, 1, 30), 595.0)], date(2026, 3, 7), [[95200, 95200, 0], [59500, 58500, 0]]),          # (each month's rent of the one paid to the cent: what is short stays the other's)
                 (((500, 3, True), (500, 15, True)), [(date(2026, 1, 2), 1190.0), (date(2026, 2, 8), 1161.0), (date(2026, 3, 4), 1190.0)], date(2026, 3, 20), [[59500, 59500, 59500], [59500, 59500, 56600]]),
-                (((500, 3, True), (500, 15, True)), [(date(2026, 1, 2), 1190.0), (date(2026, 2, 8), 1161.0), (date(2026, 3, 4), 1190.0)], date(2026, 4, 2), [[59500, 59500, 59500, 0], [59500, 59500, 56600, 0]])):
+                (((500, 3, True), (500, 15, True)), [(date(2026, 1, 2), 1190.0), (date(2026, 2, 8), 1161.0), (date(2026, 3, 4), 1190.0)], date(2026, 4, 2), [[59500, 59500, 59500, 0], [59500, 59500, 56600, 0]]),
+                # what is left once a rest is paid comes by chance to the other's rent: first due, first paid all the same
+                (((800, 28, False), (100, 27, True)), [(date(2026, 1, 7), 1052.0), (date(2026, 1, 30), 1021.0), (date(2026, 2, 28), 1021.0)], date(2026, 3, 2), [[95200, 95200, 83300], [11900, 11900, 11900]]),
+                # just one's next rent, the other short of a little: that one's, and what is short stays where it was
+                (((500, 1, True), (700, 1, True)), [(date(2026, 1, 2), 585.0), (date(2026, 1, 2), 833.0), (date(2026, 1, 28), 833.0), (date(2026, 1, 28), 595.0)], date(2026, 2, 20), [[59500, 58500], [83300, 83300]]),
+                (((800, 3, True), (250, 1, True)), [(date(2026, 1, 6), 1239.5), (date(2026, 1, 30), 952.0), (date(2026, 1, 30), 297.5)], date(2026, 2, 16), [[95200, 94200], [29750, 29750]])):
             tab, ret = self.two_leases(terms, pays, today)
             self.assertEqual(([list(x.values()) for x in tab], ret), (want, tab), (terms, today))
 

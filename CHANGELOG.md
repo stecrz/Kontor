@@ -1,5 +1,15 @@
 # Änderungen
 
+## 3.18.474 (2026-12-29 08:27)
+- Gesamtprüfung vor 3.19.0: Immobilien: Der Kaufpreis einer Immobilie wird nicht mehr mit dem gleich hohen Wert einer anderen verwechselt, der in denselben Tagen eingetragen ist
+- Auslagen: Eine zurückgezahlte Auslage und eine Entnahme über denselben Betrag in denselben Tagen werden nicht mehr vertauscht – die Ausgabe zählt einmal
+- Anlagenverzeichnis: Ergeben Zahlungen für Verschiedenes (Notar, Handwerker, Kaufpreisrate) zufällig den von Hand eingetragenen Preis, fragt Kontor nach, statt sie wegzulassen
+- Kontenspiegel: Sind für eine Einlage zwei Monate möglich, fragt Kontor auch dann, wenn eine andere schon gebucht ist
+- Mieter mit zwei Verträgen: Eine Zahlung in genau der Höhe der nächsten Miete zählt für diesen Vertrag, auch wenn beim anderen noch ein kleiner Rest offen ist
+- Offene Posten: Summen mit Datum zählen auch in anderen Schreibweisen nicht mehr als Posten („Summe Debitoren per“), der Saldovortrag eines Kunden weiterhin schon
+- Mac-App: In einem niedrigen Fenster verschiebt ein Klick auf „?“ oben in einem Dialog nicht mehr das Fenster
+- Entwicklung: Die Klickpfade des Nachtlaufs warten nicht mehr endlos auf eine Anfrage, die es bei sortierter Liste nicht gibt
+
 ## 3.18.473 (2026-12-29 07:07)
 - Gesamtprüfung vor 3.19.0: Anlagenverzeichnis: Geht Geld vom Konto einer Immobilie an einen Gesellschafter oder ein anderes Vermögenskonto (Verkaufserlös, Rückzahlung), zählt es nicht mehr als Kaufpreis oder Baukosten
 - Gesamtprüfung vor 3.19.0: Zwei Mietverträge eines Zahlers: Reiter Mieter und Umsatzsteuer lesen dieselben Monate als bezahlt; ein kleiner Rest wird vor einem künftigen Monat bezahlt

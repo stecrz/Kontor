@@ -1412,19 +1412,26 @@ class TransferTruth(unittest.TestCase):
         # true day: in the end nothing left, the month sums of the truth
         rank = {id(t): i for i, t in enumerate(sorted(txs, key=day))}
         rn = [dict(t, id=10 ** 6 + rank[id(t)]) for t in txs]
-        flow, d, top, waited = [], first, 0, []
+        flow, d, top, waited, true, through = [], first, 0, [], dict(truth), set()
         while d <= max(map(day, txs)) + timedelta(days=bound + 1):
             seen = [t for t in rn if day(t) <= d]
             mark = rules.Seen(top, d - timedelta(days=1), waited)
             run = rules.plan_all(TR.booked_ledger(seen + flow), cfg, d, seen=mark, auto=True)
             # the two balances add up to nothing every day: what is still to mirror counts (planned, waiting, left to you)
             self.assertEqual([v.get("gap") for v in run.preview if v["kind"] == "mirror"], [0.0], "each day, fully automatically: balances apart")
+            for p in (p for p in run.proposals if p.kind == "mirror" and not p.note):          # (the same money, as above: your answer is for what is left)
+                if p.booking_date != true[name(p)][0]:
+                    other = next((k for k, v in true.items() if k not in through and v == (p.booking_date, truth[name(p)][1])), None)
+                    if other:
+                        true[name(p)], true[other] = true[other], true[name(p)]
+                through.add(name(p))
             flow += write([p for p in run.proposals if p.kind == "mirror" and not p.note])
             waited = run.waited                                              # (kept with the mark, as core.run_once does)
             left = [p for p in rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d, seen=mark).proposals if p.kind == "mirror"]
             self.assertEqual([(name(p), d) for p in left if p.retro], [], "each day, fully automatically: left to you as older")
             self.assertEqual([p.note for p in left if not p.days], [], "each day, fully automatically: not booked on its own")
-            edits = {p.key: {"date": truth[name(p)][0].isoformat()} for p in left}
+            edits = {p.key: {"date": true[name(p)][0].isoformat()} for p in left}
+            through |= {name(p) for p in left}
             if edits:
                 flow += write([p for p in rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d, seen=mark, edits=edits).proposals
                                if p.kind == "mirror"])

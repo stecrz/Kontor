@@ -482,6 +482,44 @@ def _join(up: Dict, a, b) -> None:
 def solve(legs: Dict[Id, Tuple[Hashable, date, tuple]], pairs: List[Tuple[Id, Id, int]],
           originals: Dict[Id, Tuple[Hashable, date, tuple]], links: Dict[Id, List[Id]], held: Dict[Id, Set[date]],
           chosen: Dict[Id, date], prefer: Set[Tuple[Id, Id]], future: Optional[Result] = None) -> Result:
+    """As _solve -- and what is mirrored on its original's own day may stand there for two reasons: for no transfer known, or for
+    the one whose other end came in on just that day. The nearest choice takes the first where a payment by amount alone lies
+    close by, and gives that transfer to another original, whose day it calls certain. So where a mirrored booking's day is that of
+    a transfer it may stand on, the worlds in which it does are looked at too: an original not mirrored yet with another day there
+    waits as there, or is asked about."""
+    res = _solve(legs, pairs, originals, links, held, chosen, prefer, future)
+    weak = {(d, c) for d, c, kind in pairs if not kind}
+    partners: Dict[Id, List[Tuple[Id, bool]]] = {}
+    for d, c, _ in pairs:
+        partners.setdefault(d, []).append((c, (d, c) in weak))
+        partners.setdefault(c, []).append((d, (d, c) in weak))
+    real = {}
+    for o, days in held.items():
+        if originals[o][1] in days and any(w for l in links.get(o, ()) for _, w in partners.get(l, ())):
+            on = [l for l in links[o] if any(legs[p][1] in days and not w for p, w in partners.get(l, ()))]
+            if on:
+                real[o] = on
+    if not real:
+        return res
+    also = _solve(legs, pairs, originals, {**links, **real}, held, chosen, prefer, future)
+    ok = lambda r: sum(chosen[o] in r.days.get(o, ()) for o in chosen)
+    if ok(also) > ok(res):                                   # (your answer is one of those worlds)
+        res, also = also, res
+    for o in originals:
+        if o in held or o in chosen or also.days.get(o, set()) <= res.days.get(o, set()):
+            continue
+        res.days[o] = res.days.get(o, set()) | also.days[o]
+        ds = res.days[o] - {LATER, SOMEDAY}
+        if o in also.wait:
+            res.wait.setdefault(o, also.wait[o])
+        elif o not in res.wait and len({(d.year, d.month) for d in ds}) > 1:
+            res.ask[o] = sorted(ds)
+    return res
+
+
+def _solve(legs: Dict[Id, Tuple[Hashable, date, tuple]], pairs: List[Tuple[Id, Id, int]],
+           originals: Dict[Id, Tuple[Hashable, date, tuple]], links: Dict[Id, List[Id]], held: Dict[Id, Set[date]],
+           chosen: Dict[Id, date], prefer: Set[Tuple[Id, Id]], future: Optional[Result] = None) -> Result:
     """legs: bank booking -> (the group of originals it may stand for: side and sign, its day -- LATER: one still on its way --,
     its place in a fixed order); pairs: the possible transfers (payment, credit, kind: NAMED, claims); originals: booking ->
     (its group, its day, its place); links: original -> the legs it may stand on; held: original -> the days of its mirrored

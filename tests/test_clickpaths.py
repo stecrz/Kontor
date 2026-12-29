@@ -149,17 +149,20 @@ FOUND_CLICKS += [307]           # 3.18.323 (no night: run by hand; iPhone, befor
 FOUND_CLICKS += [256648944, 604827961]     # 3.18.359 (run again by hand; iPhone): with one account chosen the heading "Name" has nothing
                                 # below it and stood between the lines of its neighbours
 # (54642123: the one way found to it since -- a page drawn anew while still too short for its place stayed at its top; BackForwardBrowserTest, 4)
+# (520936342 again, the night of 3.18.465, the walk's own: it waited for ever for a request with the list's order in it -- both parts stopped after five hours)
 FOUND_CLICKS += [2221738, 653542592]       # the night of 3.18.445, the walk's own: a loan's interest typed into the plan without its minus counts as paid all the same;
                                 # what it was about to press drawn anew meanwhile, read on null
 # Auto-Buchungen drawn once more, its answer (/api/runs) read now and handed over only by __late() -- after a newer draw
 LATE_RUNS = """async () => {
   const real = api; let go, got; const gate = new Promise(r => go = r), read = new Promise(r => got = r);
-  api = async (p, ...a) => { if (p !== '/api/runs') return real(p, ...a); api = real; const x = await real(p, ...a); got(); await gate; return x; };
-  const drawn = route(); await read;
+  api = async (p, ...a) => { if (p.split('?')[0] !== '/api/runs') return real(p, ...a); api = real; const x = await real(p, ...a); got(); await gate; return x; };          // (sorted: "?sort=")
+  const drawn = route(); await Promise.race([read, drawn]); api = real;          // (never waiting for what the page does not ask)
   window.__late = async () => { go(); await drawn; };
 }"""
 FOUND_CLICKS += [844981384, 82232440, 931891659, 490468386, 53666636, 144452837, 959129032, 634259504]     # the night of 3.18.446: a filter chosen (framed in the accent) hardly showed the focus
 FOUND_CLICKS += [188353724]     # the night of 3.18.446 (the Mac app): beside the assistant a hidden file field made the window itself longer; a jump into the settings pushed its title bar out
+FOUND_CLICKS += [930296334, 473405181]     # (473405181 the walk's own: the quick search leads to a lease's tab, not the one left open)
+#                                  (by hand) the Mac app, a low window: the "?" of a window over the page lay in the strip that moves the window -- a click moved it
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -3316,6 +3319,11 @@ class Walk:
             self.problem("Schnellsuche: die Stelle von „%s“ (%s) ist nicht markiert oder nicht zu sehen" % (pick["t"][:40], pick["id"]))
         if pick["area"] and self.js("S.area") != pick["area"]:
             self.problem("Schnellsuche: „%s“ steht im falschen Bereich" % pick["t"][:40])
+        tab = (re.search(r"[?&]tab=(calc|leases|afa|compare)\b", pick["to"]) or [None, None])[1]
+        if to.startswith("#properties/") and tab:
+            if self.js("IM.tab") != tab:
+                self.problem("Schnellsuche: „%s“ führt nicht zum Reiter %s (offen: %s)" % (pick["t"][:40], tab, self.js("IM.tab")))
+            self.stepped = True          # (its address says which tab: not as it was left)
         self.count["Schnellsuche: gesprungen"] += 1
         self.until("!document.querySelector('.seek-hit')", 6)          # (the mark gone by itself: the page then stands as it was led to)
         if self.settle():

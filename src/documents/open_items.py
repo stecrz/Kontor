@@ -34,6 +34,7 @@ _SALDO = re.compile(r"\bsaldo\b|\bbalance\b")
 _AMOUNT = re.compile(r"betrag|brutto|\bamount\b|^eur$|^€$|^wert$")
 _DAY_AND_FIGURE = re.compile(r"^\s*\d{1,2}\.\d{1,2}\.(\d{4}|\d\d)?\s+[-+]?[\d.]+,\d\d(\s*(-|S|H|EUR|€))*\s*$|^\s*\d{4}-\d\d-\d\d\s+[-+]?[\d.,]+\s*$")
 _SUM_AT = re.compile(r"^\W*(end-?|zwischen)?(summe|gesamtsumme|gesamt|saldo|salden|total)\W*(per|zum|am|bis|vom|stand)\b")
+_SUM_DAY = re.compile(r"^\W*(end-?|zwischen)?(summen?|gesamtsumme|gesamtsaldo|gesamtbetrag|gesamt|saldo|salden|total|offene posten)\b")
 _SUM = re.compile(r"^\W*(end-?)?(summe|gesamt|uebertrag|zwischen|saldo\b|salden\b|total\b)")
 _AS_OF = re.compile(r"(?<!faellig )\b(?:stand|stichtag|per|zum|as of)\b\D{0,14}?(\d\d?)\. ?(\d\d?)\. ?(\d{4}|\d\d)\b")
 
@@ -237,8 +238,18 @@ class _Page:
         return "runs" if not fails and (fits or on and not off) else "mixed" if fits else "off" if fails or off else ""
 
     def dated_sum(self, r: int) -> bool:
-        """A total with the day it is reckoned to ("Summe per 31.10.2026"), of no customer: no item, though it has a day."""
-        return bool(_SUM_AT.search(fold(" ".join(_text(v) for _, v in sorted(self.s.rows[r].items()) if v[0] == "t")))) and not files._account(self.cell(r, "account"))[0]
+        """A total with the day it is reckoned to ("Summe per 31.10.2026"), of no customer: no item, though it has a day. (Whether it is one,
+        what stands above it says: sum_there.)"""
+        return bool(_SUM_DAY.search(self._said(r))) and not files._account(self.cell(r, "account"))[0]
+
+    def _said(self, r: int) -> str:
+        return fold(" ".join(_text(v) for _, v in sorted(self.s.rows[r].items()) if v[0] == "t"))
+
+    def sum_there(self, r: int, fits: bool, customer: bool) -> bool:
+        """... it is one where it comes to what stands above it (fits); else only in the words of one -- "Saldo vom 31.12." below a
+        customer's name is what he owed before, an item of his."""
+        said = self._said(r)
+        return self.dated_sum(r) and (fits or bool(_SUM_AT.search(said)) and not (customer and re.search(r"^\W*sald(o|en)\b", said)))
 
     def told(self, r: int) -> bool:
         """Whether a line is an item: it has a day, or a customer and an invoice."""
@@ -387,7 +398,7 @@ def read(sheets: List[_Sheet], name: str, out: dict, fixes: Any, pages: bool) ->
             ref = _text(p.cell(r, "ref"))
             if p.roles.get("ref", -1) == p.roles.get("account"):
                 ref, label = ("", label) if no else (ref, "")
-            told = not p.dated_sum(r) and (any(day(p.cell(r, k)) for k in ("date", "due", "either")) or bool(no or label) and bool(ref))
+            told = any(day(p.cell(r, k)) for k in ("date", "due", "either")) or bool(no or label) and bool(ref)
             amount, first = p.has(r), s.label(r)
             if not amount and not told:                  # a customer or supplier, a part of the list -- or nothing
                 got = next(((n, m or next((_text(v) for k, v in sorted(cells.items()) if k > c and v[0] == "t"), "")) for c, v in sorted(cells.items()) for n, m in [files._account(v)] if n), None)
@@ -403,10 +414,13 @@ def read(sheets: List[_Sheet], name: str, out: dict, fixes: Any, pages: bool) ->
             except Bad:
                 bad = True
             summed = next((t for t in (_text(x) for _, x in sorted(cells.items()) if x[0] == "t") if _SUM.search(fold(t))), "")
+            over = lambda: next((x for x in (items[since:], items[part:], [i for i in items if i["part"] == (sheet, section)], [i for i in items if i["sheet no"] == sheet], items) if x and abs(sum(i["raw"] for i in x)) == abs(v or 0)), None)
+            if told and p.dated_sum(r) and p.sum_there(r, bool(v) and over() is not None, bool(now["no"] or now["name"]) and items[since:] == []):
+                told, summed = False, summed or first
             if not told and (summed or not (no or label)):
                 if bad or v is None:
                     continue
-                scope = next((x for x in (items[since:], items[part:], [i for i in items if i["part"] == (sheet, section)], [i for i in items if i["sheet no"] == sheet], items) if x and abs(sum(i["raw"] for i in x)) == abs(v)), None)
+                scope = over()
                 if scope is not None:
                     checks["sums"] += 1
                     checks["sums_equal"] += 1

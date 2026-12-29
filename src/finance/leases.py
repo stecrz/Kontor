@@ -733,16 +733,24 @@ def _meant(amount: float, targets: List[Tuple[int, str]], want, quiet: Iterable[
     return whole
 
 
-def _whose(amount: float, named: List[Tuple[int, str]], open_: List[Tuple[int, str]], month: str, want, full, quiet: Iterable[int] = ()) -> Optional[int]:
+def _after(month: str) -> str:
+    return month_of(month_key(month) + 1)
+
+
+def _whose(amount: float, named: List[Tuple[int, str]], open_: List[Tuple[int, str]], month: str, want, full, quiet: Iterable[int] = (), now: str = "9999") -> Optional[int]:
     """_meant, of the months a payment names, else of those open: first those begun by its month (none: the next one). One lease's
-    rent in advance only where nothing begun is paid in part: that rest is paid before a month to come (full: a month's rent, want: what is open of it)."""
+    rent in advance only where nothing begun is paid in part: that rest is paid before a month to come -- unless it is
+    just the next rent of one of them, that one's then: what the other is short of stays the other's (full: a month's rent, want: what is open of it; now: the month that runs, none after it is known on the tab)."""
     if named:
         return _meant(amount, named, want, quiet)
     last = max(month, min((m for _i, m in open_), default=month))
     begun = [x for x in open_ if x[1] <= last]
     i = _meant(amount, begun, want, quiet)
-    if i is not None or any(want(*x) < full(*x) for x in begun):
+    if i is not None:
         return i
+    if any(want(*x) < full(*x) for x in begun):
+        whole = {i for i, m in open_ if m <= min(_after(month), now) and cents(full(i, m)) == cents(amount) and want(i, m) == full(i, m)}
+        return whole.pop() if len(whole) == 1 else None
     return _meant(amount, open_, want, quiet)
 
 

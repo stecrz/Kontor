@@ -941,14 +941,15 @@ def _best_worth(es: list, tx: Dict[int, Tx], price: Optional[Callable[[tuple], i
 
 def pair_transfers(ledger: Ledger, txs: List[Tx], root: Set[str], roles: Dict[str, str], is_transfer: Callable[[str], bool],
                    cost_words: List[str], kf: dict, pairable: Callable[[Tx], bool] = lambda t: True, keep: Set[int] = frozenset(),
-                   sides: Iterable[Tuple[Tx, Tx]] = ()):
+                   sides: Iterable[Tuple[Tx, Tx]] = (), apart: Callable[[Tx, Tx], bool] = lambda t, o: False):
     """Transfers within an area, booking by booking: the counterpart of a transfer is the booking on the other side.
     Found by Kontor's mark (#kontor-tx-<payment>: the repayment of a loan names the payment), by the counter IBAN (a booking of
     that account with the same amount, opposite sign, at most 5 days apart) or -- for a transfer category or an offline account
     -- by amount alone (at most 3 days; a week when both have a transfer category). Two transfers on one account that undo each
     other within a month are each other's counterpart (together nothing). Returns (mate: booking -> counterpart in the area, partner: booking -> account on the
     other side, also outside the area or without a counterpart, category: booking -> marked as transfer by its category).
-    keep: bookings of offline accounts left for a payment into another area (not paired by amount here). sides: pairs known before (paid_back)."""
+    keep: bookings of offline accounts left for a payment into another area (not paired by amount here). sides: pairs known before (paid_back).
+    apart: two bookings known to be no pair, however alike their amounts."""
     own_ibans = ledger.own_ibans()
     same_iban: Dict[str, List[str]] = defaultdict(list)          # an IBAN on several of your accounts (a card moved to a new bank)
     for a in ledger.accounts.values():
@@ -1086,7 +1087,7 @@ def pair_transfers(ledger: Ledger, txs: List[Tx], root: Set[str], roles: Dict[st
                               and not (t.counter_iban and o.counter_iban and t.counter_iban != o.counter_iban))      # booked back: the same counterparty
                     else:
                         ok = gap <= (PAIR_DAYS_CAT if both else PAIR_DAYS)
-                    if ok:
+                    if ok and not apart(t, o):
                         cands.append((gap, min(t.id, o.id), max(t.id, o.id), t, o, both))
         for t, o in best_pairs(cands):
             if t.id in mate or o.id in mate:
@@ -1410,11 +1411,21 @@ def paid_back(txs: List[Tx], roles: Dict[str, str], capital: Set[str], real: Cal
             p, o_, q = swap
             mate[o.id], mate[o_.id], with_[p.id], with_[q.id] = p, q, o, o_
             taken.add(q.id)
+    apart_ = lambda a, b: abs((a.booking_date - b.booking_date).days)
     for o in [o for u in sorted(owed) for o in owed[u] if o.id in fits and o.id in mate]:      # (two accounts of the same amount: what was paid on the other one is his)
         p = mate[o.id]
         if astray(o.account_uuid, p, ()):
             swap = next(((q, with_[q.id]) for q in fits[o.id][:20] if q.id in with_ and lately(with_[q.id].account_uuid, p)
                          and any(x is p for x in fits[with_[q.id].id])), None)
+            if swap is not None:
+                q, o_ = swap
+                mate[o.id], mate[o_.id], with_[q.id], with_[p.id] = q, p, o, o_
+        elif real(says(p)) and moves(o.category_path or ""):
+            # (a transfer with a payment that says what it was for, while one without a word has the bank's transfer: the other way
+            # round all four fit -- where what is named was paid on that account)
+            swap = next(((q, with_[q.id]) for q in fits[o.id][:20] if q.id in with_ and moves(q.category_path or "") and not with_[q.id].category_path
+                         and lately(with_[q.id].account_uuid, p) and any(x is p for x in fits[with_[q.id].id])
+                         and apart_(o, q) + apart_(with_[q.id], p) <= apart_(o, p) + apart_(with_[q.id], q)), None)          # (never away from its own day)
             if swap is not None:
                 q, o_ = swap
                 mate[o.id], mate[o_.id], with_[q.id], with_[p.id] = q, p, o, o_
@@ -3297,7 +3308,20 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     for _gap, t_id, o_id in sorted(wants):
         if t_id not in paid and o_id not in kept:
             paid.add(t_id); kept.add(o_id)
-    mate, partner, by_cat = pair_transfers(ledger, in_root, flows, roles, is_transfer, cost_words, kf, pairable, keep=kept | (stands - set(repeated)), sides=sides)          # (what somebody paid or took for you is the payment itself, no side of a transfer of that amount)
+    home_of: Dict[str, Set[str]] = defaultdict(set)      # an account you chose for a property -> that property's category
+    for branch, u in obj_konto.items():
+        home_of[u].add(branch)
+
+    def apart(t: Tx, o: Tx) -> bool:
+        """A payment whose category names one property and a booking in the account of another: never each other's other side --
+        the price of one home and the worth of the next, as high and entered in the same days (night of 3.18.465)."""
+        for pay, there in ((t, o), (o, t)):
+            homes = home_of.get(there.account_uuid)
+            of = property_branch(norm_cat(pay.category_path), objekte) if homes and pay.category_path else ""
+            if of and not any(of == h or of.startswith(h + " / ") or h.startswith(of + " / ") for h in homes):
+                return True
+        return False
+    mate, partner, by_cat = pair_transfers(ledger, in_root, flows, roles, is_transfer, cost_words, kf, pairable, keep=kept | (stands - set(repeated)), sides=sides, apart=apart)          # (what somebody paid or took for you is the payment itself, no side of a transfer of that amount)
     lent_direct = paid_by_loan(in_root, roles, mate, partner, kept, by_cat, cost_words, buy_kind, shareholder_ids(ledger), asset_loans(ledger, config), said)
     # An account that starts within these months with a balance of its own (its opening balance in MoneyMoney: before its first
     # booking the balance sheet has none): a transfer where a bank account of the area shows the opposite amount that month
