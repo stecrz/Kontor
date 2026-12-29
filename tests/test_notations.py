@@ -2414,21 +2414,38 @@ class CoarseIsEnough(C.Reconciles):
                 self.assertTrue(got[0][3], "your own company's money: paid in")
                 self.assertFalse([k for k in got[0][0] if "Vermietung" in k[2] or "KAP" in k[2]])
 
+    def test_paid_for_what_another_area_holds(self):
+        """The partnership pays for a property and a stake that are yours: the position proposed for a folder, chosen for it, changes no
+        figure of its cash flow or its tax -- its purchase, its sale, its loan there stay what they are without a choice."""
+        for thing, says in (("Privat\\Objekt C", {"Einnahmen": "rental", "Ausgaben": "property_costs"}), ("Privat\\Firma Alpha", {"Einnahmen": "other_income", "Ausgaben": "other_expenses"})):
+            txs = [(i, "kk", date(2025, 3, i), v, {"name": "Muster", "cat": thing + "\\" + rel}) for i, (rel, v) in enumerate(
+                (("Ausgaben\\Tilgung", -1000.0), ("Ausgaben\\Kaufpreis", -5500.0), ("Ausgaben\\Zinsen", -40.0), ("Einnahmen\\Verkauf", 2000.0)), 1)]
+            got = [self.figures(txs, chosen, False) for chosen in ({}, {thing + "\\" + f: v for f, v in says.items()})]
+            for g in got:
+                self.assertAddsUp(g[3])
+            self.assertEqual(got[1][:3], got[0][:3], thing)
+            self.assertEqual(got[0][2][("m", "financing")], -1040.0, thing)
+
     def test_random_price_whatever_account_is_chosen(self):
         """A property's price and what buying it cost, paid from the bank or by the seller's loan, booked on the property's account too or
         only named by its IBAN, the category on this side or that: its page says the same with its account chosen as with its category alone."""
-        own = {"oa": ("Objekt A", "Muster GbR", "real_estate", "DE77", "offline")}
+        own = {"oa": ("Objekt A", "Muster GbR", "real_estate", "DE77", "offline"), "sd": ("Darlehen Zwei", "Muster GbR", "liabilities", None, "offline"),
+               "td": ("Darlehen Eins", "Muster GbR", "liabilities", None, "offline"),
+               "vd": ("Verkäuferdarlehen", "Muster GbR", "liabilities", "DE79", "offline")}
         for seed in F.fuzz_seeds("Price with and without the property's account"):
             rnd = random.Random(seed)
             with self.subTest(seed=seed), F.case(seed), mock.patch.dict(C.ACCOUNTS, own):
                 txs, want, at = [], defaultdict(float), "Muster GbR\\Objekt A\\Kauf\\"
+                if rnd.random() < 0.5:                          # (a loan paid off by another one later: no purchase)
+                    old = float(rnd.randint(10, 300) * 1000 + 7)
+                    txs += [(1, "sd", date(2026, 3, 4), -old, {"name": "Bank"}), (2, "td", date(2026, 3, 4), old, {"name": "Bank", "cat": "Muster GbR\\Objekt A\\Ausgaben\\Tilgung"}), (3, "td", date(2024, 1, 2), -old, {"name": "Anfangsstand"})]
                 for i, (name, line) in enumerate((("Kaufpreis", "price"), ("Kaufnebenkosten", "purchase_costs"), ("Kaufpreis", "price"))):
                     day, v = date(2025, 2 + 3 * i, rnd.randint(1, 25)), float(rnd.randint(10, 300) * 1000 + i)
-                    lent = line == "price" and rnd.random() < 0.4
-                    way = "both" if lent else rnd.choice(["both", "iban", "there"])
-                    txs.append((len(txs) + 1, "vd" if lent else "kk", day, -v, {"name": "Muster", "cat": at + name if way != "there" else "Umbuchung", **({"iban": "DE77"} if way == "iban" else {})}))
+                    lent = rnd.random() < 0.4
+                    way = rnd.choice(["both", "there", "loan"]) if lent else rnd.choice(["both", "iban", "there"])
+                    txs.append((len(txs) + 1, "vd" if lent else "kk", day, -v, {"name": "Muster", "cat": at + name if way not in ("there", "loan") else "Muster GbR\\Darlehen" if way == "loan" else "Umbuchung", **({"iban": "DE77"} if way in ("iban", "loan") else {})}))
                     if way != "iban":
-                        txs.append((len(txs) + 1, "oa", day, v, {"name": "Muster", **({"cat": at + name} if way == "there" else {})}))
+                        txs.append((len(txs) + 1, "oa", day, v, {"name": "Muster", **({"cat": at + name} if way in ("there", "loan") else {}), **({"iban": "DE79"} if way == "loan" else {})}))
                     want[line] -= v
                     want["drawdown"] += v if lent else 0.0
                 for linked in (True, False):

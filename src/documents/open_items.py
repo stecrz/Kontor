@@ -148,7 +148,7 @@ class _Page:
         self.s, self.roles, self.lines, self.runs = s, roles, lines, runs          # (runs: another page of the list shows that its balance is the sum so far)
         self.pair: Optional[Tuple[_Column, Optional[_Column]]] = None
         self.beside: Optional[_Column] = None
-        self.way = 1
+        self.way, self.open = 1, False
         if "saldo" in roles and not {"amount", "open", "soll", "haben"} & set(roles):          # (a page may run "Fällig" and "Betrag" into one: the balance may still be the sum so far of the figures there)
             c = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values()) | {roles[k] for k in ("beside", "aside") if k in roles}) if self._runs(c, roles["saldo"])), None)
             self.roles = roles = {**roles, **({} if c is None else {"amount": c})}
@@ -166,7 +166,9 @@ class _Page:
         else:
             c = roles.get("open", roles.get("saldo", roles.get("amount", -1)))
             if "open" not in roles and "saldo" in roles and "amount" in roles:
-                self.runs = runs or self._runs(roles["amount"], roles["saldo"])
+                way, own = self._way(roles["amount"], roles["saldo"])
+                self.runs = runs or way == "runs"
+                self.open = not runs and (way == "mixed" or way == "runs") and (own if way == "runs" else not own)      # (the sum so far or each its own: both could be, or neither is)
                 c = roles["amount"] if self.runs else c
                 self.beside = None if self.runs else self._column(roles["amount"])
             elif "open" not in roles and "saldo" in roles and "beside" in roles:          # (Fälligkeitsdatum Betrag: "08.07.2026 30.904,21" -- the line's amount is there, the balance may be the sum so far)
@@ -180,45 +182,53 @@ class _Page:
         return _Column(self.s, c, mark, self.lines)
 
     def _runs(self, amount: int, saldo: int) -> bool:
-        """Whether the balance is the sum so far, not the line's own -- from the first line down, or from the last one up (the newest first)."""
-        a, b = self._column(amount), self._column(saldo)
-        return any(self._so_far(a, b, lines) for lines in (self.lines, self.lines[::-1]))
+        return self._way(amount, saldo)[0] == "runs"
 
-    def _so_far(self, a: _Column, b: _Column, lines: List[int]) -> bool:
-        now, runs = 0, 0
-        for r in lines:
+    def _way(self, amount: int, saldo: int) -> Tuple[str, bool]:
+        """What the balance beside the amounts is: "runs" (the sum so far, from the first line down or -- the newest first -- from the last
+        one up), "mixed" (it adds up for one customer here and not there), "" (each line's own); second: could each be what is left of its amount?"""
+        a, b, figures, block, total = self._column(amount), self._column(saldo), [], 0, None
+        for r in self.lines:
+            texts = [_text(v) for v in self.s.rows[r].values() if v[0] == "t"]
+            if any(_SUM.search(fold(t)) for t in texts):
+                try:
+                    total = b.at(r), a.at(r)                # (the last one: of the whole list)
+                except Bad:
+                    total = None
+                continue
+            who, x, y = _text(self.cell(r, "account")).strip() if "account" in self.roles else "?%d" % r, None, None
             try:
                 y = b.at(r)
-            except Bad:
-                continue
-            try:
                 x = a.at(r)
             except Bad:                      # (a page may run the day and the amount into one: the sum goes on from the balance there)
-                now = y or now
+                figures.append((who or block, None, y))
                 continue
             if x is None or y is None:
+                block += 1                                 # (an account's own line above its items)
                 continue
-            now = now + x if now + x == y else y
-            runs += now == y and x != y and y - x != 0
-        return runs > 0 and any(self._cumulated(a, b, lines))
+            figures.append((who or block, x, y))
+        own = all(x is None or y is None or (x > 0) == (y > 0) and abs(y) <= abs(x) for _, x, y in figures)
+        if own and total is not None and all(x is not None and y is not None for _, x, y in figures):          # (both could be: the list's own total says which figures it adds up)
+            whole, left = sum(x for _, x, _ in figures), sum(y for _, _, y in figures)
+            if total[0] == left != whole:
+                return "", own
+            own = whole not in ((total[0],) if total[0] is not None else (total[1],))          # (a list of what is left adds up what is left; one that adds up the amounts alone is no such list)
+        said = [self._so_far(f) for f in (figures, figures[::-1])]
+        return "runs" if "runs" in said else "mixed" if "mixed" in said else "", own
 
-    def _cumulated(self, a: _Column, b: _Column, lines: List[int]) -> List[bool]:
-        out, before = [], None
-        for r in lines:
-            try:
-                y = b.at(r)
-            except Bad:
-                before = None
-                continue
-            try:
-                x = a.at(r)
-            except Bad:
-                before = y
-                continue
-            if x is not None and y is not None:
-                out.append(before is not None and x != y and before + x == y)
-                before = y
-        return out
+    @staticmethod
+    def _so_far(figures: List[Tuple[Any, Optional[int], Optional[int]]]) -> str:
+        """... in the order given. Within one customer every line has to add up; from one to the next the sum goes on or starts anew."""
+        fits, fails, on, off, before, last = 0, 0, 0, 0, None, None
+        for who, x, y in figures:
+            if before is not None and x is not None and y is not None:
+                adds = before + x == y
+                if who == last:
+                    fits, fails = fits + (adds and x != y), fails + (not adds)
+                else:
+                    on, off = on + (adds and x != y), off + (not adds and x != y)
+            before, last = y, who
+        return "runs" if not fails and (fits or on and not off) else "mixed" if fits else ""
 
     def has(self, r: int) -> bool:
         return any(not files._NOTHING.match(v[1]) for c in self.cols for v in [self.s.rows[r].get(c)] if v is not None)
@@ -227,6 +237,8 @@ class _Page:
         return files._pair_at(self.pair, r) if self.pair else self._one_at(r)
 
     def _one_at(self, r: int) -> Optional[int]:
+        if self.open and self.has(r):
+            raise Bad
         if self.beside is not None:                      # (an amount that cannot be read beside a balance: whether that is the line's own or the sum so far, nobody can tell -- Bad)
             whole = self.beside.at(r)
             open_ = self.one.at(r)

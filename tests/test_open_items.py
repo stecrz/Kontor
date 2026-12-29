@@ -191,7 +191,9 @@ class Reading(unittest.TestCase):
             for x in r["lines"]:                         # (the page of a PDF may run two headings into one: a day, a number is then missing, never wrong)
                 same = [t for t in truth if (t[0], t[5]) == (x["who"], x["v"]) and x["no"] in (t[1], "") and (x["ref"] == t[2] or fmt == "pdf") and x["date"] in (t[3], "") and x["due"] in (t[4], "")]
                 self.assertTrue(same, "%s: %s" % (say, x))
-            if fmt != "pdf":
+            if ", running" in what and ", sums" not in what and self.could_be_left(truth) and not r["lines"]:          # (each sum so far might as well be what is left of its line, and no total says: asked)
+                self.assertEqual({u["why"] for u in r["unsure"]}, {"figure"}, say)
+            elif fmt != "pdf":
                 self.assertEqual((sorted(rows_of(r)), r["unsure"], r["checks"]["sums_wrong"]), (sorted(truth), [], []), say)
             elif r["lines"]:
                 self.assertGreaterEqual(len(r["lines"]) + len(r["unsure"]), len(truth), say)
@@ -199,6 +201,7 @@ class Reading(unittest.TestCase):
             self.run_together(random.Random("run together %d" % seed), say)
             self.so_far(random.Random("so far %d" % seed), say)
             self.beside_a_balance(random.Random("beside %d" % seed), say)
+            self.what_is_left(random.Random("left %d" % seed), say)
 
     def run_together(self, rnd, say, words=None, cut=None):
         """A page that writes the amount into one column with what stands beside it (the heading and the figures of a line: "Fälligkeitsdatum
@@ -247,6 +250,40 @@ class Reading(unittest.TestCase):
         text += "".join("%s;%s;01.10.2026;05.11.2026;%s;%s\n" % (no, ref, de(v), de(s)) for no, ref, v, s in rows)
         r = A.read(csv(TOP + text), "x.csv")
         self.assertEqual(([(x["no"], x["ref"], x["v"]) for x in r["lines"]], r["unsure"]), ([x[:3] for x in rows], []), (say, text))
+
+    @staticmethod
+    def could_be_left(truth):
+        """Whether every sum so far of these items is no more than its item, with its sign -- and one of them less."""
+        so_far, less = {}, False
+        for who, no, _, _, _, v in truth:
+            s = so_far[(who, no)] = so_far.get((who, no), 0) + v
+            if not s or (s > 0) != (v > 0) or abs(s) > abs(v):
+                return False
+            less = less or s != v
+        return less
+
+    def what_is_left(self, rnd, say):
+        """Round invoices and credits, each with what is left of it: by chance the balances add up from one line to the next -- never read
+        as the sum so far without asking."""
+        de = lambda c: ("-" if c < 0 else "") + "%d,%02d" % divmod(abs(c), 100)
+        rows, one = [], rnd.random() < 0.4
+        for i in range(rnd.randint(2, 9)):
+            v = rnd.randint(1, 20) * 5000
+            rows.append(("%d" % (10000 if one else 10000 + i), "R%d" % i, -v, -v) if rnd.random() < 0.25 else ("%d" % (10000 if one else 10000 + i), "R%d" % i, v, rnd.choice([v, rnd.randint(1, v // 5000) * 5000])))
+        text = "Konto;Rechnung;Datum;Fällig;Betrag;%s\n" % rnd.choice(["Saldo", "Offener Saldo"]) + "".join("%s;%s;01.10.2026;05.11.2026;%s;%s\n" % (no, ref, de(v), de(left)) for no, ref, v, left in rows)
+        r = A.read(csv(TOP + text), "x.csv")
+        want = [(no, ref, left) for no, ref, _, left in rows]
+        got = [(x["no"], x["ref"], x["v"]) for x in r["lines"]]
+        self.assertTrue(got == want and not r["unsure"] or not got and len(r["unsure"]) == len(rows), (say, text, got))
+
+    def test_left_or_so_far(self):
+        """The third invoice says each balance is the line's own; where both could be, it is asked."""
+        head = TOP + "Konto;Rechnung;Datum;Fällig;Betrag;Offener Saldo\n"
+        g, r1, r2 = "10000;G1;01.10.2026;05.11.2026;-20,00;-20,00\n", "10001;R1;01.10.2026;05.11.2026;100,00;80,00\n", "10002;R2;01.10.2026;05.11.2026;70,00;30,00\n"
+        r = A.read(csv(head + g + r1 + r2), "x.csv")
+        self.assertEqual(([x["v"] for x in r["lines"]], r["unsure"]), ([-2000, 8000, 3000], []))
+        r = A.read(csv(head + g + r1), "x.csv")
+        self.assertEqual((r["lines"], [u["why"] for u in r["unsure"]]), ([], ["figure", "figure"]))
 
     def beside_a_balance(self, rnd, say):
         """Each item's own balance beside a figure that is not its amount (a discount, a reminder's fee, another currency): the balance is

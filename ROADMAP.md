@@ -2735,6 +2735,9 @@ Was von selbst veraltet, obwohl niemand etwas ändert – ein Chat macht es, wen
 
 ## Offen nach der Gesamtprüfung 3.18.0
 Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert – mit Empfehlung, wenn der Punkt dran ist:
+- Buchungsregel mit einer Kategorie der obersten Ebene, deren Name es weiter unten noch einmal gibt („Zinsen“ und „Objekt A › Zinsen“):
+  gespeichert wird nur der Name, das Feld zeigt danach wieder „mehrfach – bitte wählen“. Empfehlung: dann die Kennung aus MoneyMoney
+  speichern (die Brücke nimmt sie schon) und überall, wo die Regel gelesen wird, wieder in den Namen übersetzen.
 - Prüfung vor dem Update: engt untergeschobene Änderungen ein, schließt sie nicht aus; nächster Schritt wäre der Dienst selbst in
   macOS' Sandbox ohne ausgehendes Netz.
 - Filter der Internetsuche: Ziffern statt Buchstaben, rückwärts Geschriebenes und Umlaut-Schreibweisen erkennt er erst ab sechs

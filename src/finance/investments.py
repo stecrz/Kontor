@@ -10,7 +10,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple, Union
 
 import partners
 from model import Ledger, norm_cat, part
-from report import below, marks_fit, property_marks, purchase_kind
+from report import ASSET_LIKE, below, marks_fit, property_marks, purchase_kind
 from tax import object_name
 
 # the payments of an investment, each a line of its account (money out below zero, as in the cash flow) -- as a depot's: what
@@ -216,10 +216,10 @@ def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[st
     # loan paid out and the price paid with it -- both, so the payments still add up to your own money; that loan is its loan
     direct: List[tuple] = []
     # (into an account nobody chose for it: its own where the category beside it lies below one of its branches, as in flows)
-    its = lambda u, m: u in held or bool(m.get("category")) and u not in elsewhere and names_it(m["category"], branches, others)
+    its = lambda u, m: u in held or bool(m.get("category")) and roles.get(u) in ASSET_LIKE and u not in elsewhere and names_it(m["category"], branches, others)
     for m in cf.get("noncash") or []:
         if its(m.get("to"), m) and roles.get(m.get("from")) == "liabilities":
-            direct.append((m["from"], m["month"], (("price", -m["amount"]), ("drawdown", m["amount"]))))
+            direct.append((m["from"], m["month"], (("purchase_costs" if m.get("costs") else "price", -m["amount"]), ("drawdown", m["amount"]))))
         elif its(m.get("from"), m) and roles.get(m.get("to")) == "liabilities":
             direct.append((m["to"], m["month"], (("proceeds", m["amount"]), ("repayment", -m["amount"]))))
     loans |= {d[0] for d in direct}
@@ -234,7 +234,7 @@ def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[st
             month = parts[line].setdefault(name, {})
             month[mk] = round(month.get(mk, 0.0) + a, 2)
             marked.add((line, name))
-        by_loan = round(by_loan + (pair[1][1] if pair[0][0] == "price" else 0.0), 2)
+        by_loan = round(by_loan + (pair[1][1] if pair[1][0] == "drawdown" else 0.0), 2)
     lines = {}
     net: Dict[str, float] = {}
     for key in CASH:

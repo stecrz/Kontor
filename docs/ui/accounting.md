@@ -50,7 +50,7 @@ statement it belongs to; two columns of one date (Soll and Haben, Aktiva and Pas
 side (debit or credit) nobody can, their headings run into one in a PDF – their figures are not read.
 
 Offene Posten: each invoice that is open – account, name, number, invoice date, due date, amount (S = owed to the company, H = owed by it). "nicht lesbar": the file
-has something else than a possible day there; "–": it names no due date. A balance beside the amount is read as what is left of it, or – where it adds up from line to line, oldest or newest first – as the sum so far (then the amount counts); more than the amount, and no such sum: to be checked. The day of the list is its own, or the last day of the month the user said.
+has something else than a possible day there; "–": it names no due date. A balance beside the amount is read as what is left of it, or – where it adds up from line to line, oldest or newest first – as the sum so far (then the amount counts); where it could be either, or is more than the amount and no such sum: to be checked. The day of the list is its own, or the last day of the month the user said.
 
 ## accounting.items — Offene Posten
 The newest list of open items (OPOS) up to the month shown, for customers and suppliers each, with its day ("Stand") and file ("Quelle"). All of it is as of

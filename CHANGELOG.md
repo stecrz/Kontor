@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.469 (2026-12-29 02:42)
+- Gesamtprüfung vor 3.19.0: Löst ein Darlehen ein anderes ab, zählt das auf der Seite der Immobilie nicht als zweiter Kauf
+- Gesamtprüfung vor 3.19.0: Offene Posten: Was von einer Rechnung noch offen ist, wird nicht mit einem laufenden Saldo verwechselt; könnte es beides sein und sagt auch die Summe der Liste nichts, fragt Kontor nach
+- Gesamtprüfung vor 3.19.0: Zahlt eine Gesellschaft für eine Immobilie oder Beteiligung eines anderen Bereichs, ändert die gewählte Position für den Ordner Kauf, Verkauf und Tilgung nicht mehr
+- Gesamtprüfung vor 3.19.0: Kaufpreis und Kaufnebenkosten, die ein Darlehen direkt bezahlt hat, stehen getrennt und auch dann auf der Seite der Immobilie, wenn die Buchung am Darlehen eine andere Kategorie hat
+
 ## 3.18.468 (2026-12-29 01:52)
 - Assistent: Bei kleinem Kontext bleibt vor der Antwort wieder Platz zum Nachdenken – die Beschreibung von Kontor, die er bei jeder Frage mitliest, ist kürzer
 
