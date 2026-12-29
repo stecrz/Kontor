@@ -340,8 +340,12 @@ panel); "aus" = rule switched off (kept, books nothing). Unfolded fields:
   balance of the month before), or keine Zinsen (instalments only); Zinssätze with start dates ("2026-01-01: 3,3"); Zinsbuchung (on
   the instalment's day or Ultimo); Zinsbasis erzwingen (a base per year).
 - **Buchung**: Buchen ab (instalments from this day), Gegenpartei, Kategorie Tilgung, Kategorie Zinsen (each one category of
-  MoneyMoney, listed with where it lies and held by its whole path; a name alone set before that several categories have:
-  "<name> (mehrfach – bitte wählen)" – MoneyMoney would take any of them, so one is to be chosen).
+  MoneyMoney, listed with where it lies. The rule keeps that very category (by MoneyMoney's id for it): renamed or moved
+  there, the rule shows and books into it under its new name, whatever else gets the old one; deleted there, the field says
+  "<name> (nicht in MoneyMoney)" – never another one of that name. A name alone set long ago counts while exactly one
+  category has it; with several the field says "<name> (mehrfach – bitte wählen)". Until one is chosen such a booking
+  goes without a category and says so. A folder takes no booking; a loan that names none books into "Umbuchung" and
+  "Zinsen", and its fields show that).
 
 ### accounts.rules.companies — Beteiligungen
 One card per area with a legal form other than "Privatperson". It keeps the user's participation account at share × value of the company; Kontor

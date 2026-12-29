@@ -20,6 +20,14 @@ from rules import counter_accounts as rules_counter_accounts  # noqa: E402
 import fixtures as F  # noqa: E402
 
 
+def plan_default(key):
+    """What a loan books into while its rule sets nothing: read from the plan itself (rules.plan_loan)."""
+    import inspect
+    import rules
+    m = re.search(r'texts\.get\("%s", "([^"]+)"\)' % key, inspect.getsource(rules.plan_loan))
+    return m.group(1) if m else None
+
+
 def loan_cfg(**over):
     cfg = {
         "name": "Verkäuferdarlehen",
@@ -3666,6 +3674,615 @@ class WritePathTests(unittest.TestCase):
                       if f["severity"] == "warning" and "Kategorie" in f["text"]]
             self.assertEqual(len(warned), 0 if sent else 1, given)
         self.assertIsNone(M.booking_category(cats, "")); self.assertIsNone(M.booking_category(None, "Zinsen"))
+
+    # --- the category a booking rule books into: one of MoneyMoney's, never one of several -----------------------------------
+    # a tree by folders: the same names below every property
+    SAME = [("Muster GbR", 0, True, "u-g"), ("Objekt A", 1, True, "u-a"), ("Zinsen", 2, False, "u-az"), ("Miete", 2, False, "u-am"),
+            ("Tilgung", 2, True, "u-at"), ("Bank", 3, False, "u-ab"), ("Objekt B", 1, True, "u-b"), ("Zinsen", 2, False, "u-bz"),
+            ("Tilgung", 2, False, "u-bt"), ("Umbuchung", 0, False, "u-u")]
+
+    @staticmethod
+    def could(cats, sent):
+        """Every category or folder MoneyMoney could take what Kontor sends for, however it reads it: an id, a name wherever it
+        stands, a path from the top or from any folder -- all in its own writing."""
+        import mm_categories as M
+        own = lambda c, k: M.mm_text(c, k)
+        return [c for c in cats if sent and (sent == c.get("uuid") or sent == own(c, "name") or sent == own(c, "path") or own(c, "path").endswith("\\" + sent))]
+
+    def booked(self, cats, given):
+        """What a booking with this setting sends to MoneyMoney, what the booking says about it and what the check of the
+        settings says: (sent, the notes, the warnings)."""
+        import core
+        from rules import Proposal
+        led = make_ledger({"ga.vd": -1200000.0}, [])
+        off = led.accounts[F.uid("priv.bet.ga")]
+        tag = "#kontor-zins-2026-01"
+        br, notes = self.Rec(), []
+        core.apply_proposals(br, led, [Proposal("r", "interest", off.uuid, off.path, date(2026, 11, 4), -3.0, "p", "x · " + tag, given, tag)], [], None, None, cats, notes)
+        self.assertEqual(len(br.calls), 1, given)             # (the booking is made either way: at most without a category)
+        warned = [f["text"] for f in core.check_config(led, cats, core.merged_config({"loans": [loan_cfg(booking={"category_interest": given, "category_repayment": None})]}))
+                  if f["severity"] == "warning" and ("Kategorie" in f["text"] or "Gruppe" in f["text"])]
+        return br.calls[0][-1], notes, warned
+
+    def test_one_of_several_of_a_name_is_never_chosen(self):
+        """Many categories have the same name ("Zinsen" below every property). A booking rule holds the whole path of the one
+        you chose; a name alone, set before, counts only while one category has it. Else the booking goes without a category and
+        both the booking and the settings say so -- never one of them by chance (MoneyMoney would take any for a name alone). A
+        folder takes no booking. And what goes to MoneyMoney is a text it can read no other category from, else the id."""
+        import mm_categories as M
+        a, b = "Muster GbR\\Objekt A\\", "Muster GbR\\Objekt B\\"
+        top = self.SAME + [("Zinsen", 0, False, "u-z")]
+        twice = [("Haus", 0, True, "u-h"), ("Zinsen", 1, False, "u-1"), ("Zinsen", 1, False, "u-2")]
+        within = [("A", 0, True, "u-x"), ("Zinsen", 1, False, "u-1"), ("X", 0, True, "u-y"), ("A", 1, True, "u-w"), ("Zinsen", 2, False, "u-2")]
+        folder = [("Zinsen", 0, True, "u-f"), ("Bank", 1, False, "u-fb"), ("Haus", 0, True, "u-h"), ("Zinsen", 1, False, "u-1")]
+        case = [("Zinsen", 0, False, "u-1"), ("A", 0, True, "u-a"), ("zinsen", 1, False, "u-x"), ("Haus", 0, True, "u-h"), ("Miete", 1, False, "u-2"), ("haus", 0, True, "u-h2"), ("Miete ", 1, False, "u-3")]
+        marks = [("Steuern / Abgaben", 0, False, "u-s"), ("Steuern", 0, True, "u-f"), ("Abgaben", 1, False, "u-fa"), ("Haus", 0, True, "u-h"), ("Zins / Gebühr", 1, False, "u-zg")]
+        for rows, given, meant, sent, many in (
+                (self.SAME, "Zinsen", None, None, 2),                                          # two of the name: neither
+                (self.SAME, a + "Zinsen", "u-az", a + "Zinsen", 1), (self.SAME, b + "Zinsen", "u-bz", b + "Zinsen", 1),
+                (self.SAME, "Muster GbR / Objekt B / Zinsen", "u-bz", b + "Zinsen", 1), (self.SAME, "Muster GbR › Objekt A › Zinsen", "u-az", a + "Zinsen", 1),
+                (self.SAME, "Miete", "u-am", "Miete", 1), (self.SAME, "Bank", "u-ab", "Bank", 1), (self.SAME, "Umbuchung", "u-u", "Umbuchung", 1),
+                (self.SAME, "Tilgung", "u-bt", b + "Tilgung", 1),                              # (the other one is a folder; its name alone could be that)
+                (self.SAME, "u-bz", "u-bz", "u-bz", 1),
+                (self.SAME, "Objekt A\\Zinsen", None, None, 0), (self.SAME, "Objekt A", None, None, 0), (self.SAME, "Muster GbR\\Objekt A", None, None, 0),
+                (self.SAME, "u-at", None, None, 0), (self.SAME, "Gibt es nicht", None, None, 0),
+                (top, "Zinsen", None, None, 3),                                                 # a name alone: every category named so -- also the one at the top
+                (top, "\\Zinsen", "u-z", "u-z", 1),                                             # the one at the top, said so: sent by its id (its name could be any)
+                (self.SAME, "\\Umbuchung", "u-u", "Umbuchung", 1), (self.SAME, "\\Zinsen", None, None, 0), (self.SAME, "\\Miete", None, None, 0),
+                (case, "Zinsen", "u-1", "u-1", 1), (case, "Haus\\Miete", "u-2", "u-2", 1),       # (capitals, blanks at the ends: MoneyMoney may not tell them apart)
+                (top, a + "Zinsen", "u-az", a + "Zinsen", 1),
+                (twice, "Haus\\Zinsen", None, None, 2), (twice, "Zinsen", None, None, 2), (twice, "u-2", "u-2", "u-2", 1),
+                (within, "A\\Zinsen", "u-1", "u-1", 1),                                         # (another path ends on it: by its id)
+                (within, "X\\A\\Zinsen", "u-2", "X\\A\\Zinsen", 1), (within, "Zinsen", None, None, 2),
+                (folder, "Zinsen", "u-1", "Haus\\Zinsen", 1),                                   # a folder of the name takes no booking
+                (folder, "Haus\\Zinsen", "u-1", "Haus\\Zinsen", 1), (folder, "u-f", None, None, 0),
+                (marks, "Steuern / Abgaben", "u-s", "Steuern / Abgaben", 1),                    # a name set long ago, with Kontor's mark in it
+                (marks, "Steuern\\Abgaben", "u-fa", "Steuern\\Abgaben", 1), (marks, "Zins / Gebühr", "u-zg", "Zins / Gebühr", 1), (marks, "Haus › Zins / Gebühr", "u-zg", "Haus\\Zins / Gebühr", 1)):
+            cats = F.category_tree(rows)
+            with self.subTest(given=given, rows=len(rows)):
+                c, n = M.meant(cats, given)
+                self.assertEqual((c and c["uuid"], n), (meant, many))
+                self.assertEqual(M.booking_category(cats, given), sent)
+                if sent:
+                    self.assertEqual([x["uuid"] for x in self.could(cats, sent)], [meant], "MoneyMoney could read another one from it")
+                got, notes, warned = self.booked(cats, given)
+                self.assertEqual((got, len(notes), len(warned)), (sent, 0 if sent else 1, 0 if sent else 1))
+                for text in notes + warned:                    # what is missing reads otherwise than what is there several times
+                    self.assertEqual("mehrfach" in text, many > 1, text)
+                    self.assertIn(given.lstrip("\\"), text)
+        # no ids at all (a list read long ago): what cannot be told apart for MoneyMoney goes without -- said as "several"
+        bare = F.category_tree([(n, d, g, "") for n, d, g, _ in within])
+        self.assertEqual((M.meant(bare, "A\\Zinsen")[1], M.booking_category(bare, "A\\Zinsen"), M.booking_category(bare, "X\\A\\Zinsen")), (1, None, "X\\A\\Zinsen"))
+        self.assertIn("mehrfach", self.booked(bare, "A\\Zinsen")[2][0])
+        self.assertEqual((M.meant([], "Zinsen"), M.meant(None, "Zinsen"), M.meant(F.category_tree(self.SAME), "")), ((None, 0), (None, 0), (None, 0)))
+        # what a loan books into while nothing is set ("Umbuchung", "Zinsen") is checked like what is set -- and the same names hold in the rule
+        self.assertEqual(M.LOAN_CATEGORIES, {"category_repayment": plan_default("category_repayment"), "category_interest": plan_default("category_interest")})
+        led = make_ledger({"ga.vd": -1200000.0}, [])
+        warned = lambda cats, bk: [f["text"] for f in __import__("core").check_config(led, cats, __import__("core").merged_config({"loans": [loan_cfg(booking=bk)]})) if "Kategorie" in f["text"]]
+        self.assertEqual(len(warned(F.category_tree(self.SAME), {})), 1)                       # "Zinsen": two of them
+        self.assertEqual(len(warned(F.category_tree(top), {})), 1)                             # (three by now)
+        self.assertEqual(warned(F.category_tree(self.SAME[-1:] + [("Zinsen", 0, False, "u-z")]), {}), [])
+        self.assertEqual(warned(F.category_tree(self.SAME), {"category_interest": None, "category_repayment": None}), [])
+
+    def test_a_propertys_own_category_is_a_folder(self):
+        """What a property names as its own category is a folder, mostly: no booking goes there, so it is not asked which one of
+        a name it is -- the check of the settings only says when MoneyMoney has none of the name at all."""
+        import core
+        import mm_categories as M
+        cats = F.category_tree(self.SAME)
+        led = make_ledger({"ga.vd": -1200000.0}, [])
+        found = lambda cat: [f["text"] for f in core.check_config(led, cats, core.merged_config({"real_estate": [{"name": "Objekt A", "category": cat}]})) if "Kategorie" in f["text"]]
+        self.assertEqual((found("Muster GbR\\Objekt A"), found("Muster GbR\\Objekt B\\Zinsen"), found("Muster GbR\\Objekt A\\Tilgung")), ([], [], []))
+        self.assertEqual(len(found("Muster GbR\\Gibt es nicht")), 1)
+        self.assertEqual([M.known(cats, x) for x in ("Objekt A", "Muster GbR\\Objekt A", "Zinsen", "u-at", "Gibt es nicht", "")], [True, True, True, True, False, False])
+
+    def test_random_trees_of_same_names(self):
+        """Any tree MoneyMoney could hold -- the same names below every folder, twice in one folder, a folder named like a
+        category, names with Kontor's marks in them, rows without an id -- and every way a setting could name a category in it:
+        what is meant is one category that takes bookings or none, and what goes to MoneyMoney is a text it can read no other
+        category from, however it reads."""
+        import mm_categories as M
+        for seed in F.fuzz_seeds("Regelkategorie unter gleichen Namen"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                cats = F.category_tree(F.category_rows(rnd))
+                leaves = [c for c in cats if not c["group"]]
+                held = lambda c: "\\".join(x.strip() for x in c["path"].split("\\"))
+                mixed = list(cats); rnd.shuffle(mixed)
+                for given in F.category_writings(cats):
+                    c, n = M.meant(cats, given)
+                    sent = M.booking_category(cats, given)
+                    self.assertTrue(c is None or (n == 1 and any(c is x for x in leaves)), given)        # one that takes bookings, or none
+                    self.assertTrue(n <= 1 or c is None, given)
+                    if c is None:
+                        self.assertIsNone(sent, given)
+                    if sent is not None:
+                        self.assertEqual([id(x) for x in self.could(cats, sent)], [id(c)], (given, sent))
+                    # (how MoneyMoney lists them says nothing)
+                    c2, n2 = M.meant(mixed, given)
+                    self.assertEqual((c2 is c, n2, M.booking_category(mixed, given)), (True, n, sent), given)
+                for c in leaves:
+                    alone = [x for x in leaves if held(x) == held(c)]
+                    # its whole path (at the top with the sign before it): this one -- or, with two of that path, neither
+                    whole = c["path"] if "\\" in c["path"] else "\\" + c["path"]
+                    self.assertEqual(M.meant(cats, whole), (c, 1) if len(alone) == 1 else (None, len(alone)), whole)
+                    if c["uuid"]:
+                        self.assertEqual(M.meant(cats, c["uuid"]), (c, 1))
+                        self.assertEqual(M.booking_category(cats, c["uuid"]), c["uuid"])
+                    # its name alone: the one category of the name, wherever it lies -- with several, none of them
+                    named = [x for x in leaves if x["name"] == c["name"]]
+                    if "\\" not in c["name"] and not any(x["uuid"] == c["name"] for x in leaves):
+                        self.assertEqual(M.meant(cats, c["name"]), (named[0], 1) if len(named) == 1 else (None, len(named)), c["name"])
+                for c in cats:
+                    if c["group"]:                           # a folder takes no booking: neither by its id nor by its path
+                        self.assertIsNone(M.booking_category(cats, c["uuid"]) if c["uuid"] else None)
+                        self.assertFalse(M.meant(cats, c["path"])[0] is c)
+
+    PLACES = ("loans", "loans", "account_mirrors", "counter_bookings", "companies")
+    LOAN_KEYS = ("category_repayment", "category_interest")
+
+    @classmethod
+    def rules_of(cls, texts):
+        """Settings whose booking rules hold these categories, one each, in turn in every place a rule holds one."""
+        cfg = {"loans": [], "account_mirrors": [], "counter_bookings": [], "companies": [], "cashflow": {"positions": {"Zinsen": "x"}}}
+        for i, t in enumerate(texts):
+            k = i % len(cls.PLACES)
+            cfg[cls.PLACES[k]].append({"name": "r%d" % i, "booking": {cls.LOAN_KEYS[k]: t, cls.LOAN_KEYS[1 - k]: None}} if k < 2 else {"name": "r%d" % i, "category": t})
+        return cfg
+
+    @classmethod
+    def held(cls, cfg, n):
+        """What those rules hold now, in the order they were given: [(its text, the id kept beside it or "")] -- kept as
+        mm_categories.keep writes it: the id with the very text it was set for."""
+        import mm_categories as M
+        rules = {x["name"]: x for part in set(cls.PLACES) for x in cfg[part]}
+        out = []
+        for i in range(n):
+            k, r = i % len(cls.PLACES), rules["r%d" % i]
+            text, beside = (r["booking"][cls.LOAN_KEYS[k]], r["booking"].get(cls.LOAN_KEYS[k] + "_id")) if k < 2 else (r["category"], r.get("category_id"))
+            assert not beside or beside == M.keep(M.kept(text, beside), text) != "", "an id is kept for another text than the rule holds: %r beside %r" % (beside, text)
+            out.append((text, M.kept(text, beside)))
+        assert sorted((v, u) for _d, _k, v, u in M.rule_categories(cfg)) == sorted(x for x in out if x[0] and x[0].strip()), "a place a rule holds a category in is not followed"
+        return out
+
+    def test_a_rules_category_follows_its_category(self):
+        """A booking rule keeps the id of its category beside its text. From then on that category is it -- renamed, moved, with
+        its old name given to another one, two that swapped their names --, from the tree as read alone: nothing of the tree
+        before is needed, and following the same tree again changes nothing (a save that failed, Kontor ended in between). Its
+        text is that category's whole path as it lies now -- never an id, never a name alone --, and a booking carries the text
+        and the id. What means none or several stays as it is; a category deleted is never replaced by another one of its name."""
+        import mm_categories as M
+        a, b = "Muster GbR\\Objekt A\\", "Muster GbR\\Objekt B\\"
+        old = F.category_tree(self.SAME)
+        change = lambda **to: F.category_tree([(to.get(u, n), d, g, u) for n, d, g, u in self.SAME])
+        follow = lambda cfg, tree: M.follow_rules(cfg, tree) or cfg
+        pinned = lambda texts: follow(self.rules_of(texts), old)                       # (the first read: each rule gets its category's id)
+        uid = lambda c: c and c["uuid"]
+
+        def after(texts, new, first=True):
+            """Those rules after `new` was read: (what each holds, the category each means -- by text and id, and by its text alone)."""
+            cfg = follow(pinned(texts) if first else self.rules_of(texts), new)
+            self.assertIsNone(M.follow_rules(cfg, new))                                # (the same again: nothing)
+            now = self.held(cfg, len(texts))
+            for t, u in now:                                                           # (the text alone: that one too, or several -- never another one)
+                c, (alone, n) = M.meant(new, t, u)[0], M.meant(new, t)
+                self.assertTrue(c is None or alone is c or (alone is None and n > 1), "the text alone says another one: %r" % t)
+                self.assertTrue(c is None or t == M.rule_text(c, new), "a rule holds another text than its category's path: %r" % t)
+                self.assertEqual(M.booking_category(new, t, u) is not None, c is not None, t)      # (booked into it, and only then)
+            return [t for t, _u in now], [uid(M.meant(new, t, u)[0]) for t, u in now]
+        # the first read: what says one category gets its id and its whole path (never a name alone from then on); none or several stays
+        self.assertEqual(self.held(pinned([a + "Zinsen", "Miete", "u-am", "Zinsen", "Umbuchung", "Gibt es nicht", "Objekt A"]), 7),
+                         [(a + "Zinsen", "u-az"), (a + "Miete", "u-am"), (a + "Miete", "u-am"), ("Zinsen", ""), ("\\Umbuchung", "u-u"), ("Gibt es nicht", ""), ("Objekt A", "")])
+        # renamed: by path, by a name alone, by an id as its text
+        new = change(**{"u-az": "Darlehenszinsen", "u-am": "Kaltmiete"})
+        self.assertEqual(after([a + "Zinsen", "Miete", "u-am", b + "Zinsen", "Zinsen", "Umbuchung", "Gibt es nicht"], new),
+                         ([a + "Darlehenszinsen", a + "Kaltmiete", a + "Kaltmiete", b + "Zinsen", b + "Zinsen", "\\Umbuchung", "Gibt es nicht"], ["u-az", "u-am", "u-am", "u-bz", "u-bz", "u-u", None]))
+        # ("Zinsen" meant two before -- neither, with a warning. Only one has the name now: that is what the rule says.)
+        # a folder renamed: every path below it; a folder that has the name of a category is never taken for it
+        self.assertEqual(after([a + "Zinsen", a + "Tilgung\\Bank", "Tilgung"], change(**{"u-a": "Haus 1", "u-at": "Bank und Tilgung"})),
+                         (["Muster GbR\\Haus 1\\Zinsen", "Muster GbR\\Haus 1\\Bank und Tilgung\\Bank", b + "Tilgung"], ["u-az", "u-ab", "u-bt"]))
+        # two swap their names: each rule keeps its category
+        self.assertEqual(after([a + "Zinsen", a + "Miete", "Miete"], change(**{"u-az": "Miete", "u-am": "Zinsen"})), ([a + "Miete", a + "Zinsen", a + "Zinsen"], ["u-az", "u-am", "u-am"]))
+        # another one gets the name a rule held alone: the rule keeps the one it meant, by its path now
+        more = F.category_tree(self.SAME + [("Miete", 0, False, "u-m2"), ("Bank", 0, True, "u-b2")])
+        self.assertEqual(after(["Miete", "Bank", "Umbuchung"], more), ([a + "Miete", a + "Tilgung\\Bank", "\\Umbuchung"], ["u-am", "u-ab", "u-u"]))
+        # ... a rule that never got its id (nothing was read in between) cannot know: it says several, and stays
+        self.assertEqual(after(["Miete"], more, first=False), (["Miete"], [None]))
+        # one at the top of the tree beside others of its name: held with the sign before it -- its name alone would mean them all
+        top = F.category_tree(self.SAME + [("Zinsen", 0, False, "u-z")])
+        self.assertEqual((M.meant(top, "Zinsen"), uid(M.meant(top, "\\Zinsen")[0]), M.rule_text(M.meant(top, "\\Zinsen")[0], top)), ((None, 3), "u-z", "\\Zinsen"))
+        self.assertEqual(after(["Umbuchung"], F.category_tree(self.SAME[:-1] + [("Umbuchung", 2, False, "u-u2")] + self.SAME[-1:])), (["\\Umbuchung"], ["u-u"]))
+        # moved: to the top, below a new folder
+        rows = [r for r in self.SAME if r[3] != "u-am"]
+        self.assertEqual(after([a + "Miete", "Miete"], F.category_tree(rows + [("Miete", 0, False, "u-am")])), (["\\Miete", "\\Miete"], ["u-am", "u-am"]))
+        self.assertEqual(after([a + "Miete"], F.category_tree(rows + [("Neu", 0, True, "u-n"), ("Miete", 1, False, "u-am")])), (["Neu\\Miete"], ["u-am"]))
+        # deleted: stays as it is, and means none (the settings say so) -- never another one of its name, wherever that lies
+        gone = F.category_tree(rows)
+        self.assertEqual(after([a + "Miete", "Miete"], gone), ([a + "Miete", a + "Miete"], [None, None]))
+        elsewhere = F.category_tree(rows + [("Miete", 0, False, "u-new")])
+        self.assertEqual(after([a + "Miete", "Miete"], elsewhere), ([a + "Miete", a + "Miete"], [None, None]))
+        self.assertEqual((M.meant(elsewhere, "Miete", "u-am"), M.meant(elsewhere, a + "Miete", "u-am")), ((None, 0), (None, 0)))
+        self.assertEqual(uid(M.meant(elsewhere, "Miete")[0]), "u-new")                 # (a rule that kept no id says just the name)
+        # ... made again at the very place its path names: that one, from now on by its id
+        again = F.category_tree(self.SAME[:3] + [("Miete", 2, False, "u-new")] + self.SAME[4:])
+        self.assertEqual(after([a + "Miete", "Miete"], again), ([a + "Miete", a + "Miete"], ["u-new", "u-new"]))
+        self.assertEqual(self.held(follow(pinned([a + "Miete"]), again), 1), [(a + "Miete", "u-new")])
+        # it became a folder (categories below it now): no booking goes there -- stays, and means none
+        self.assertEqual(after([a + "Miete"], F.category_tree(self.SAME[:3] + [("Miete", 2, True, "u-am"), ("Wohnung", 3, False, "u-w")] + self.SAME[4:])), ([a + "Miete"], [None]))
+        # renamed into a path another one has too: no path says which -- the rule holds that path (never an id as its text: what
+        # reads the text as a path still can), the id beside it says which, and MoneyMoney is told by the id
+        both = change(**{"u-am": "Zinsen"})
+        self.assertEqual(after([a + "Miete", "Miete", a + "Zinsen"], both), ([a + "Zinsen"] * 3, ["u-am", "u-am", "u-az"]))
+        self.assertEqual((M.meant(both, a + "Zinsen"), M.booking_category(both, a + "Zinsen"), M.booking_category(both, "u-am")), ((None, 2), None, "u-am"))
+        self.assertEqual([M.booking_category(both, a + "Zinsen", u) for u in ("u-am", "u-az", "u-gone")], ["u-am", "u-az", None])
+        self.assertEqual([M.rule_text(c, both) for c in both if c["uuid"] in ("u-am", "u-az")], [a + "Zinsen"] * 2)
+        # its old name goes to another one in the same change: never that one
+        swapped = F.category_tree([("Miete" if u == "u-bt" else "Zinsen" if u == "u-am" else n, d, g, u) for n, d, g, u in self.SAME])
+        self.assertEqual(after(["Miete"], swapped)[1], ["u-am"])
+        # one change after another, each seen once, twice or not at all in between: always the same category
+        cfg = pinned(["Miete", a + "Zinsen"])
+        for tree in (new, new, change(**{"u-az": "Miete", "u-am": "Zinsen"}), more, old, change(**{"u-a": "Haus 1"}), old):
+            cfg = follow(cfg, tree)
+            self.assertEqual([uid(M.meant(tree, t, u)[0]) for t, u in self.held(cfg, 2)], ["u-am", "u-az"])
+            self.assertEqual([uid(M.meant(tree, t)[0]) for t, u in self.held(cfg, 2)], ["u-am", "u-az"])
+        # what a loan books into while nothing is set is kept the same way (held from then on)
+        cfg = {"loans": [{"name": "L"}, {"name": "M", "booking": {"counterparty": "x"}}, {"name": "N", "booking": {"category_interest": None, "category_repayment": None}}]}
+        was = F.category_tree([("Finanzen", 0, True, "u-f"), ("Zinsen", 1, False, "u-z"), ("Umbuchung", 0, False, "u-u")])
+        ids = {"category_repayment": "\\Umbuchung", "category_repayment_id": "u-u|\\Umbuchung", "category_interest": "Finanzen\\Zinsen", "category_interest_id": "u-z|Finanzen\\Zinsen"}
+        out = M.follow_rules(cfg, was)
+        self.assertEqual([l.get("booking") for l in out["loans"]], [ids, dict(ids, counterparty="x"), {"category_interest": None, "category_repayment": None}])
+        self.assertEqual(cfg["loans"][0], {"name": "L"})          # (the settings given stay as they were: a changed copy comes back)
+        two = F.category_tree([("Finanzen", 0, True, "u-f"), ("Zinsen", 1, False, "u-z"), ("Zinsen", 0, False, "u-z2"), ("Umbuchung", 0, False, "u-u")])
+        self.assertIsNone(M.follow_rules(out, two))               # (another "Zinsen" since: the rule holds the path of its own)
+        self.assertEqual(M.follow_rules(cfg, two)["loans"][0]["booking"], {"category_repayment": "\\Umbuchung", "category_repayment_id": "u-u|\\Umbuchung"})      # (never read before: "Zinsen" says two)
+        # nothing to keep: None
+        self.assertIsNone(M.follow_rules(self.rules_of(["Zinsen", "", "Gibt es nicht"]), old))
+        self.assertIsNone(M.follow_rules(self.rules_of(["Miete"]), []))
+        # rows without an id (a list read long ago): nothing to keep such a category by -- its rule stays text alone
+        bare = F.category_tree([(n, d, g, "") for n, d, g, _ in self.SAME])
+        self.assertIsNone(M.follow_rules(self.rules_of(["Miete", a + "Zinsen"]), bare))
+        self.assertEqual(M.meant(bare, "Miete")[1], 1)
+        # ... nor by an id another row has too (MoneyMoney has no such; a list from elsewhere might)
+        same = F.category_tree([(n, d, g, "u-same" if u in ("u-am", "u-bt", "u-g") else u) for n, d, g, u in self.SAME])
+        self.assertEqual(self.held(follow(self.rules_of(["Miete", a + "Zinsen", b + "Tilgung"]), same), 3), [("Miete", ""), (a + "Zinsen", "u-az"), (b + "Tilgung", "")])
+        self.assertEqual((M.rule_setting(same, "Miete"), M.rule_setting(same, "Bank")), ((a + "Miete", "", 1), (a + "Tilgung\\Bank", "u-ab|" + a + "Tilgung\\Bank", 1)))
+        self.assertEqual([M.own_id(c, same) for c in same], ["", "u-a", "u-az", "", "u-at", "u-ab", "u-b", "u-bz", "", "u-u"])
+        self.assertEqual((M.own_id(None, same), M.own_id({"uuid": "u-az"}, same), M.own_id({"name": "x"}, same)), ("", "", ""))
+
+    def test_a_planned_booking_carries_its_category_as_a_path(self):
+        """A rule holds a category at the top of the tree with the sign before it ("\\Umbuchung": the name alone would mean every
+        category of that name). The booking as it is planned keeps what the rule holds -- that is what is resolved when it is
+        booked --, the planned ledger gets MoneyMoney's path of it: whatever reads a path there (a transfer or not, its position)
+        reads it as after the booking."""
+        import core
+        import mm_categories as M
+        from report import transfer_check
+        cats = F.category_tree([("Finanzierung", 0, True, "u-f"), ("Zinsen", 1, False, "u-z"), ("Umbuchung", 0, False, "u-u"), ("Haus", 0, True, "u-h"), ("Umbuchung", 1, False, "u-hu")])
+        held = M.follow_rules({"loans": [loan_cfg(booking={"counterparty": "Verkäufer", "category_repayment": "u-u", "category_interest": "Zinsen"})]}, cats)
+        self.assertEqual({k: v for k, v in held["loans"][0]["booking"].items() if not k.endswith("_id") and k != "counterparty"},
+                         {"category_repayment": "\\Umbuchung", "category_interest": "Finanzierung\\Zinsen"})
+        today = date(2026, 11, 4)
+        led = make_ledger({"ga.vd": -1200000.0}, F.ga_transactions(today))
+        res = plan_loan(led, held["loans"][0], today)
+        self.assertEqual(sorted({p.kind for p in res.proposals}), ["interest", "repayment"])
+        self.assertEqual({p.category for p in res.proposals}, {"\\Umbuchung", "Finanzierung\\Zinsen"})
+        planned = [t for t in led.txs if getattr(t, "planned", False) and t.category_path]
+        self.assertEqual({t.category_path for t in planned}, {"Umbuchung", "Finanzierung\\Zinsen"})
+        is_transfer = transfer_check(core.merged_config(company_cfg(**held)))
+        self.assertTrue(all(is_transfer(t.category_path) == (t.category_path == "Umbuchung") for t in planned))
+        # ... and booked it goes into the one at the top, never the one of that name below "Haus"
+        self.assertEqual((M.booking_category(cats, "\\Umbuchung"), M.meant(cats, "\\Umbuchung")[0]["uuid"], M.meant(cats, "Umbuchung")), ("u-u", "u-u", (None, 2)))
+
+    def test_a_booking_carries_the_id_its_rule_keeps(self):
+        """A rule holds its category as a path with the category's id beside it, and every booking made from it carries both: the
+        booking is read exactly as the check of the settings and the page read the rule. So a category deleted is no other one
+        -- not one of its name elsewhere, not one whose name reads like its path --, two categories at one very place are told
+        apart, and the rule's text is still a path for everything that reads it as one (interest you booked yourself is found by
+        the category's name). Before, a booking carried only the text."""
+        import inspect
+        import core
+        import mm_categories as M
+        import rules
+        from rules import Proposal
+        today = date(2026, 11, 4)
+        loan = lambda cats, **bk: (M.follow_rules({"loans": [loan_cfg(booking=dict({"counterparty": "Verkäufer"}, **bk))]}, cats) or {"loans": [loan_cfg(booking=dict({"counterparty": "Verkäufer"}, **bk))]})["loans"][0]
+
+        def booked(cats, rule, txs=None):
+            """The loan's bookings as planned, and what goes to MoneyMoney for each kind: (planned, {kind: category sent}, notes)."""
+            led = make_ledger({"ga.vd": -1200000.0}, txs if txs is not None else F.ga_transactions(today))
+            res = plan_loan(led, rule, today)
+            sent, notes = {}, []
+            for p in res.proposals:
+                br = self.Rec()
+                core.apply_proposals(br, led, [p], [], None, None, cats, notes)
+                sent.setdefault(p.kind, set()).add(br.calls[0][-1])
+            return res.proposals, {k: sorted(v, key=str) for k, v in sent.items()}, notes
+        # --- deleted, beside one whose name reads like its path: no category, said so -- never the other one
+        rows = [("Steuern", 0, True, "u-f"), ("Abgaben", 1, False, "u-fa"), ("Bleibt", 1, False, "u-fb"), ("Steuern / Abgaben", 0, False, "u-s"), ("Umbuchung", 0, False, "u-u"),
+                ("Haus", 0, True, "u-h"), ("Hof", 1, False, "u-hh"), ("Garten", 1, False, "u-hg"), ("Haus › Hof", 0, False, "u-x"), ("Abgaben", 0, False, "u-a2")]
+        cats = F.category_tree(rows)
+        for path, uid, like in (("Steuern\\Abgaben", "u-fa", "u-s"), ("Haus\\Hof", "u-hh", "u-x")):
+            rule = loan(cats, category_interest=path, category_repayment="Umbuchung")
+            self.assertEqual((rule["booking"]["category_interest"], rule["booking"]["category_interest_id"]), (path, M.keep(uid, path)))
+            planned, sent, notes = booked(cats, rule)
+            self.assertEqual(({p.category_id for p in planned if p.kind == "interest"}, sent["interest"], notes), ({M.keep(uid, path)}, [path], []))
+            gone = F.category_tree([r for r in rows if r[3] != uid])
+            self.assertEqual(M.meant(gone, path)[0]["uuid"], like)                           # (the text alone would say the look-alike)
+            self.assertIsNone(M.follow_rules({"loans": [rule]}, gone))                       # (the rule stays as it is)
+            planned, sent, notes = booked(gone, rule)
+            self.assertEqual((sent["interest"], sent["repayment"], len(notes) > 0), ([None], ["Umbuchung"], True), path)
+            self.assertTrue(all(path.split("\\")[-1] in n and "gibt es in MoneyMoney nicht" in n for n in notes), notes)
+            warned = [f["text"] for f in core.check_config(make_ledger({"ga.vd": -1200000.0}, []), gone, core.merged_config({"loans": [rule]})) if "Kategorie" in f["text"]]
+            self.assertEqual(len(warned), 1, warned); self.assertIn("existiert nicht", warned[0])
+            # ... a booking that carries no id (made by hand, a rule never followed) is read by its text, as before
+            br = self.Rec()
+            core.apply_proposals(br, make_ledger({"ga.vd": -1200000.0}, []), [Proposal("r", "interest", F.uid("ga.vd"), "x", today, -3.0, "p", "x · #kontor-zins-2026-01", path, "#kontor-zins-2026-01")], [], None, None, gone, [])
+            self.assertEqual(br.calls[0][-1], M.booking_category(gone, path))
+        # --- two at one very place: the rule holds their path (never an id as its text) and the id of its one; MoneyMoney is
+        # told by the id; interest you booked into that category yourself is still found by its name
+        twice = [("Finanzierung", 0, True, "u-f"), ("Kreditkosten", 1, False, "u-k1"), ("Umbuchung", 0, False, "u-u")]
+        path = "Finanzierung\\Kreditkosten"
+        rule = loan(F.category_tree(twice), category_interest="Kreditkosten", category_repayment="Umbuchung")
+        both = F.category_tree(twice[:2] + [("Kreditkosten", 1, False, "u-k2")] + twice[2:])
+        self.assertIsNone(M.follow_rules({"loans": [rule]}, both))
+        self.assertEqual((rule["booking"]["category_interest"], rule["booking"]["category_interest_id"], M.meant(both, path)), (path, M.keep("u-k1", path), (None, 2)))
+        planned, sent, notes = booked(both, rule)
+        self.assertEqual((sent["interest"], notes), (["u-k1"], []))
+        self.assertTrue(len([p for p in planned if p.kind == "interest"]) >= 9)
+        mine = F.ga_transactions(today) + [F.tx("ga.vd", date(2026, m, 28), -3000.0, "Bank", "Kosten %02d" % m, path) for m in range(1, 11)]
+        planned, sent, notes = booked(both, rule, mine)
+        self.assertEqual([p for p in planned if p.kind == "interest"], [])                   # (yours: none of them proposed again)
+        # --- every kind of booking a rule makes carries it: no Proposal is made without what its rule keeps
+        src = inspect.getsource(rules)
+        made = [src[m.start():src.index("\n\n", m.start())].split("edits)")[0] for m in re.finditer(r"Proposal\(rule, \"", src)]
+        self.assertEqual((len(made), [x[:40] for x in made if "category_id=" not in x]), (5, []))
+        cfg = {"account_mirrors": [{"a": "x | A", "b": "y | B", "category": "A\\B", "category_id": "u|A\\B"}],
+               "counter_bookings": [{"accounts": ["x | A"], "target": "y | B", "ibans": [F.SELLER_IBAN], "category": "A\\B", "category_id": "u|A\\B"}]}
+        self.assertEqual([m["category_id"] for m in rules.mirrors(cfg)] + [c["category_id"] for c in rules.counters(cfg)], ["u|A\\B"] * 2)
+        self.assertEqual([m["category_id"] for m in rules.mirrors({"account_mirrors": [{"a": "x | A", "b": "y | B", "category": "A", "category_id": ["u"]}]})], [""])      # (anything but a text: none)
+
+    def test_a_loan_without_interest_is_not_asked_for_its_category(self):
+        """A loan without a rate books no interest, and its field for the interest category is not shown: the check of the
+        settings says nothing about that category -- not even where the name that would hold ("Zinsen") is the name of several.
+        With a rate it is asked, and the field is there to choose one."""
+        import core
+        cats = F.category_tree(self.SAME)
+        led = make_ledger({"ga.vd": -1200000.0}, [])
+        said = lambda l: [f["text"] for f in core.check_config(led, cats, core.merged_config({"loans": [l]})) if "Kategorie" in f["text"]]
+        free = loan_cfg(booking={"counterparty": "Verkäufer"})
+        self.assertEqual(len(said(free)), 1); self.assertIn("mehrfach", said(free)[0])       # ("Zinsen": below both properties)
+        for interest in (None, {}, {"model": "yearly_base", "rate_list": []}, "x"):
+            l = dict(free); l.pop("interest", None)
+            if interest is not None:
+                l["interest"] = interest
+            self.assertEqual(said(l), [], interest)
+            self.assertEqual(len(said(dict(l, booking={"category_repayment": "Zinsen"}))), 1)      # (the repayment's category is always asked)
+
+    def test_a_package_carries_a_rules_category_without_its_id(self):
+        """A package goes to another MoneyMoney: every rule's category travels by its path, the id kept beside it (this
+        MoneyMoney's) does not -- no id of anything is in a package. Read there, the rule gets the id of the category at that
+        path, or says that there is none. A backup of your own keeps them."""
+        import core
+        import json
+        import re
+        import mm_categories as M
+        cats = F.category_tree(self.SAME)
+        ref = lambda key, name: F.uid(key) + " | " + name
+        cfg = company_cfg(loans=[loan_cfg(booking={"category_repayment": "Umbuchung", "category_interest": "Muster GbR\\Objekt A\\Zinsen"})],
+                          account_mirrors=[{"a": ref("priv.bet.gb", "Beteiligung an Beta GbR"), "b": ref("gb.kap.a", "Kapitalkonto A"), "from_date": "", "category": "Muster GbR\\Objekt B\\Zinsen"}],
+                          counter_bookings=[{"accounts": [ref("gb.kk", "Stadtbank Kontokorrent")], "target": ref("gb.kap.b", "Kapitalkonto B"), "direction": "both", "category": "Umbuchung"}])
+        cfg["companies"][0]["category"] = "Umbuchung"
+        mine = M.follow_rules(core.merged_config(cfg), cats)
+        held = [(k, v, u) for _d, k, v, u in M.rule_categories(mine)]
+        self.assertEqual(len(held), 5); self.assertTrue(all(u for _k, _v, u in held), held)
+        pkg = core.export_package(mine, strip_uuids=True)["config"]
+        self.assertEqual([(k, v, u) for _d, k, v, u in M.rule_categories(pkg)], [(k, v, "") for k, v, _u in held])
+        self.assertNotIn("_id\"", json.dumps(pkg))
+        self.assertFalse(re.search(r"[0-9a-f]{8}-[0-9a-f]{4}-", json.dumps(pkg)))
+        self.assertEqual([(k, v, u) for _d, k, v, u in M.rule_categories(mine)], held)                       # (the settings here: untouched)
+        self.assertEqual([(k, v, u) for _d, k, v, u in M.rule_categories(core.export_package(mine)["config"])], held)       # (a backup: as they are)
+        # read in another MoneyMoney: the category at that path there, by its id there -- none at that path: said, nothing guessed
+        there = F.category_tree([(n, d, g, "other-" + u) for n, d, g, u in self.SAME[:6] + self.SAME[-1:]])      # (no "Objekt B" there)
+        got = M.follow_rules(pkg, there) or pkg
+        self.assertEqual([(v, u) for _d, _k, v, u in M.rule_categories(got)],
+                         [(v, "" if "Objekt B" in v else "other-" + u) for _k, v, u in held])
+        self.assertEqual([M.meant(there, v, u)[0] is None for _d, _k, v, u in M.rule_categories(got)], ["Objekt B" in v for _k, v, _u in held])
+
+    def test_a_mirrors_hint_about_its_category_carries_its_number(self):
+        """The first mirror of the list is half entered (no second account: it books nothing); the second names a category
+        several have. The hint about it carries the number every other hint about that mirror carries -- the first one that
+        books --, and the half-entered one, which never books, gets none."""
+        import core
+        ref = lambda key, name: F.uid(key) + " | " + name
+        cats = F.category_tree(self.SAME)
+        led = make_ledger({"ga.vd": -1200000.0}, [])
+        full = {"a": ref("priv.bet.gb", "Beteiligung an Beta GbR"), "b": ref("gb.kap.a", "Kapitalkonto A"), "from_date": "", "category": "Zinsen"}
+        for mirrors, number in (([full], "1"), ([{"a": full["a"], "b": "", "from_date": "", "category": "Zinsen"}, full], "1"),
+                                ([dict(full, category="\\Umbuchung"), dict(full), {"a": ref("gb.kap.a", "Kapitalkonto A"), "b": ref("gb.kap.b", "Kapitalkonto B"), "from_date": "", "category": "Zinsen"}], "2")):
+            texts = [f["text"] for f in core.check_config(led, cats, core.merged_config(company_cfg(account_mirrors=mirrors)))]
+            about = [t for t in texts if "Kategorie" in t]
+            label = core.tr("s_regel_gegenkonto") % number
+            self.assertEqual(len(about), 1, texts)
+            self.assertTrue(about[0].startswith(label + ":") and "mehrfach" in about[0], about)
+            self.assertTrue(any(t.startswith(label + " ") or t.startswith(label + ":") for t in texts if t not in about), texts)      # (the same mirror's other hints)
+
+    def test_every_kind_of_rule_that_holds_a_category_is_checked(self):
+        """Whatever kind of rule holds a category -- a loan, a counter booking, an account mirror, a company's value rule --, the
+        check of the settings reads it the way it is booked: several of a name, none such and a folder are said, each with its
+        rule; one category said by its name, its path or the id kept beside it is not."""
+        import core
+        import mm_categories as M
+        a = "Muster GbR\\Objekt A\\"
+        cats = F.category_tree(self.SAME)
+        led = make_ledger({"ga.vd": -1200000.0}, [])
+        ref = lambda key, name: F.uid(key) + " | " + name
+        base = {"loans": [loan_cfg(booking={"category_repayment": "\\Umbuchung", "category_interest": a + "Zinsen"})]}
+        kinds = {"companies": lambda c: [dict(company_cfg()["companies"][0], **c)],
+                 "account_mirrors": lambda c: [dict({"a": ref("priv.bet.gb", "Beteiligung an Beta GbR"), "b": ref("gb.kap.a", "Kapitalkonto A"), "from_date": "2026-01-01"}, **c)],
+                 "counter_bookings": lambda c: [dict({"account": ref("gb.kk", "Stadtbank Kontokorrent"), "ibans": [F.SELLER_IBAN], "target": ref("gb.kap.b", "Kapitalkonto B"),
+                                                      "direction": "both", "from_date": "2026-01-01"}, **c)]}
+
+        def said(part=None, **c):
+            cfg = core.merged_config(company_cfg(**dict(base, **({part: kinds[part](c)} if part else {}))))
+            return [f["text"] for f in core.check_config(led, cats, cfg) if "Kategorie" in f["text"] or "Gruppe" in f["text"]]
+        self.assertEqual(said(), [])
+        for part in kinds:
+            with self.subTest(part=part):
+                self.assertEqual(said(part), [])                                        # (none set: nothing to say)
+                for text, word in (("Zinsen", "mehrfach"), ("Tilgung\\Bank", "existiert nicht"), ("Gibt es nicht", "existiert nicht"), ("Objekt A", "Gruppe"), ("Muster GbR\\Objekt A", "Gruppe")):
+                    got = said(part, category=text)
+                    self.assertEqual(len(got), 1, (text, got)); self.assertIn(word, got[0]); self.assertIn(text.split("\\")[-1], got[0])
+                for text in ("Miete", a + "Miete", "u-am", "Umbuchung", "\\Umbuchung", "Muster GbR / Objekt A / Miete"):
+                    self.assertEqual(said(part, category=text), [], text)
+                # the id kept beside it decides while it was set for that text: renamed since (the text says none by now) -- fine;
+                # its category gone -- said; kept for another text -- the text is read ("Zinsen": two)
+                self.assertEqual(said(part, category=a + "Kaltmiete", category_id=M.keep("u-am", a + "Kaltmiete")), [])
+                self.assertEqual(len(said(part, category=a + "Miete", category_id=M.keep("u-gone", a + "Miete"))), 0)       # (gone, but one lies at the very place its path names)
+                got = said(part, category=a + "Kaltmiete", category_id=M.keep("u-gone", a + "Kaltmiete"))
+                self.assertEqual(len(got), 1); self.assertIn("existiert nicht", got[0])
+                got = said(part, category="Zinsen", category_id=M.keep("u-az", a + "Zinsen"))
+                self.assertEqual(len(got), 1); self.assertIn("mehrfach", got[0])
+                # ... and follow_rules keeps each of these kinds (the same places: rule_categories)
+                cfg = core.merged_config(company_cfg(**dict(base, **{part: kinds[part]({"category": "Miete"})})))
+                out = M.follow_rules(cfg, cats)
+                self.assertEqual([(r["category"], r["category_id"]) for r in out[part] if r.get("category")], [(a + "Miete", M.keep("u-am", a + "Miete"))])
+                self.assertEqual(core.merged_config(out)[part], out[part])                   # (the id beside it stays when the settings are read)
+
+    def test_an_id_counts_only_for_the_text_it_was_set_for(self):
+        """The id beside a rule's category is kept with the text it was set for. Whatever changes the text alone -- a page that
+        was loaded before an update and knows nothing of ids, settings brought from elsewhere, a change by hand -- is read by
+        its text again: the rule never books into the category it held before under the name of the one chosen now."""
+        import mm_categories as M
+        a, b = "Muster GbR\\Objekt A\\", "Muster GbR\\Objekt B\\"
+        old = F.category_tree(self.SAME)
+        uid = lambda c: c and c["uuid"]
+        self.assertEqual((M.keep("u-az", a + "Zinsen"), M.keep("", a + "Zinsen")), ("u-az|" + a + "Zinsen", ""))
+        for text, beside, want in ((a + "Zinsen", "u-az|" + a + "Zinsen", "u-az"), (b + "Zinsen", "u-az|" + a + "Zinsen", ""), (a + "Zinsen", "u-az", ""), (a + "Zinsen", "", ""),
+                                   (a + "Zinsen", None, ""), (a + "Zinsen", 7, ""), (a + "Zinsen", ["u-az|" + a + "Zinsen"], ""), (None, "u-az|None", ""), ("", "u-az|", ""),
+                                   ("A|B", "u-1|A|B", "u-1"), ("A|B", "u-1|A", ""), ("B", "u-1|A|B", ""), (a + "Zinsen", "|" + a + "Zinsen", ""), (a + "zinsen", "u-az|" + a + "Zinsen", "")):
+            self.assertEqual(M.kept(text, beside), want, (text, beside))
+        pinned = M.follow_rules(self.rules_of([a + "Zinsen", "Miete", a + "Zinsen", a + "Miete", a + "Miete"]), old)
+        self.assertEqual(self.held(pinned, 5), [(a + "Zinsen", "u-az"), (a + "Miete", "u-am"), (a + "Zinsen", "u-az"), (a + "Miete", "u-am"), (a + "Miete", "u-am")])
+        # the text alone is set anew, the id beside it stays behind (each place a rule holds one): read by the text
+        cfg = json.loads(json.dumps(pinned))
+        cfg["loans"][0]["booking"]["category_repayment"] = b + "Zinsen"          # another one, by its path
+        cfg["loans"][1]["booking"]["category_interest"] = "Zinsen"               # a name two have
+        cfg["account_mirrors"][0]["category"] = "Tilgung\\Bank"                # a way to write one that is there (the end of its path is no path)
+        cfg["counter_bookings"][0]["category"] = "Gibt es nicht"
+        cfg["companies"][0]["category"] = "u-bt"                                 # another one's id as text
+        got = [(v, u) for _d, _k, v, u in M.rule_categories(cfg)]
+        self.assertEqual(sorted(got), sorted([(b + "Zinsen", ""), ("Zinsen", ""), ("Tilgung\\Bank", ""), ("Gibt es nicht", ""), ("u-bt", "")]))
+        self.assertEqual([(uid(M.meant(old, v, u)[0]), M.meant(old, v, u)[1]) for v, u in got if v == "Zinsen"], [(None, 2)])
+        out = M.follow_rules(cfg, old)
+        self.assertEqual(out["loans"][0]["booking"], dict(pinned["loans"][0]["booking"], category_repayment=b + "Zinsen", category_repayment_id="u-bz|" + b + "Zinsen"))
+        self.assertEqual(out["loans"][1]["booking"], cfg["loans"][1]["booking"])                  # (two of the name: stays, and is said -- never the one before)
+        self.assertEqual((out["account_mirrors"][0]["category"], out["account_mirrors"][0]["category_id"]), ("Tilgung\\Bank", "u-az|" + a + "Zinsen"))      # (no such path: none, stays -- what is beside it counts no more)
+        self.assertEqual(out["counter_bookings"][0], cfg["counter_bookings"][0])
+        self.assertEqual((out["companies"][0]["category"], out["companies"][0]["category_id"]), (b + "Tilgung", "u-bt|" + b + "Tilgung"))
+        self.assertIsNone(M.follow_rules(out, old))
+        # ... and the check of the settings reads it the same way: by the text, never by what stayed behind
+        import core
+        led = make_ledger({"ga.vd": -1200000.0}, [])
+        warned = lambda bk: [f["text"] for f in core.check_config(led, old, core.merged_config({"loans": [loan_cfg(booking=bk)]})) if "Kategorie" in f["text"]]
+        said = warned({"category_repayment": "\\Umbuchung", "category_interest": "Zinsen", "category_interest_id": "u-az|" + a + "Zinsen"})
+        self.assertEqual(len(said), 1); self.assertIn("mehrfach", said[0])
+        self.assertEqual(warned({"category_repayment": "\\Umbuchung", "category_interest": a + "Zinsen", "category_interest_id": "u-az|" + a + "Zinsen"}), [])
+        # renamed in MoneyMoney while the text was set anew elsewhere: the new text decides, the category of before is let go
+        new = F.category_tree([("Darlehenszinsen" if u == "u-az" else n, d, g, u) for n, d, g, u in self.SAME])
+        again = M.follow_rules(cfg, new)
+        self.assertEqual(again["loans"][0]["booking"]["category_repayment_id"], "u-bz|" + b + "Zinsen")
+        self.assertEqual(again["loans"][1]["booking"], dict(cfg["loans"][1]["booking"], category_interest=b + "Zinsen", category_interest_id="u-bz|" + b + "Zinsen"))      # (one "Zinsen" by now)
+
+    def test_random_renames_keep_what_a_rule_meant(self):
+        """Any tree, any change to it in MoneyMoney (renamed -- also into a name others have --, names swapped, moved, deleted,
+        new ones of the same name, rows without an id), any way the rules named their categories, and the tree read once, twice
+        or only after several changes: a rule that got its category's id means that category for as long as it is there, by its
+        text and id and by its text alone -- and none once it is gone, unless one is made at its very place. What means none or
+        several is never turned into one of them. The same tree again changes nothing."""
+        import mm_categories as M
+        for seed in F.fuzz_seeds("Regelkategorie folgt"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                rows = [(n, d, g, "" if rnd.random() < 0.08 else "u-%d" % i) for i, (n, d, g, _u) in enumerate(F.category_rows(rnd))]
+                old = F.category_tree(rows)
+                texts = rnd.sample(F.category_writings(old), min(len(F.category_writings(old)), rnd.randint(1, 12)))
+                texts = [t for t in texts if t.strip()]
+                cfg = self.rules_of(texts)
+                before = json.dumps(cfg, sort_keys=True)
+                own = lambda tree, c: c is not None and bool(c["uuid"]) and sum(1 for x in tree if x["uuid"] == c["uuid"]) == 1
+                leaf = lambda tree, u: [x for x in tree if u and x["uuid"] == u and not x["group"]]
+                first = M.follow_rules(cfg, old)
+                self.assertEqual(json.dumps(cfg, sort_keys=True), before)        # (what was given is not changed: a copy comes back)
+                cur = first if first is not None else cfg
+                said = lambda tree, c: own(tree, c) and bool(M.rule_text(c, tree))      # (it has an id of its own: the rule keeps it by that)
+                alone = lambda tree, t, c: M.meant(tree, t)[0] is c or (M.meant(tree, t)[0] is None and M.meant(tree, t)[1] > 1)      # (the text alone: that one, or several -- never another one)
+                for (t, u), was in zip(self.held(cur, len(texts)), texts):
+                    c = M.meant(old, was)[0]
+                    self.assertEqual((t, u), (M.rule_text(c, old), c["uuid"]) if said(old, c) else (was, ""), was)        # its id beside it, its text the path it lies at
+                    self.assertTrue("\\" in t or not said(old, c), t)                                                    # (always a path -- never an id, never a name alone)
+                tree = old
+                for step in range(rnd.randint(1, 4)):
+                    rows2 = [(c["mm_name"] if "mm_name" in c else c["name"], c["indentation"], c["group"], c["uuid"]) for c in tree]
+                    for _ in range(rnd.randint(1, 3)):
+                        kind, i = rnd.choice(("rename", "swap", "move", "delete", "add")), rnd.randrange(len(rows2))
+                        n, d, g, u = rows2[i]
+                        last = not g and (i + 1 == len(rows2) or rows2[i + 1][1] <= d)
+                        if kind == "rename":
+                            rows2[i] = (rnd.choice(F.CATEGORY_NAMES + ["Neu %d" % rnd.randint(1, 3)]), d, g, u)
+                        elif kind == "swap":
+                            j = rnd.randrange(len(rows2))
+                            rows2[i], rows2[j] = (rows2[j][0], d, g, u), (n,) + rows2[j][1:]
+                        elif kind == "add":
+                            rows2.insert(i + 1 if last or not g else i, (rnd.choice(F.CATEGORY_NAMES), d, False, "u-new-%d-%d" % (step, len(rows2))))
+                        elif last and len(rows2) > 1:
+                            del rows2[i]
+                            if kind == "move":
+                                folders = [k for k, r in enumerate(rows2) if r[2]]
+                                k = rnd.choice(folders) if folders and rnd.random() < 0.8 else None
+                                rows2.insert(len(rows2) if k is None else k + 1, (n, 0 if k is None else rows2[k][1] + 1, False, u))
+                    new = F.category_tree(rows2)
+                    if rnd.random() < 0.3:                   # (this change is never seen: the next read sees it with the next one)
+                        tree = new
+                        continue
+                    held = self.held(cur, len(texts))
+                    out = M.follow_rules(cur, new)
+                    nxt = out if out is not None else cur
+                    for (t0, u0), (t1, u1) in zip(held, self.held(nxt, len(texts))):
+                        there = leaf(new, u0)
+                        m = M.meant(new, t0, u0)[0]
+                        if len(there) == 1 and said(new, there[0]):      # its category is there: that one, by text and id -- the text alone says no other
+                            self.assertEqual((t1, u1), (M.rule_text(there[0], new), u0), t0)
+                            self.assertIs(M.meant(new, t1, u1)[0], there[0], (t0, t1))
+                            self.assertTrue(alone(new, t1, there[0]), (t0, t1))
+                        elif not there and said(new, m):     # gone (or it never had one), and the text says one that is there: that one
+                            self.assertEqual((t1, u1), (M.rule_text(m, new), m["uuid"]), t0)
+                            self.assertTrue(alone(new, t1, m), t0)
+                            self.assertTrue(not u0 or "\\" in t0, t0)        # (for one that is gone, only one at the very place its path names)
+                        else:                                # none, several, or nothing to keep it by: as it was
+                            self.assertEqual((t1, u1), (t0, u0), t0)
+                        # what is booked is what the settings' check and the page read -- the text with the id beside it; a category
+                        # that is gone is no other one (not one of its name, not one whose name reads like its path)
+                        c1 = M.meant(new, t1, u1)[0]
+                        self.assertEqual(M.booking_category(new, t1, u1) is not None, c1 is not None and M.booking_category(new, t1, u1) in (c1["uuid"], M.mm_text(c1, "name"), M.mm_text(c1, "path") or M.mm_text(c1, "name")), (t1, u1))
+                        if u1 and not leaf(new, u1):
+                            self.assertTrue(c1 is None or M.rule_text(c1, new) == t1, (t1, u1))
+                    if out is not None:
+                        self.assertIsNone(M.follow_rules(out, new))
+                        self.assertEqual(out["cashflow"], cfg["cashflow"])        # (nothing else in the settings is touched here)
+                    cur, tree = nxt, new
+                # every category that takes a booking can be said by what a page stores for it -- its path, and its id beside it;
+                # by the path alone while no other lies there -- except two at one path without an id of their own
+                for c, t in zip(tree, M.rule_texts(tree)):
+                    if c["group"]:
+                        self.assertEqual(t, "")
+                        continue
+                    self.assertTrue("\\" in t and t != c["uuid"], t)
+                    self.assertEqual(M.rule_text(c, tree), t)
+                    if own(tree, c):
+                        self.assertIs(M.meant(tree, t, c["uuid"])[0], c, t)
+                        self.assertEqual(M.rule_setting(tree, t)[:2] if M.meant(tree, t)[0] is c else (t, M.keep(c["uuid"], t)), (t, M.keep(c["uuid"], t)))
+                    if sum(1 for x in tree if not x["group"] and x["path"] == c["path"]) == 1:
+                        self.assertIs(M.meant(tree, t)[0], c, t)
 
     CATS = [{"name": "Haushalt", "indentation": 0, "group": True, "uuid": "u-h"}, {"name": "Werkzeug", "indentation": 1, "group": False, "uuid": "u-w"},
             {"name": "Garten", "indentation": 1, "group": False, "uuid": "u-g"}]

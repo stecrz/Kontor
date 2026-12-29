@@ -190,6 +190,45 @@ def browser_wanted(name: str) -> bool:
     return name in os.environ.get("KONTOR_BROWSERS", "").lower().replace(",", " ").split()
 
 
+CATEGORY_NAMES = ["Zinsen", "Miete", "Tilgung", "Einnahmen", "Ausgaben", "Objekt A", "Objekt B", "Muster GbR", "Bank", "Steuern / Abgaben",
+                  "Kauf/Verkauf", "Haus \u203a Hof", "A & B", "Umbuchung"]
+
+
+def category_rows(rnd: random.Random, names: List[str] = None, most: int = 28) -> List[tuple]:
+    """A category tree as MoneyMoney exports it, invented: rows (name, level, folder?, id) in its order -- few names, so many are
+    named alike (below every folder, in one folder twice, a folder like a category), names with Kontor's own marks between levels
+    in them, now and then a row without an id (a list read long ago). Only a folder has rows below it."""
+    names = names or CATEGORY_NAMES
+    pool = rnd.sample(names, rnd.randint(2, min(9, len(names))))
+    rows: List[tuple] = []
+    for i in range(rnd.randint(1, most)):
+        deeper = bool(rows) and rows[-1][2] and rows[-1][1] < 4
+        level = rnd.randint(0, rows[-1][1] + (1 if deeper else 0)) if rows else 0
+        if deeper and rnd.random() < 0.6:
+            level = rows[-1][1] + 1
+        rows.append((rnd.choice(pool), level, rnd.random() < 0.35, "" if rnd.random() < 0.04 else "u-%d" % i))
+    return rows
+
+
+def category_tree(rows) -> List[dict]:
+    """Rows (name, level, folder?, id) as Kontor holds MoneyMoney's categories once read (mm_bridge.read_names, mm_categories.with_paths)."""
+    import mm_bridge
+    import mm_categories
+    return mm_categories.with_paths(mm_bridge.read_names([{"name": n, "indentation": d, "group": g, "uuid": u} for n, d, g, u in rows], ("name", "path"), keep=True))
+
+
+def category_writings(cats: List[dict]) -> List[str]:
+    """Every way a booking rule's setting could name one of these categories -- its id, its path as stored, as Kontor writes it,
+    as MoneyMoney does, its name alone (both ways), with blanks around -- and some that name none."""
+    out: List[str] = []
+    for c in cats:
+        parts = str(c["path"]).split("\\")
+        out += [str(c.get("uuid") or ""), c["path"], " / ".join(parts), " \u203a ".join(parts), str(c.get("mm_path") or c["path"]), c["name"], str(c.get("mm_name") or c["name"]),
+                "  " + " \\ ".join(parts) + " "]
+    out += ["Gibt es nicht", "Muster GbR\\Gibt es nicht", "Gibt es nicht\\Zinsen", "\\", " / ", "u-", ""]
+    return list(dict.fromkeys(out))
+
+
 def uid(key: str) -> str:
     if key not in U:
         U[key] = str(_uuid.uuid5(_uuid.NAMESPACE_URL, "kontor-test/" + key))

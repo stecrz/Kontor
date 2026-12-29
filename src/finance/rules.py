@@ -47,6 +47,7 @@ class Proposal:
     pair: str = ""            # the other half of such a hand-made pair: the key of its own proposal (turned down together)
     days: List[str] = field(default_factory=list)    # a mirrored booking whose payment the bank data leave open: its possible days
     made: str = ""            # when Kontor wrote it into MoneyMoney, in this run (made.py)
+    category_id: str = ""     # what its rule keeps beside the category (mm_categories.keep: the category's id, for that text) -- which one it is
 
     @property
     def key(self) -> str:
@@ -147,6 +148,12 @@ def not_booked_keys(config: Optional[dict], how: Optional[str] = None) -> set:
     return out
 
 
+def _held(rule: object, key: str) -> str:
+    """What a rule keeps beside its category (<key>: mm_categories.keep), as its bookings carry it -- "" for anything else."""
+    v = rule.get(key) if isinstance(rule, dict) else None
+    return v if isinstance(v, str) else ""
+
+
 def apply_edit(p: "Proposal", ch: Optional[dict]) -> None:
     """Your changes to a booking before approving it: the purpose always (its mark stays, so it is never made twice); amount
     and date only for a loan's repayment or interest -- a value adjustment or a mirrored booking follows MoneyMoney exactly;
@@ -170,7 +177,9 @@ def _emit(res: "RuleResult", ledger: Ledger, p: "Proposal", edits: Optional[Dict
     after it (the next value adjustment, later interest) builds on what is really booked."""
     apply_edit(p, (edits or {}).get(p.key))
     res.proposals.append(p)
-    t = ledger.post(p.account_uuid, p.booking_date, p.amount, p.payee, p.purpose, p.category)
+    # (in the planned ledger its category as MoneyMoney's path: a rule holds one at the top of the tree with the sign before
+    # it -- mm_categories.rule_text --, and what reads a path must find none there)
+    t = ledger.post(p.account_uuid, p.booking_date, p.amount, p.payee, p.purpose, (p.category or "").lstrip("\\"))
     t.fresh = not p.retro           # a new booking: what follows from it (a participation's value) is new too
     return t
 
@@ -366,6 +375,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
     texts.update(cfg.get("booking", {}) or {})
     cat_tilgung = texts.get("category_repayment", "Umbuchung")
     cat_zins = texts.get("category_interest", "Zinsen")
+    id_tilgung, id_zins = _held(texts, "category_repayment_id"), _held(texts, "category_interest_id")
     payee = texts.get("counterparty", name)
     loan_txs = ledger.transactions(loan.uuid)
     marks: Dict[str, Tx] = {}
@@ -423,7 +433,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
                         source=src_name.get(t.account_uuid, ""), amount=fmt_eur(abs(t.amount)), tag=tag)
         # the payment itself (your bank transaction) is never touched: no comment, no category
         _emit(res, ledger, Proposal(rule, "repayment", loan.uuid, loan.path, t.booking_date, amount, payee, purpose, cat_tilgung, tag,
-                                    retro=not seen.new_tx(t)), edits)
+                                    retro=not seen.new_tx(t), category_id=id_tilgung), edits)
     known_from = getattr(ledger, "since", None)
     for t in orphans:
         if id(t) not in claimed and t.booking_date >= ab and not (known_from and t.booking_date < known_from):
@@ -606,7 +616,7 @@ def plan_loan(ledger: Ledger, cfg: dict, today: date, config: Optional[dict] = N
         purpose = _fill(texts["interest_text"], month="%02d/%04d" % (m, y),
                         percent=_pct(rate), base=fmt_eur(base), tag=tag)
         _emit(res, ledger, Proposal(rule, "interest", loan.uuid, loan.path, bday, round(sign * interest, 2), payee, purpose, cat_zins, tag,
-                                    retro=not new), edits)
+                                    retro=not new, category_id=id_zins), edits)
     if own_months:
         res.info.append(tr("s_zins_selbst_gebucht") % (rule, ", ".join(own_months[:12]) + (" …" if len(own_months) > 12 else "")))
     if stale:
@@ -846,7 +856,7 @@ def _keep_value(ledger: Ledger, res: RuleResult, rule: str, target, series: Valu
         if auto and not new:
             continue
         p = Proposal(rule, "value", target.uuid, target.path, day, diff, payee, purpose(src_value, tag, want, d), cfg.get("category") or "", tag,
-                     group=group, retro=not new)
+                     group=group, retro=not new, category_id=_held(cfg, "category_id"))
         k = bisect_right(mine_days, day)
         before = said.get(mine[k - 1], "") if k else ""          # (the value adjustment before this one: what the account stands by)
         if series.by_method:
@@ -1444,7 +1454,8 @@ def plan_mirror(ledger: Ledger, res: RuleResult, rule: str, a, b, cfg: dict, con
                 p = Proposal(rule, "mirror", target.uuid, target.path, due(t), round(-t.amount, 2), (owner or {}).get(x.uuid) or x.name,
                              _fill(DEFAULT_TEXTS["mirror_text"], source=x.name, text=text, tag=tag), cfg.get("category") or "", tag,
                              group=group, retro=extra[t.id][1] if t.id in extra else not fresh(t),
-                             note=note, pair=pair, days=[d.isoformat() for d in days] if len(days) > 1 else [])
+                             note=note, pair=pair, days=[d.isoformat() for d in days] if len(days) > 1 else [],
+                             category_id=_held(cfg, "category_id"))
                 # days you chose that cannot all be: booked by the bank data as if you had chosen none (a note) -- never on them
                 ed = edits
                 if t.id in worlds.clash and p.key in (edits or {}):
@@ -1545,8 +1556,8 @@ def mirrors(config: dict) -> List[dict]:
         if not a or not b or pair in seen_pairs:
             continue
         seen_pairs.add(pair)
-        out.append(dict({"a": str(a), "b": str(b), "from_date": str(m.get("from_date") or ""), "category": str(m.get("category") or "")},
-                        **({"review": True} if m.get("review") else {})))
+        out.append(dict({"a": str(a), "b": str(b), "from_date": str(m.get("from_date") or ""), "category": str(m.get("category") or ""),
+                         "category_id": _held(m, "category_id")}, **({"review": True} if m.get("review") else {})))
     return out
 
 
@@ -1584,7 +1595,7 @@ def plan_account_mirror(ledger: Ledger, m: dict, i: int, today: date, config: Op
     if start is None:                                  # no day (not written by the interface): Kontor's first booking in the two
         first = _first_mark(ledger, [a.uuid, b.uuid], VALUE_TAGS + (MIRROR_TAG,))
         start = min(first, today) if first else None
-    plan_mirror(ledger, res, rule, a, b, {"category": m.get("category") or ""}, config, pv, skip, edits, "", who, seen, start, auto,
+    plan_mirror(ledger, res, rule, a, b, {"category": m.get("category") or "", "category_id": _held(m, "category_id")}, config, pv, skip, edits, "", who, seen, start, auto,
                 today, areas)
     res.preview.append(pv)
     return res
@@ -1629,7 +1640,7 @@ def counters(config: dict) -> List[dict]:
         out.append(dict({"i": i, "accounts": counter_accounts(c), "target": str(c["target"]), "ibans": ibans,
                          "direction": c.get("direction") if c.get("direction") in COUNTER_DIRECTIONS else "both",
                          "from_date": str(c.get("from_date") or ""), "category": str(c.get("category") or ""),
-                         "name": c["name"].strip() if isinstance(c.get("name"), str) else ""},
+                         "category_id": _held(c, "category_id"), "name": c["name"].strip() if isinstance(c.get("name"), str) else ""},
                         **({"review": True} if c.get("review") else {})))
     return out
 
@@ -1783,7 +1794,8 @@ def plan_counter(ledger: Ledger, c: dict, today: date, config: Optional[dict] = 
                                     (t.name or "").strip() or (owner or {}).get(t.account_uuid) or src_of[t.account_uuid].name,
                                     _fill(DEFAULT_TEXTS["counter_text"], text=text, source=src_of[t.account_uuid].name, tag=tag),
                                     c.get("category") or "", tag, retro=not seen.new_tx(t),
-                                    note=tr("s_gb_weiter_weg") % (target.name, far.booking_date.strftime("%d.%m.%Y"), shown_eur(far.amount)) if far else ""), edits)
+                                    note=tr("s_gb_weiter_weg") % (target.name, far.booking_date.strftime("%d.%m.%Y"), shown_eur(far.amount)) if far else "",
+                                    category_id=_held(c, "category_id")), edits)
     res.booked += list(got.values())                   # (as many as done + covered: each payment with its booking)
     pv.update(open=n_open, done=len(done) + covered,
               begin=start.isoformat() if isinstance(start, date) else start if start == "all" else None)

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.470 (2026-12-29 04:44)
+- Buchungsregeln: Bei gleichen Kategorienamen nie die falsche – mehrdeutig wird gemeldet statt geraten
+- Buchungsregeln: Kategorie folgt beim Umbenennen oder Verschieben in MoneyMoney; gelöscht nie eine gleichnamige
+- KI-Assistent: Regel-Kategorie nur eindeutig – sonst Rückfrage mit den möglichen Pfaden
+- Entwicklung: Regel speichert den ganzen Pfad mit Kennung – Erwartung in test_a_rule_keeps_what_its_form_does_not_show und check_rule daran angepasst
+
 ## 3.18.469 (2026-12-29 02:42)
 - Gesamtprüfung vor 3.19.0: Löst ein Darlehen ein anderes ab, zählt das auf der Seite der Immobilie nicht als zweiter Kauf
 - Gesamtprüfung vor 3.19.0: Offene Posten: Was von einer Rechnung noch offen ist, wird nicht mit einem laufenden Saldo verwechselt; könnte es beides sein und sagt auch die Summe der Liste nichts, fragt Kontor nach

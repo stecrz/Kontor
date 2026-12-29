@@ -775,6 +775,45 @@ class BackupReadBack(unittest.TestCase):
             self.assertNotIn("folder_confirmed", R(here, odd)["receipts"], odd)
         self.assertEqual(R(here, {"receipts": [1]})["receipts"], [1])           # (not a table: shaped where the settings are saved)
 
+    def test_a_rule_kontor_only_followed_since_the_backup_is_no_new_rule(self):
+        """Booking without asking is on, and a backup is read whose rules hold their categories another way than the rules here:
+        from before Kontor kept each category's id (names alone, a loan that says none), or from before a category was renamed
+        in MoneyMoney. Read against the categories as they are, they are the same rules -- none of them waits for confirmation.
+        Before, every rule with a category did. A rule that means another category is a new one, as is any without the
+        categories read."""
+        import fixtures as F
+        import mm_categories as M
+        R = self.MA.restored_config
+        rows = [("Finanzierung", 0, True, "u-f"), ("Zinsen", 1, False, "u-z"), ("Umbuchung", 0, False, "u-u"), ("Miete", 0, False, "u-m")]
+        cats = F.category_tree(rows)
+        loan = {"name": "Darlehen", "loan_account": "u1 | D", "source_accounts": ["u2 | K"], "from_date": "2026-01-01"}
+        file = {"dry_run": False, "loans": [dict(loan, booking={"category_interest": "Zinsen"}), dict(loan, name="Ohne", loan_account="u9 | N")],
+                "companies": [{"area": "b2", "participation": "u3 | B", "category": "Miete"}],
+                "account_mirrors": [{"a": "u4", "b": "u5", "from_date": "", "category": "Miete"}, {"a": "u6", "b": "u7", "from_date": ""}]}
+        mine = M.follow_rules(file, cats)                                       # (the same rules as a sync left them: each with its category's id)
+        self.assertEqual(mine["loans"][1]["booking"]["category_repayment_id"], "u-u|\\Umbuchung")
+        waits = lambda got: [bool(r.get("review")) for sec in ("loans", "companies", "account_mirrors") for r in got[sec]]
+        self.assertEqual(waits(R(mine, file, cats)), [False] * 5)
+        self.assertEqual(waits(R(mine, file)), [True, True, True, True, False])  # (no categories read: only what is here letter by letter)
+        # a backup of this version, a category renamed in MoneyMoney since
+        renamed = F.category_tree([("Darlehenszinsen" if u == "u-z" else "Kaltmiete" if u == "u-m" else n, d, g, u) for n, d, g, u in rows])
+        now = M.follow_rules(mine, renamed)
+        self.assertEqual((now["loans"][0]["booking"]["category_interest"], now["account_mirrors"][0]["category"]), ("Finanzierung\\Darlehenszinsen", "\\Kaltmiete"))
+        self.assertEqual(waits(R(now, mine, renamed)), [False] * 5)
+        self.assertEqual(waits(R(now, file, renamed)), [True, True, True, True, False])       # (names from before the rename -- also the one a loan books interest into while none is set -- say nothing now)
+        # another category -- by its text, or by an id kept for that text -- is another rule: it waits
+        other = dict(file, loans=[dict(loan, booking={"category_interest": "Miete"}), file["loans"][1]])
+        self.assertEqual(waits(R(mine, other, cats)), [True, False, False, False, False])
+        odd = dict(file, account_mirrors=[{"a": "u4", "b": "u5", "from_date": "", "category": "\\Miete", "category_id": "u-u|\\Miete"}, file["account_mirrors"][1]])
+        self.assertEqual(waits(R(mine, odd, cats)), [False, False, False, True, False])
+        for junk in (None, [], [None, 5], "x"):                                 # (categories of any shape: never an error)
+            self.assertEqual(len(waits(R(mine, file, junk))), 5)
+        # a loan without a name or without its booking part (settings from anywhere): compared like any other, never an error
+        for odd_loan in ({}, {"booking": {}}, {"name": None, "booking": {"category_interest": "Zinsen"}}, {"booking": {"counterparty": None}}, {"name": "x", "booking": None}):
+            for given in (cats, None):
+                self.assertIsInstance(self.MA._rule_form("loans", odd_loan, given), str)
+            self.assertEqual(len(R(mine, dict(file, loans=[odd_loan]), cats)["loans"]), 1)
+
     def test_nothing_books_by_itself_because_of_a_backup(self):
         """Booking without asking is on at this Mac: a rule of the file that is not here already waits for the confirmation
         under Konten & Regeln (review, like a rule from the assistant), and what is set here not to be booked stays so."""

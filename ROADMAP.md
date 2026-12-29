@@ -2531,6 +2531,10 @@ anhängen – nie löschen.
   ihrem Namen: klein davor (in Listen am iPhone darunter) die Eltern, die sie von den anderen unterscheiden – so wenige wie nötig,
   „…“ für ausgelassene Ebenen, der ganze Pfad im Tooltip. Welche Eltern das sind, ergibt sich allein aus dem Baum (ein Name, der
   oft vorkommt, sagt am wenigsten und fällt zuerst weg), nie aus einem Namen im Code. (umgesetzt in 3.18.466)
+  Fachliche Folge (nicht vom Nutzer): Auch eine Buchungsregel meint genau eine Kategorie – sie merkt sich deren Kennung aus
+  MoneyMoney, folgt ihr, wenn sie dort umbenannt oder verschoben wird, und bucht nie in eine von mehreren gleichen Namens: Steht in
+  einer älteren Regel nur ein Name, den mehrere tragen, oder ist ihre Kategorie gelöscht, geht die Buchung ohne Kategorie und Kontor
+  sagt es, statt zu raten. (umgesetzt in 3.18.470)
 - **Eine Kategoriengruppe gibt den Ton an** (Nutzer, 2026-12-28: „dann sollte das sich auf alle Unterkategorien beziehen und dann sollte
   ich die auch nicht mehr ändern können“): Unter Cashflow-Positionen gilt eine für die Gruppe gewählte Position für alle Kategorien
   darin, auch über deren eigene Wahl; sie sind dann gesperrt. Die Vorauswahl einer Gruppe heißt immer „Je Unterkategorie (automatisch)“.
@@ -2735,9 +2739,6 @@ Was von selbst veraltet, obwohl niemand etwas ändert – ein Chat macht es, wen
 
 ## Offen nach der Gesamtprüfung 3.18.0
 Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert – mit Empfehlung, wenn der Punkt dran ist:
-- Buchungsregel mit einer Kategorie der obersten Ebene, deren Name es weiter unten noch einmal gibt („Zinsen“ und „Objekt A › Zinsen“):
-  gespeichert wird nur der Name, das Feld zeigt danach wieder „mehrfach – bitte wählen“. Empfehlung: dann die Kennung aus MoneyMoney
-  speichern (die Brücke nimmt sie schon) und überall, wo die Regel gelesen wird, wieder in den Namen übersetzen.
 - Prüfung vor dem Update: engt untergeschobene Änderungen ein, schließt sie nicht aus; nächster Schritt wäre der Dienst selbst in
   macOS' Sandbox ohne ausgehendes Netz.
 - Filter der Internetsuche: Ziffern statt Buchstaben, rückwärts Geschriebenes und Umlaut-Schreibweisen erkennt er erst ab sechs

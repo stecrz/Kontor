@@ -2205,11 +2205,13 @@ def approve_bookings(app: "App", shown: Dict[str, dict]) -> dict:
     return {"booked": booked, "left": left, "error": why}
 
 
-def replan_waiting(app: "App", later: bool = True) -> None:
+def replan_waiting(app: "App", later: bool = True, now: bool = True) -> None:
     """The approval list planned again from the rules as they are now and the state last read (nothing is written to
     MoneyMoney): after a rule was saved -- by you or by the assistant's card -- the list is never the old one. A booking of a
     rule not confirmed carries its note, one that changed its new text, one no longer needed is gone. During a sync (planned
-    from the rules as they were): once more when it has ended."""
+    from the rules as they were): once more when it has ended. now=False: the sync itself saved the rules (a category's id
+    kept beside a rule, a category followed) -- while it runs, what it listed stands: it planned from these very rules, and
+    the state held is the one before it (what it just booked would wait again); only once it has ended."""
     if app.ledger is None or not app.store.is_open:
         return
     if app.running and later:
@@ -2223,6 +2225,8 @@ def replan_waiting(app: "App", later: bool = True) -> None:
             except Exception as e:                       # (signed out or ended meanwhile: the next sync plans it)
                 log.info("Approval list not planned again after the sync (%s)", type(e).__name__)
         threading.Thread(target=after, name="kontor-replan", daemon=True).start()
+        if not now:
+            return
     config, ledger = app.config, app.ledger
 
     def upd(cur: dict) -> None:
@@ -2290,9 +2294,45 @@ def _rules_now(cfg: dict) -> str:
     return _canon([cfg.get(k) or [] for k in RULE_SECTIONS])
 
 
-def _rule_form(section: str, d: Any) -> str:
+def _rules_as_seen(seen: Any, cfg: dict, categories: Any) -> bool:
+    """Are the rules still the ones a page was drawn from? Also where the only change since is what a sync does by itself
+    (mm_categories.follow_rules): each rule got the id of its category beside it, or followed its category renamed or moved
+    in MoneyMoney -- the page's rules, held the same way against the categories as they are, are the ones that stand.
+    Anything else changed meanwhile: no."""
+    if _canon(seen) == _rules_now(cfg):
+        return True
+    if not (isinstance(seen, list) and len(seen) == len(RULE_SECTIONS) and all(isinstance(x, list) for x in seen)):
+        return False
+    was = dict(zip(RULE_SECTIONS, copy.deepcopy(seen)))
+    return _rules_now(mm_categories.follow_rules(was, categories) or was) == _rules_now(cfg)
+
+
+def _counters_followed(d: dict, categories: Any) -> dict:
+    """Settings a page sends or was drawn from, their counter bookings held as a sync holds them (mm_categories.follow_rules:
+    each category's id beside it, its path as it is now). They are compared as a whole list (_merge3): what only a sync did to
+    them since the page was drawn is no change by another window."""
+    if not (categories and isinstance(d.get("counter_bookings"), list)):
+        return d
+    out = mm_categories.follow_rules({"counter_bookings": d["counter_bookings"]}, categories)
+    return dict(d, counter_bookings=out["counter_bookings"]) if out else d
+
+
+def _followed(section: str, rule: Any, categories: Any) -> Any:
+    """One rule as it stands once it holds the id of its category beside it (mm_categories.follow_rules: what every sync and
+    every save of the rules page does by itself) -- a copy; as given where there is nothing to follow."""
+    if not (categories and isinstance(rule, dict)):
+        return rule
+    out = mm_categories.follow_rules({section: [rule]}, categories)
+    return out[section][0] if out else rule
+
+
+def _rule_form(section: str, d: Any, categories: Any = None) -> str:
     """A rule as it means the same whichever page wrote it: without empty fields, the review mark and what the rules page fills in
-    by itself (a company's threshold 0.01, a loan's counterparty = its name, active, a liability)."""
+    by itself (a company's threshold 0.01, a loan's counterparty = its name, active, a liability). With the categories as read:
+    also whatever text it holds for its category, and with or without its id beside it (_followed) -- a rule Kontor only
+    followed since (a sync, a category renamed in MoneyMoney) is still the same rule."""
+    d = _followed(section, d, categories)
+
     def bare(v: Any) -> Any:
         if isinstance(v, dict):
             v = {k: bare(x) for k, x in v.items() if k != "review"}
@@ -2305,9 +2345,10 @@ def _rule_form(section: str, d: Any) -> str:
         if section == "companies" and d.get("threshold") == 0.01:
             d.pop("threshold")
         if section == "loans":
-            if (d.get("booking") or {}).get("counterparty") == d.get("name"):
-                d["booking"].pop("counterparty")
-                if not d["booking"]:
+            b = d.get("booking")
+            if isinstance(b, dict) and "counterparty" in b and b["counterparty"] == d.get("name"):
+                b.pop("counterparty")
+                if not b:
                     d.pop("booking")
             if d.get("active") is True:
                 d.pop("active")
@@ -2316,14 +2357,15 @@ def _rule_form(section: str, d: Any) -> str:
     return _canon(d)
 
 
-def _with_rule(cfg: dict, section: str, old: Optional[dict], new: Optional[dict]) -> dict:
-    """The configuration with one rule changed (old -> new), added (old None) or removed (new None) -- old must be there as it was."""
+def _with_rule(cfg: dict, section: str, old: Optional[dict], new: Optional[dict], categories: Any = None) -> dict:
+    """The configuration with one rule changed (old -> new), added (old None) or removed (new None) -- old must be there as it was
+    (_rule_form: with the categories as read, also where Kontor only followed its category since)."""
     if section not in RULE_SECTIONS:
         raise ValueError(tr("s_ki_regel_inzwischen"))
     cfg = copy.deepcopy(cfg)
     lst = list(cfg.get(section) or [])
     if old is not None:
-        at = next((i for i, x in enumerate(lst) if _rule_form(section, x) == _rule_form(section, old)), None)
+        at = next((i for i, x in enumerate(lst) if _rule_form(section, x, categories) == _rule_form(section, old, categories)), None)
         if at is None:                                   # changed or removed meanwhile (on the page, by another card)
             raise ValueError(tr("s_ki_regel_inzwischen"))
         if new is None:
@@ -2340,7 +2382,7 @@ def rule_preview(app: "App", section: str, old: Optional[dict], new: dict) -> di
     """A rule proposed by the assistant, checked before the card: errors in it (check_config) and what it would propose to book --
     bookings that are new or of another amount than with the rules as they are, and those no longer proposed (nothing is saved
     or written)."""
-    cfg = _with_rule(app.config, section, old, new)
+    cfg = _with_rule(app.config, section, old, new, app.categories_raw)
     merged = merged_config(dict(cfg, not_book=app.config.get("not_book") or []))
     found = check_config(app.ledger, app.categories_raw, merged) if app.ledger is not None else []
     errors = [f["text"] for f in found if f.get("severity") == "error"]
@@ -2363,9 +2405,10 @@ def rule_preview(app: "App", section: str, old: Optional[dict], new: dict) -> di
 def save_assistant_rule(app: "App", section: str, old: Optional[dict], new: dict) -> dict:
     """The assistant's rule after your click: saved marked for review -- each booking from it waits for your approval until you
     confirm the rule under Konten & Regeln. Only if the rule it changes is still as it was; never with errors."""
-    new = dict(new, review=True)
+    # (held by its category's id from the start, as a save of the rules page: what taking it back compares with)
+    new = _followed(section, dict(new, review=True), app.categories_raw)
     with RULES_LOCK:
-        cfg = _with_rule(app.config, section, old, new)
+        cfg = _with_rule(app.config, section, old, new, app.categories_raw)
         if app.ledger is not None:
             errors = [f["text"] for f in check_config(app.ledger, app.categories_raw, merged_config(cfg)) if f.get("severity") == "error"]
             if errors:
@@ -2380,9 +2423,10 @@ def save_assistant_rule(app: "App", section: str, old: Optional[dict], new: dict
 
 
 def undo_assistant_rule(app: "App", section: str, old: Optional[dict], saved: dict) -> None:
-    """The assistant's rule taken back: as before (or gone, when it was new) -- only while it is still as the card saved it."""
+    """The assistant's rule taken back: as before (or gone, when it was new) -- only while it is still as the card saved it
+    (a sync in between that only followed its category -- its id kept, a rename in MoneyMoney -- changed nothing of it)."""
     with RULES_LOCK:
-        app.save_config(_with_rule(app.config, section, saved, old))
+        app.save_config(_with_rule(app.config, section, saved, old, app.categories_raw))
     app.request_rebuild("booking rule taken back")
 
 
@@ -3012,6 +3056,7 @@ class App:
                     "uncategorized": lambda year, area: open_category_items(self, year, area) if self.ledger is not None else {},
                     "category_resolve": lambda path: mm_categories.resolve(mm_categories.index(self.categories_raw), path),
                     "category_problem": lambda path: mm_categories.assignable(mm_categories.index(self.categories_raw), path),
+                    "rule_category": lambda text: mm_categories.rule_setting(self.categories_raw, text),
                     "categories_new": lambda: [c["path"] for c in self.categories_new()],
                     "category_paths": lambda: sorted(p for p, c in mm_categories.index(self.categories_raw).items()
                                                      if mm_categories.assignable(mm_categories.index(self.categories_raw), p) is None),
@@ -3061,7 +3106,7 @@ class App:
         self.config = new
         log.info("Configuration saved (changed: %s)", ", ".join(changed) or "nothing")
         if any(k in changed for k in RULE_SECTIONS + ("counter_bookings",)):          # a rule saved: what waits for approval is planned again from it
-            replan_waiting(self)
+            replan_waiting(self, now=not getattr(self, "_by_sync", False))
         access.write_start(self.data_dir, self.config)          # what the service needs before the next sign-in
         if "ui" in changed:
             self.sync_touchid()
@@ -3078,10 +3123,12 @@ class App:
 
     def categories(self) -> List[dict]:
         out = []
+        held = mm_categories.rule_texts(self.categories_raw)        # (what a booking rule stores for the one chosen: its text, and beside it ...)
+        own = mm_categories.own_ids(self.categories_raw)            # (... its id, where it has one of its own)
         for c in self.categories_raw:
             b = c.get("budget") if isinstance(c.get("budget"), dict) else None
             out.append({"name": c.get("name"), "path": str(c.get("path") or c.get("name") or "").replace("\\", " / "),
-                        "raw": str(c.get("path") or c.get("name") or ""),
+                        "raw": str(c.get("path") or c.get("name") or ""), "id": str(c.get("uuid") or ""), "rule": held[len(out)], "keep": mm_categories.keep(own[len(out)], held[len(out)]),
                         "group": bool(c.get("group", False)), "depth": int(c.get("indentation") or 0),
                         "default": bool(c.get("default", False)), "budget": b if b and b.get("amount") else None})
         return out
@@ -3223,6 +3270,15 @@ class App:
         threading.Thread(target=work, name="kontor-cache-save", daemon=True).start()
         return True
 
+    def _save_followed(self, cfg: dict) -> None:
+        """Settings that followed MoneyMoney's categories (take_categories): saved as any other -- only that what waits for
+        approval is not planned again in the middle of the sync that reads them (replan_waiting, now=False)."""
+        self._by_sync = True
+        try:
+            self.save_config(cfg)
+        finally:
+            self._by_sync = False
+
     def take_categories(self, cats: list, read: Optional[Ledger] = None) -> bool:
         """MoneyMoney's categories as just read. True when the tree changed (one added, deleted, renamed, moved): the list the
         next read compares with is stored -- also when nothing else changed -- and what you set for a category follows it.
@@ -3232,14 +3288,21 @@ class App:
         seen there -- one it does not have, as after a restart or a list of categories that came late, by its new name)."""
         old = self.categories_raw
         if category_tree(old) == category_tree(cats):
+            with RULES_LOCK:                             # (a rule set before it kept its category's id gets it now)
+                ruled = mm_categories.follow_rules(self.config, cats)
+                if ruled is not None:
+                    self._save_followed(ruled)
             self.categories_raw = cats
             return False
         with RULES_LOCK:                                 # (settings a page saves meanwhile keep what is followed here)
             now, was = booked_sides(read, self.config), booked_sides(self.ledger, self.config)
             sides = {**{p: now[q] for p, q in category_moves(old, cats).items() if q in now}, **was}
             cfg = follow_categories(self.config, old, cats, sides)
-            if cfg is not None:
-                self.save_config(cfg)
+            # what your booking rules book into: each by the id it keeps, from this tree alone -- as often as it is seen (a
+            # save that fails further down, Kontor ending in between), never from what its old name means by now
+            ruled = mm_categories.follow_rules(cfg if cfg is not None else self.config, cats)
+            if cfg is not None or ruled is not None:
+                self._save_followed(ruled if ruled is not None else cfg)
                 log.info("Categories changed in MoneyMoney: settings followed")
             self.categories_raw = cats
         moves, taken = category_moves(old, cats), self.positions_taken()
@@ -11077,7 +11140,8 @@ def make_handler(app: App):
                         if app.DEMO:                                 # ... and what the demo keeps as it is, whatever a page shows or sends
                             own |= set(DEMO_FIXED)                   # (its pages are drawn without its folder: never "changed meanwhile")
                         try:
-                            merged = _merge3({k: v for k, v in seen.items() if k not in own}, {k: v for k, v in cfg.items() if k not in own},
+                            was, mine = _counters_followed(seen, app.categories_raw), _counters_followed(cfg, app.categories_raw)
+                            merged = _merge3({k: v for k, v in was.items() if k not in own}, {k: v for k, v in mine.items() if k not in own},
                                              {k: v for k, v in app.config.items() if k not in own})
                         except _Stale:
                             return self._json(409, {"error": tr("s_einst_inzwischen_geaendert"), "stale": True})
@@ -11147,9 +11211,12 @@ def make_handler(app: App):
                                 cfg[k] = copy.deepcopy(app.config[k])
                             else:
                                 cfg.pop(k, None)
-                    elif _canon(body["rules_seen"]) != _rules_now(app.config):
+                    elif not _rules_as_seen(body["rules_seen"], app.config, app.categories_raw):
                         return self._json(409, {"error": tr("s_regeln_inzwischen_geaendert")})     # changed meanwhile (the assistant's card): drawn anew first
                     cfg = prune_account_settings(cfg, app.ledger)        # entries of accounts deleted in MoneyMoney go
+                    # each rule's category by its id from the start -- as the next sync would hold it, so the page that saved
+                    # holds the rules as they stay (else its next save were refused as changed meanwhile)
+                    cfg = mm_categories.follow_rules(cfg, app.categories_raw) or cfg
                     findings = check_config(app.ledger, app.categories_raw, merged_config(cfg)) if app.ledger is not None else []
                     if any(f["severity"] == "error" for f in findings) and not body.get("anyway"):
                         return self._json(409, {"error": tr("s_konfiguration_hat_fehler"), "findings": findings})
@@ -12592,7 +12659,7 @@ def backup_decrypt(wrapper: dict, password: str) -> dict:
         raise ValueError(tr("s_sicherung_passwort_falsch"))
 
 
-def restored_config(current: dict, incoming: dict) -> dict:
+def restored_config(current: dict, incoming: dict, categories: Any = None) -> dict:
     """The settings of a backup as they are taken over. A backup is a file -- it may be old, changed or not Kontor's own (one
     without a password is read too, and a password proves nothing: anyone can encrypt a file). What decides whose code runs
     on this Mac, who gets in and how, and whether Kontor writes into MoneyMoney without asking never comes from the file alone:
@@ -12645,9 +12712,11 @@ def restored_config(current: dict, incoming: dict) -> dict:
         cfg["dry_run"] = True
     if cfg.get("dry_run", True) is not True:             # booking without asking stays on: nothing of the file books by itself
         for sec in RULE_SECTIONS:
-            have = {_rule_form(sec, r) for r in current.get(sec) or [] if isinstance(r, dict) and r.get("review") is not True}    # (one still to confirm here stays so)
+            # (categories: a rule of the file that holds its category in another form -- a backup from before Kontor kept its id, or
+            # the category renamed since -- is the same rule, not a new one)
+            have = {_rule_form(sec, r, categories) for r in current.get(sec) or [] if isinstance(r, dict) and r.get("review") is not True}    # (one still to confirm here stays so)
             for r in cfg.get(sec) if isinstance(cfg.get(sec), list) else []:
-                if isinstance(r, dict) and _rule_form(sec, r) not in have:
+                if isinstance(r, dict) and _rule_form(sec, r, categories) not in have:
                     r["review"] = True
     # what you turned down here stays so where Kontor books without asking; what you deleted in MoneyMoney always (a backup from
     # before that knows nothing of it, and Kontor would propose it again)
@@ -13025,7 +13094,7 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
         if got is not None and isinstance(v, (list, dict)) and not isinstance(got, type(v)):
             raise ValueError(tr("s_sicherung_teil_form") % ("%s (%s)" % (tr("s_teil_einstellungen"), k)))
     old_cfg = copy.deepcopy(app.config)
-    cfg = restored_config(app.config, backup["config"])
+    cfg = restored_config(app.config, backup["config"], app.categories_raw)
     merged_config(cfg)                                   # (as it is saved below: whatever it cannot shape stops here)
     names = [tr("s_teil_einstellungen")]
     back: List[Callable[[], Any]] = []
@@ -13110,7 +13179,7 @@ def restore_backup(app: "App", backup: dict, with_receipts: bool = True) -> List
         back.append(settings_back)
         with RULES_LOCK:                                 # (made anew from the settings as they are now: what was saved meanwhile and stays as set here is not lost)
             old_cfg, as_saved = copy.deepcopy(app.config), app.store.read_raw("config.json")
-            app.save_config(restored_config(app.config, backup["config"]))
+            app.save_config(restored_config(app.config, backup["config"], app.categories_raw))
     except Exception:
         for undo in reversed(back):
             try:

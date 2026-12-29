@@ -1566,14 +1566,35 @@ class WhereItLies(unittest.TestCase):
 
     @staticmethod
     def rule_values(tree):
-        """What a booking rule could hold for this tree: every category by its whole path (as stored, and as typed), every name
-        alone, and what is not there."""
+        """What a booking rule could hold for this tree, each as [its text, what is kept beside it]: every category by its whole
+        path (as stored -- at the top with the sign before it --, and as typed), every name alone, what is not there; and with an
+        id kept for that text (mm_categories.keep): its own, another one's (the id says which), one that is gone (then only its
+        whole path counts) -- or an id kept for another text, or without one (neither counts: read by the text)."""
         deep = [p for p in tree if " / " in p][:6]
-        return ([p.replace(" / ", "\\") for p in tree] + sorted({p.split(" / ")[-1] for p in tree}) + deep + [p.replace(" / ", " › ") for p in deep]
-                + ["Gibt es nicht", "Muster GbR\\Gibt es nicht", ""])
+        texts = ([p.replace(" / ", "\\") for p in tree] + ["\\" + p for p in tree if " / " not in p] + sorted({p.split(" / ")[-1] for p in tree}) + deep
+                 + [p.replace(" / ", " › ") for p in deep] + ["Gibt es nicht", "Muster GbR\\Gibt es nicht", ""])
+        keep = lambda uid, text: "%s|%s" % (uid, text)
+        with_id = ([[texts[i % len(texts)], keep("u-%d" % i, texts[i % len(texts)])] for i in range(len(tree))] + [[t, keep("u-gone", t)] for t in texts[:len(tree) + 3] if t]
+                   + [["Gibt es nicht", keep("u-0", "Gibt es nicht")], ["", "u-0|"]])
+        stale = [[texts[(i + 1) % len(texts)], keep("u-%d" % i, texts[i % len(texts)])] for i in range(min(len(tree), 8))] + [[texts[i % len(texts)], "u-%d" % i] for i in range(min(len(tree), 8))]
+        return [[t, ""] for t in texts] + with_id + stale
 
-    def run_rule_js(self, trees):
-        """catFind, catSet and catOptions (web/app.js) in node: per [tree, values] what each value is found as and the choice it makes."""
+    @staticmethod
+    def cats_of(tree):
+        """A list of paths ("A / B") as the categories Kontor holds once read from MoneyMoney (what has others below it is a folder)."""
+        return [{"name": p.split(" / ")[-1], "path": p.replace(" / ", "\\"), "group": any(o.startswith(p + " / ") for o in tree), "uuid": "u-%d" % i} for i, p in enumerate(tree)]
+
+    @staticmethod
+    def as_served(cats):
+        """The categories as the service gives them to the page (App.categories: /api/categories)."""
+        import types
+        import service
+        return service.App.categories(types.SimpleNamespace(categories_raw=cats))
+
+    def run_rule_js(self, trees, shown=True):
+        """catFind, catSet and catOptions (web/app.js) in node, on the categories as the service serves them: per [categories,
+        values ([text, id] each)] which category each value is found as (its place in the list; many: how many it could be) and
+        -- shown -- the field and the choice it makes."""
         node = shutil.which("node")
         if not node:
             self.skipTest("node not installed")
@@ -1582,36 +1603,75 @@ class WhereItLies(unittest.TestCase):
         c, d = src.index("const mmEdge = c =>"), src.index("// one interest rate as typed")
         js = ("const esc = s => String(s == null ? '' : s).replace(/[&<>\"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;'}[c]));\nconst S = {KATS: []};\n"
               "const t = (k, ...a) => k + '(' + a.join('|') + ')';\n" + src[a:b] + "\n" + src[c:d]
-              + "\nconsole.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0, 'utf8')).map(([tree, values]) => {"
-              "\n  S.KATS = tree.map(path => ({path, name: path.split(' / ').pop(), raw: path.split(' / ').join('\\\\'), group: tree.some(o => o.startsWith(path + ' / ')), default: false}));"
-              "\n  return {short: tree.map(p => katShort(p)), rules: values.map(v => ({find: catFind(v), set: catSet(v), options: catOptions(v)}))}; })));")
-        got = subprocess.run([node, "-e", js], input=json.dumps(trees), capture_output=True, text=True, timeout=300)
+              + "\nconst SHOWN = %s;" % json.dumps(bool(shown))
+              + "\nconsole.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0, 'utf8')).map(([kats, values]) => {"
+              "\n  S.KATS = kats.map((k, i) => Object.assign({}, k, {path: String(i)}));"          # (which one: its place in the list)
+              "\n  const found = values.map(([v, u]) => { const f = catFind(v, u); return {path: f.path, many: f.many}; });"
+              "\n  S.KATS = kats;"
+              "\n  return {short: SHOWN ? kats.map(k => katShort(k.path)) : [], loan: LOAN_CATS,"
+              "\n    rules: values.map(([v, u], i) => Object.assign({find: found[i]}, SHOWN ? {set: catSet(v), options: catOptions(v, u)} : {}))}; })));")
+        got = subprocess.run([node, "-e", js], input=json.dumps([[self.as_served(cats), values] for cats, values in trees]), capture_output=True, text=True, timeout=300)
         self.assertEqual(got.returncode, 0, got.stderr[-800:])
         return json.loads(got.stdout)
 
+    def check_found(self, cats, values, got):
+        """The page reads a rule's category exactly as the service does (catFind <-> mm_categories.meant): the same one category
+        of the tree, or none with the same count of those it could be -- so the field never shows another one than is booked into."""
+        import mm_categories as M
+        self.assertEqual(got["loan"], M.LOAN_CATEGORIES)          # (what a loan books into while nothing is set: the page shows the same)
+        for (v, u), g in zip(values, got["rules"]):
+            c, n = M.meant(cats, v, M.kept(v, u))
+            self.assertEqual((g["find"]["path"], g["find"]["many"]), ("" if c is None else str(next(i for i, x in enumerate(cats) if x is c)), n), (v, u, [x["path"] for x in cats]))
+
     def check_rule(self, tree, values, got):
-        """The category a booking rule holds, as its field shows it: a whole path is that category, a name alone the one category
-        that has it -- never one of several of the name, never a folder --, each entry of the choice reads like no other and holds
-        the whole path, and what is stored stays as it is until another one is chosen (what cannot be told: an entry of its own)."""
+        """The category a booking rule holds, as its field shows it: the one the service reads from it (check_found) -- never one
+        of several of the name, never a folder --, each entry of the choice reads like no other and stores that one
+        category's whole path, with its id; what is stored stays as it is until another one is chosen (what cannot be told: an entry of
+        its own)."""
+        import mm_categories as M
+        cats = self.cats_of(tree)
+        self.check_found(cats, values, got)
         leaves = [p for p in tree if not any(o.startswith(p + " / ") for o in tree)]
         short, raw = dict(zip(tree, got["short"])), lambda p: p.replace(" / ", "\\")
+        held = lambda p: raw(p) if " / " in p else "\\" + p                                   # (what the choice stores for an entry)
+        uid = {p: "u-%d" % i for i, p in enumerate(tree)}
         self.assertEqual(len({short[p] for p in leaves}), len(leaves), "two entries of the choice read the same")
-        for v, g in zip(values, got["rules"]):
-            named = [p for p in leaves if p.split(" / ")[-1] == v]
-            want = (named[0] if len(named) == 1 else "") if named else next((p for p in leaves if v in (raw(p), p, p.replace(" / ", " › "))), "")
-            self.assertEqual((g["find"]["path"], g["find"]["many"]), (want, len(named) or (1 if want else 0)), (v, tree))
-            opts = [(html.unescape(x), bool(sel), html.unescape(label)) for x, sel, label in re.findall(r'<option value="([^"]*)" ?(selected)?>([^<]*)</option>', g["options"])]
-            self.assertEqual(opts[0], ("", False, "keine_2()"))
-            # (the one it holds keeps what is stored as its value: saved untouched, the rule stays as it was)
-            self.assertEqual([(x, label) for x, _, label in opts[1:1 + len(leaves)]], [(v if p == want else raw(p), short[p]) for p in leaves], v)
-            chosen = [(x, label) for x, sel, label in opts if sel]
+        def said(v, u):
+            """What a rule's setting means in this tree, by the rules themselves: (its path, how many it could be)."""
+            hid, _, for_text = u.partition("|")
+            here = [p for p in leaves if "\\" in v and raw(p) == "\\".join(x for x in v.split("\\") if x)]      # (at the very place a whole path names)
+            if v and hid and for_text == v:              # the id kept for this very text: that category -- gone, only one at that place
+                hits = [p for p in leaves if uid[p] == hid] or here
+            else:                                        # the text alone: an id, a whole path, a name (all that have it), Kontor's writings
+                hits = ([p for p in leaves if uid[p] == v] or here or [p for p in leaves if p.split(" / ")[-1] == v]
+                        or [p for p in leaves if v in (p, p.replace(" / ", " › "))])
+            return (hits[0] if len(hits) == 1 else ""), len(hits)
+        for (v, u), g in zip(values, got["rules"]):
+            c, many = M.meant(cats, v, M.kept(v, u))
+            want = c["path"].replace("\\", " / ") if c is not None else ""
+            self.assertTrue(not want or want in leaves, v)
+            self.assertEqual((want, many), said(v, u), (v, u, tree))
+            first, rest = g["options"].split("</option>", 1)
+            self.assertEqual(first, '<option value="">keine_2()')
+            opts = [(html.unescape(x), html.unescape(i), bool(sel), html.unescape(label)) for x, i, _t, sel, label in
+                    re.findall(r'<option value="([^"]*)" data-id="([^"]*)"( title="[^"]*")?( selected)?>([^<]*)</option>', rest)]
+            self.assertEqual(len(opts), rest.count("<option"))
+            # (the one it holds keeps what is stored -- its text and its id: saved untouched, the rule stays as it was)
+            self.assertEqual([(x, i, label) for x, i, _, label in opts[:len(leaves)]], [((v, u) if p == want else (held(p), M.keep(uid[p], held(p)))) + (short[p],) for p in leaves], v)       # (cats_of: each has an id of its own)
+            chosen = [(x, i, label) for x, i, sel, label in opts if sel]
+            levels = [x.strip() for x in v.split("\\") if x.strip()]
+            plain = " › ".join(levels).replace(" / ", " › ")                                 # (catPlain: as text, Kontor's way)
+            brief = ("… › " if len(levels) > 1 else "") + (levels[-1] if levels else "")       # (catBrief: the notice stays readable in a narrow field)
             if not v:
-                self.assertEqual((chosen, len(opts)), ([], 1 + len(leaves)))
+                self.assertEqual((chosen, len(opts)), ([], len(leaves)))
             elif want:
-                self.assertEqual((chosen, len(opts)), ([(v, short[want])], 1 + len(leaves)), v)
+                self.assertEqual((chosen, len(opts)), ([(v, u, short[want])], len(leaves)), v)
             else:
-                self.assertEqual((chosen, len(opts)), ([(v, "%s(%s)" % ("0_mehrfach" if len(named) > 1 else "0_nicht_in_moneymoney", v))], 2 + len(leaves)), v)
-            self.assertEqual("0_mehrfach(" in g["set"], len(named) > 1, v)
+                self.assertEqual((chosen, len(opts)), ([(v, u, "%s(%s)" % ("0_mehrfach" if many > 1 else "0_nicht_in_moneymoney", brief))], 1 + len(leaves)), v)
+                self.assertEqual(html.unescape(re.findall(r' title="([^"]*)" selected>', rest)[0]), plain, v)      # (the whole of it: its title)
+            self.assertEqual("0_mehrfach(" in g["set"], M.meant(cats, v)[1] > 1, v)
+            for p in leaves:                                  # whatever the choice stores for an entry is read back as that entry -- with its id and without
+                self.assertEqual((M.meant(cats, held(p), uid[p])[0]["path"], M.meant(cats, held(p))[0]["path"], M.rule_text(M.meant(cats, held(p))[0], cats)), (raw(p), raw(p), held(p)), p)
 
     def test_a_name_never_stands_alone(self):
         tree = ["Muster GbR", "Muster GbR / Einnahmen", "Muster GbR / Ausgaben", "Muster GbR / Ausgaben / Zinsen",
@@ -1632,14 +1692,61 @@ class WhereItLies(unittest.TestCase):
         self.assertEqual(len(set(short.values())), len(tree), "no two read the same")
         # what a booking rule holds: "Zinsen" alone is none of the three -- the whole path is the one, a name only one has too
         values = self.rule_values(tree)
-        rules, = self.run_rule_js([[tree, values]])
+        rules, = self.run_rule_js([[self.cats_of(tree), values]])
         self.check_rule(tree, values, rules)
-        found = {v: g["find"]["path"] for v, g in zip(values, rules["rules"])}
-        self.assertEqual((found["Zinsen"], found["Miete"], found["Gehalt"], found["Muster GbR\\Objekt A\\Ausgaben\\Zinsen"], found["Umbuchung"], found["Objekt A"], found["Gibt es nicht"]),
-                         ("", "", "Privat / Einnahmen / Gehalt", "Muster GbR / Objekt A / Ausgaben / Zinsen", "Umbuchung", "", ""))
-        said = {v: g["set"] for v, g in zip(values, rules["rules"])}
+        found = {v: tree[int(g["find"]["path"])] if g["find"]["path"] else "" for (v, u), g in zip(values, rules["rules"]) if not u}        # (found: its place in the list)
+        self.assertEqual((found["Zinsen"], found["Miete"], found["Gehalt"], found["Muster GbR\\Objekt A\\Ausgaben\\Zinsen"], found["Umbuchung"], found["\\Umbuchung"], found["Objekt A"], found["Gibt es nicht"]),
+                         ("", "", "Privat / Einnahmen / Gehalt", "Muster GbR / Objekt A / Ausgaben / Zinsen", "Umbuchung", "Umbuchung", "", ""))
+        # one at the top whose name others have too: its name alone means them all -- the choice stores it with the sign before it
+        more = tree + ["Zinsen"]
+        top, = self.run_rule_js([[self.cats_of(more), self.rule_values(more)]])
+        self.check_rule(more, self.rule_values(more), top)
+        at = {v: g["find"] for (v, u), g in zip(self.rule_values(more), top["rules"]) if not u}
+        self.assertEqual((at["Zinsen"], at["\\Zinsen"]), ({"path": "", "many": 4}, {"path": str(len(tree)), "many": 1}))
+        said = {v: g["set"] for (v, u), g in zip(values, rules["rules"]) if not u}
         self.assertEqual((said["Zinsen"], said["Gibt es nicht"]), ("0_mehrfach(Zinsen)", "Gibt es nicht"))
         self.assertIn('<span class="cp-n">Gehalt</span>', said["Gehalt"])
+
+    def test_the_page_reads_a_rules_category_as_the_service_does(self):
+        """Any tree MoneyMoney could hold (the same names below every folder, twice in one folder, a folder named like a category,
+        Kontor's marks within names, rows without an id) and every way a rule could name a category in it: the page finds exactly
+        the category the service books into -- or none, with the same count. Before, each read it its own way."""
+        fixed = [[("Muster GbR", 0, True, "u-g"), ("Objekt A", 1, True, "u-a"), ("Zinsen", 2, False, "u-az"), ("Objekt B", 1, True, "u-b"), ("Zinsen", 2, False, "u-bz"),
+                  ("Zinsen", 0, False, "u-z"), ("Steuern / Abgaben", 0, False, "u-s"), ("Steuern", 0, True, "u-f"), ("Abgaben", 1, False, "u-fa"), ("Haus › Hof", 0, True, "u-h"),
+                  ("Zins / Gebühr", 1, False, "u-zg"), ("Zins / Gebühr", 1, False, "u-zh"), ("Tilgung", 0, True, "u-t"), ("Tilgung", 1, False, "")]]
+        # (two that share an id -- MoneyMoney has no such, a list from elsewhere might: neither is kept by it)
+        fixed.append([("Haus", 0, True, "u-h"), ("Zinsen", 1, False, "u-same"), ("Miete", 1, False, "u-same"), ("Zinsen", 0, False, "u-z"), ("Hof", 0, True, "u-z")])
+        worlds = [(0, F.category_tree(rows)) for rows in fixed]
+        self.assertEqual([k["keep"] for k in self.as_served(worlds[-1][1])], ["", "", "", "", ""])          # ("Zinsen" at the top shares its id with a folder)
+        # names nobody would choose but MoneyMoney would take: blanks of every kind at their ends (the page cuts them as the
+        # service does), nothing but Kontor's marks, what looks like an id or like nothing; ids shared or missing
+        odd = ["Zinsen", "zinsen", " Zinsen", "Zinsen ", "Miete", "A", "B", "A|B", "u-3", "u-1|Zinsen", "/", " / ", "A / B", "A/B", "/A", "A/", "\u203a", "A \u203a B",
+               "A\u203aB", "\u2215", "A \u2215 B", "\u02c3", " ", "\u00a0Zinsen", "Zinsen\ufeff", "Zinsen\x1f", "Zinsen\u0085", "A  /  B", "A /B", "A\tB", "A / B / C",
+               "Umbuchung", "0", "null", "undefined"]
+        for seed in F.fuzz_seeds("Regelkategorie: Seite wie Dienst"):
+            worlds.append((seed, F.category_tree(F.category_rows(random.Random(seed)))))
+            if seed % 3 == 0:
+                rnd = random.Random(seed)
+                rows = [(n, d, g, rnd.choice(["u-1", "u-3", "", u])) if rnd.random() < 0.1 else (n, d, g, u) for n, d, g, u in F.category_rows(rnd, odd, most=14)]
+                worlds.append((-seed - 1, F.category_tree(rows)))
+        def pairs(seed, cats):                       # each writing alone, with the id of some category (its own or not), with one that is gone
+            rnd, ids = random.Random(seed), [c["uuid"] for c in cats if c["uuid"]] or [""]
+            texts = F.category_writings(cats)
+            if seed < 0:                             # (an odd world: every odd name as a text too, alone and as a path)
+                texts = list(dict.fromkeys(texts + odd + ["\\" + n for n in odd] + [n + "\\" + m for n in odd[:8] for m in odd[:8]]))
+            return ([[t, ""] for t in texts] + [[t, M.keep(rnd.choice(ids), t)] for t in texts] + [[t, M.keep("u-gone", t)] for t in texts[::3]]
+                    + [[M.rule_texts(cats)[i], M.keep(c["uuid"], M.rule_texts(cats)[i])] for i, c in enumerate(cats)]
+                    + [[t, M.keep(rnd.choice(ids), rnd.choice(texts))] for t in texts[::2]] + [[t, rnd.choice(ids)] for t in texts[::4]])      # (kept for another text, or without one: neither counts)
+        import mm_categories as M
+        got = self.run_rule_js([[cats, pairs(seed, cats)] for seed, cats in worlds], shown=False)
+        for (seed, cats), g in zip(worlds, got):
+            with self.subTest(seed=seed), F.case(seed):
+                self.check_found(cats, pairs(seed, cats), g)
+                # (what the service hands the page to store for a choice: rule_text, for each that takes a booking)
+                self.assertEqual([k["rule"] for k in self.as_served(cats)], M.rule_texts(cats))
+                # (... and its id only where no other row has it: the page keeps a category by nothing else)
+                self.assertEqual([k["keep"] for k in self.as_served(cats)], [M.keep(c["uuid"], r) if r and c["uuid"] and sum(1 for x in cats if x["uuid"] == c["uuid"]) == 1 else ""
+                                                                              for c, r in zip(cats, M.rule_texts(cats))])
 
     def test_names_with_signs_and_the_same_tree_in_any_order(self):
         tree = ["A & B", "A & B / <i>", "A & B / <i> / \"x\"", "C / <i> / \"x\"", "C / <i>", "C", "Ä/Ö", "Ä/Ö / Kauf/Verkauf", "C / Kauf/Verkauf"]
@@ -1659,7 +1766,7 @@ class WhereItLies(unittest.TestCase):
             tree = sorted(tree)
             rnd.shuffle(tree)
             trees.append((seed, tree))
-        ruled = self.run_rule_js([[t, self.rule_values(t)] for _, t in trees])
+        ruled = self.run_rule_js([[self.cats_of(t), self.rule_values(t)] for _, t in trees])
         for (seed, tree), got, rules in zip(trees, self.run_js([t for _, t in trees]), ruled):
             with self.subTest(seed=seed), F.case(seed):
                 self.check(tree, got)

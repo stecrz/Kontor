@@ -4997,7 +4997,22 @@ class Assistant:
             if not math.isfinite(p) or not -10 <= p <= 30:
                 raise ToolError("rates.percent: the yearly interest in percent (e.g. 3.5), from -10 to 30")
             return p
-        leaf = lambda c: str(c).replace("\\", " / ").split(" / ")[-1].strip() if c else None
+
+        def booked(c: Any) -> Tuple[Optional[str], Optional[str]]:
+            """The category a rule books into, as the settings hold it: the text that says the one category meant and its id
+            (mm_categories.rule_setting) -- one that is not in MoneyMoney, a folder, or a name several have is refused with
+            those it could be (never one of them)."""
+            text = str(c or "").strip()
+            every = self.hooks.get("category_paths", list)()
+            if not text or "rule_category" not in self.hooks or not every:      # (no tree read yet: as given)
+                return text.replace(" / ", "\\") or None, None
+            held, uid, many = self.hooks["rule_category"](text)
+            if not held:
+                last = norm_cat(text).split(" / ")[-1].lower()
+                near = [p if " / " in p else "\\" + p for p in every if last and last in p.lower()][:12]      # (at the top: said with "\" before it)
+                raise ToolError("category %r: %s%s" % (text, "several have that name -- give the whole path" if many > 1 else "not a category in MoneyMoney (a folder takes no booking)",
+                                                       ": " + "; ".join(near) if near else ""))
+            return held, uid or None
         area_names = ds.get("area_names") or {}
         # which rule it changes
         old = None
@@ -5060,7 +5075,10 @@ class Assistant:
                 bk = dict(new.get("booking") or {})
                 for k_in, k_out in (("counterparty", "counterparty"), ("category_repayment", "category_repayment"), ("category_interest", "category_interest")):
                     if k_in in f:
-                        bk[k_out] = str(f[k_in])[:80] if k_in == "counterparty" else leaf(f[k_in])
+                        if k_in == "counterparty":
+                            bk[k_out] = str(f[k_in])[:80]
+                        else:
+                            bk[k_out], bk[k_out + "_id"] = booked(f[k_in])
                 new["booking"] = bk
                 if "active" in f:
                     new["active"] = yes(f["active"], "active")
@@ -5094,7 +5112,11 @@ class Assistant:
                 if "from" in f:
                     new["from_date"] = "all" if f["from"] == "all" else day(f["from"], "from")
                 if "category" in f:
-                    new["category"] = leaf(f["category"]) or ""
+                    held, uid = booked(f["category"])
+                    new["category"] = held or ""
+                    new.pop("category_id", None)
+                    if uid:
+                        new["category_id"] = uid
                 if not (new.get("a") and new.get("b")) or str(new["a"]).split("|")[0].strip() == str(new["b"]).split("|")[0].strip():
                     raise ToolError("a mirror needs two different accounts: account_a and account_b")
                 if action == "add" and any({str(x.get("a")).split("|")[0].strip(), str(x.get("b")).split("|")[0].strip()} ==
@@ -8561,6 +8583,8 @@ def _rule_rows(section: str, old: Optional[dict], new: dict, named: Callable[[An
             return str(area_names.get(str(v), v))
         if path == "interest.rate_list":
             return "; ".join("%s: %s %%" % (r.get("from_date"), _percent_text(r.get("percent"))) for r in v if isinstance(r, dict))
+        if path in ("booking.category_repayment", "booking.category_interest", "category") and isinstance(v, str):
+            return " › ".join(x for x in v.split("\\") if x.strip()) or v          # (stored as MoneyMoney's path, "\Name" at the top: shown as Kontor writes one)
         if isinstance(v, bool):
             return tr("ja") if v else tr("nein")
         if isinstance(v, list):

@@ -7342,7 +7342,7 @@ function bkGroupRow(g, {pick, ed, cols, made}) {
   const sum = Math.round(of.reduce((a, r) => a + r.b * 100, 0)) / 100, days = g.rows.map(r => r.v.date).sort(), from = days[0], to = days[days.length - 1];
   const kinds = [...new Set(g.rows.map(r => bkKind(r.v.kind)))].sort((a, b) => (a === bkKind('interest')) - (b === bkKind('interest'))), count = on.length && on.length < g.rows.length ? t('bk_gruppe_von', on.length, g.rows.length) : t('bk_gruppe', g.rows.length);
   const sums = kinds.length > 1 ? kinds.map(k => `<span class="nowrap">${esc(k)} ${F(Math.round(of.filter(r => bkKind(r.v.kind) === k).reduce((a, r) => a + r.b * 100, 0)) / 100)}</span>`).join(' · ') : '';
-  const cats = [...new Set(g.rows.map(r => r.v.category).filter(Boolean))], about = [esc(v.rule || ''), ...cats.map(catSet)].filter(Boolean).join(' · '), pill = g.rows.some(r => r.v.note) ? ` <span class="pill warn">${t('bk_pruefen')}</span>` : '';
+  const cats = [...new Map(g.rows.filter(r => r.v.category).map(r => [r.v.category + '\n' + (r.v.category_id || ''), r.v])).values()], about = [esc(v.rule || ''), ...cats.map(x => catSet(x.category, x.category_id))].filter(Boolean).join(' · '), pill = g.rows.some(r => r.v.note) ? ` <span class="pill warn">${t('bk_pruefen')}</span>` : '';
   const disc = `<button class="disc" aria-expanded="${open}" title="${esc(t(open ? 'cf_zuklappen' : 'cf_aufklappen'))}" aria-label="${esc(name + ', ' + count)}">${open ? '▾' : '▸'}</button>`;
   const when = made ? g.rows.map(r => r.v.created || '').sort() : [], last = when[when.length - 1] || '', mixed = when[0] !== last;          // (made at different times: the last)
   const box = pick ? `<td class="c"><input type="checkbox" class="bk-gon" title="${esc(t('bk_gruppe_on_tip'))}" aria-label="${esc(name + ', ' + count)}"></td>` : '', sign = sum < 0 ? 'neg' : 'pos';
@@ -7361,7 +7361,7 @@ const bkSpan = (a, b) => a === b ? FDS(a) : `<span class="nowrap">${String(a).sl
 function bkTwo(g, what, sum, sign, day, v, category = '', acts = '', more = '') {
   const kind = esc(bkKind(v.kind) || '');
   return g.key ? bkLine1(`${day} · ${kind}${more ? ` · <span class="small muted nowrap">${more}</span>` : ''}`, sum, sign) + bkLine2([what], acts)
-    : bkLine1(what, sum, sign) + bkLine2([day, esc(acctShort(v.account_name || v.account, v.account_id)), kind, category ? catSet(category) : '', more], acts);
+    : bkLine1(what, sum, sign) + bkLine2([day, esc(acctShort(v.account_name || v.account, v.account_id)), kind, category ? catSet(category, v.category_id) : '', more], acts);
 }
 function vBuchungen(runs) {
   BOOK.runs = runs;
@@ -7410,7 +7410,7 @@ function vBuchungen(runs) {
             // (the iPhone, still to decide: the category it gets as well. In a group the account, rule and categories stand above)
             + (slim ? `<td data-ex="bookings.list.text">${bkTwo(g, what, sum, sign, day, v, ed ? v.category : '', acts ? `<span class="bk-acts">${acts}</span>` : '')}${note}</td></tr>`
               : `<td style="white-space:nowrap">${day}</td><td class="bk-acct">${g.key ? '' : acctCell(v.account_name || v.account, v.account_id)}</td><td class="bk-art">${esc(bkKind(v.kind))}</td><td class="num ${sign}">${sum}</td>`
-                + `<td data-ex="bookings.list.text"${g.key ? ` title="${esc([v.rule, CP(catFind(v.category).path || v.category)].filter(Boolean).join(' · '))}"` : ''}>${what}${g.key ? '' : `<div class="small muted">${esc(v.rule || '')}${v.category ? ' · ' + catSet(v.category) : ''}</div>`}${note}</td>` + (ed ? `<td class="nowrap">${acts}</td>` : '') + `</tr>`);
+                + `<td data-ex="bookings.list.text"${g.key ? ` title="${esc([v.rule, (f => f.path ? CP(f.path) : catPlain(v.category))(catFind(v.category, v.category_id))].filter(Boolean).join(' · '))}"` : ''}>${what}${g.key ? '' : `<div class="small muted">${esc(v.rule || '')}${v.category ? ' · ' + catSet(v.category, v.category_id) : ''}</div>`}${note}</td>` + (ed ? `<td class="nowrap">${acts}</td>` : '') + `</tr>`);
         }).join('')).join('') + '</tbody></table></div>';
       if (l.dry_run && l.proposals.some(v => !v.key)) h += `<div class="note">${t('einmal_sync_fuer_auswahl')}</div>`;
     } else h += `<div class="note" data-ex="bookings.list">${t('keine_buchungen_noetig')}</div>`;
@@ -12111,7 +12111,7 @@ function mirrorRow(m) {
     + f(t('gk_konto_a'), 'h_gk_konto', acctPick('g-a', m.a, pick, t('konto_waehlen')))
     + f(t('gk_konto_b'), 'h_gk_konto', acctPick('g-b', m.b, pick, t('konto_waehlen')))
     + f(t('co_rueck'), 'h_gk_rueck', backField(m.from_date, 'rueck_alles_spiegel'))
-    + f(t('kategorie'), 'h_gk_kat', `<select class="g-kat">${catOptions(m.category)}</select>`)
+    + f(t('kategorie'), 'h_gk_kat', `<select class="g-kat">${catOptions(m.category, m.category_id)}</select>`)
     + `</div>`, !!m.review, '', 'gk-row');
 }
 // a counter booking: the payments of one account with the other side's IBANs -> the opposite amount into an offline account,
@@ -12126,7 +12126,7 @@ function counterForm(c, i) {
     + f(t('gb_richtung'), 'h_gb_richtung', `<select class="b-richtung">${[['both', t('gb_r_both')], ['in', t('gb_r_in')], ['out', t('gb_r_out')]].map(([x, l]) => `<option value="${x}"${x === d ? ' selected' : ''}>${l}</option>`).join('')}</select>`)
     + f(t('gb_ziel'), 'h_gb_ziel', acctPick('b-ziel', c.target, onlyManual, t('waehlen')))
     + f(t('co_rueck'), 'h_gb_rueck', backField(c.from_date, 'rueck_alles_gb'))
-    + f(t('kategorie'), 'h_gb_kat', `<select class="b-kat">${catOptions(c.category)}</select>`)
+    + f(t('kategorie'), 'h_gb_kat', `<select class="b-kat">${catOptions(c.category, c.category_id)}</select>`)
     + `</div>`, !!c.review, '');
 }
 const ibansIn = v => String(v || '').split(/[;,\n]/).map(x => x.replace(/\s+/g, '').toUpperCase()).filter(Boolean);
@@ -12420,6 +12420,8 @@ const loanMore = l => { const more = (l.source_accounts || []).slice(1).map(r =>
 function loanForm(l, i) {
   const z = l.interest || {}, b = l.booking || {}, e = l.detection || {};
   const satz = (z.rate_list || []).map(s => `${s.from_date}: ${s.percent}`).join('; ');
+  // (a rule that says nothing of a category books into the one named so -- shown as the service reads it; a new form: none)
+  const own = k => b[k] === undefined && !l._new ? LOAN_CATS[k] : b[k];
   const f = (label, key, ctl, cls = '') => `<label class="${cls}">${label}${hq(key)}</label><div class="${cls}">${ctl}</div>`;
   const g = title => `<div class="fg full">${title}</div>`;
   return ruleShell(i, l.name, refName(l.loan_account), l.active !== false, l._new, `<div class="form${z.rate_list ? '' : ' no-zins'}">`
@@ -12441,31 +12443,65 @@ function loanForm(l, i) {
     + g(t('fg_buchung'))
     + f(t('l_ab'), 'h_l_ab', `<input type="date" class="f-ab" value="${esc(l.from_date || '')}">`)
     + f(t('gegenpartei'), 'h_l_gp', `<input type="text" class="f-gp" value="${esc(b.counterparty && b.counterparty !== l.name ? b.counterparty : '')}" placeholder="${esc(l.name || '')}">`)
-    + f(t('kategorie_tilgung'), 'h_l_kt', `<select class="f-kt">${catOptions(b.category_repayment)}</select>`)
-    + f(t('kategorie_zinsen'), 'h_l_kz', `<select class="f-kz">${catOptions(b.category_interest)}</select>`, 'zo')
+    + f(t('kategorie_tilgung'), 'h_l_kt', `<select class="f-kt">${catOptions(own('category_repayment'), b.category_repayment_id)}</select>`)
+    + f(t('kategorie_zinsen'), 'h_l_kz', `<select class="f-kz">${catOptions(own('category_interest'), b.category_interest_id)}</select>`, 'zo')
     + `</div>`, !!l.review, loanRest(l));
 }
 // a category's name as Kontor reads it from MoneyMoney (mm_bridge.as_read): a slash with a space or a name's edge on both sides, and
 // "\u203a", as look-alikes -- a rule set before (its name as MoneyMoney writes it) still finds its category, and takes it over at the next save
-const mmEdge = c => c === undefined || c === '\\' || /\s/.test(c);
+// (a blank is what Python's \s and str.strip() take for one -- the service decides what a setting means, the page cuts the same)
+const mmEdge = c => c === undefined || c === '\\' || PY_BLANK.test(c), PY_S = '[\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]', PY_BLANK = new RegExp(PY_S), PY_ENDS = new RegExp(`^${PY_S}+|${PY_S}+$`, 'g'), PY_LEVELS = new RegExp(`${PY_S}*\\\\${PY_S}*|${PY_S}+/${PY_S}+|${PY_S}*\u203a${PY_S}*`), pyStrip = s => String(s == null ? '' : s).replace(PY_ENDS, '');
 const mmRead = s => String(s || '').replace(/\//g, (m, i, all) => mmEdge(all[i - 1]) && mmEdge(all[i + 1]) ? '\u2215' : m).replace(/\u203a/g, '\u02c3');
-// the category a rule holds ("A\\B"; a name alone, set before), read as the service reads it (mm_categories.booking_category: a
-// name first, then a path): {path, many: how many it could be} -- one of several of a name is never shown as the one (MoneyMoney
-// takes any of them for a name alone), a folder takes no booking
-function catFind(set) {
-  const ks = (S.KATS || []).filter(k => !k.default && !k.group), own = String(set || ''), read = mmRead(own);
-  const by = ks.filter(k => k.name === own || k.name === read);
-  if (by.length) return {path: by.length === 1 ? by[0].path : '', many: by.length};
-  const path = own.split(/\\| \/ | › /).map(x => x.trim()).filter(Boolean).join(' / '), hit = ks.find(k => k.raw === own) || ks.find(k => k.path === path || mmRead(k.raw) === read);
-  return {path: hit ? hit.path : '', many: hit ? 1 : 0};
+// the category a rule holds, read exactly as the service reads it (mm_categories.meant, step by step -- a test holds the two
+// together). With the id the rule keeps beside it (held: "<id>|<the text it was set for>"), that category is it, wherever it lies and whatever it is named now; gone, only
+// one at the very place its text names. From the text alone: its id; its whole path as stored ("A\\B", at the top "\\A"); a name
+// alone, set before rules held paths (every category of that name); its path as Kontor writes it ("A / B", "A › B") or as
+// MoneyMoney does. {hit: the category, path, many: how many it could be} -- one of several is never shown as the one, a folder
+// takes no booking
+const catNorm = p => String(p == null ? '' : p).split(PY_LEVELS).map(pyStrip).filter(Boolean).join(' / ');
+const catLevels = p => catNorm(String(p == null ? '' : p).replace(/\u2215/g, '/').replace(/\u02c3/g, '\u203a'));
+const catHeld = p => String(p == null ? '' : p).split('\\').map(pyStrip).filter(Boolean).join('\\');
+const catPlain = set => CP(catHeld(set).split('\\').join(' / '));          // (a setting that finds none, as text)
+// (in a rule's field what is not there, or several, keeps its notice readable where the field is narrow: the last level, the whole path as the entry's title)
+const catBrief = set => { const lv = catHeld(set).split('\\'); return (lv.length > 1 ? '\u2026 \u203a ' : '') + lv[lv.length - 1]; };
+const LOAN_CATS = {category_repayment: 'Umbuchung', category_interest: 'Zinsen'};          // (what a loan books into while nothing is set: mm_categories.LOAN_CATEGORIES)
+// (the id beside a rule's category counts only while it was set for the very text the rule holds: mm_categories.kept)
+const catKept = (set, held) => { const h = typeof held === 'string' ? held : '', cut = h.indexOf('|'); return cut > 0 && typeof set === 'string' && set && h.slice(cut + 1) === set ? h.slice(0, cut) : ''; };
+function catFind(set, held) {
+  const text = pyStrip(set), uid = catKept(set, held), ks = (S.KATS || []).filter(k => !k.group), read = mmRead(text);
+  const found = hits => ({hit: hits.length === 1 ? hits[0] : null, path: hits.length === 1 ? hits[0].path : '', many: hits.length});
+  const whole = k => text.includes('\\') && !!catHeld(k.raw) && [catHeld(text), catHeld(read)].includes(catHeld(k.raw));
+  let steps = [k => !!k.id && k.id === text, whole, k => k.name === read || mmRead(k.name) === read,
+    k => !!catNorm(k.raw) && [catNorm(text), catNorm(read)].includes(catNorm(k.raw)), k => !!catLevels(text) && catLevels(catNorm(k.raw)) === catLevels(text)];
+  if (uid && text) { const mine = ks.filter(k => k.id === uid); if (mine.length) return found(mine); steps = [whole]; }
+  for (const step of text ? steps : []) { const hits = ks.filter(step); if (hits.length) return found(hits); }
+  return found([]);
 }
-const catSet = set => { const f = catFind(set); return f.path ? katHTML(f.path) : esc(f.many > 1 ? t('0_mehrfach', set) : CP(String(set || '').split('\\').join(' / '))); };          // (as shown)
-function catOptions(selected) {
-  const leaves = S.KATS.filter(k => !k.group), f = selected ? catFind(selected) : {path: '', many: 0};
-  // (the one it holds keeps the value as stored: a rule saved untouched stays as it was -- a name alone becomes a path only by choosing)
-  return `<option value="">${t('keine_2')}</option>` + leaves.map(k => f.path && k.path === f.path ? `<option value="${esc(selected)}" selected>${esc(katShort(k.path))}</option>` : `<option value="${esc(k.raw)}" >${esc(katShort(k.path))}</option>`).join('')
-    + (selected && !leaves.some(k => k.path === f.path) ? `<option value="${esc(selected)}" selected>${esc(t(f.many > 1 ? '0_mehrfach' : '0_nicht_in_moneymoney', selected))}</option>` : '');
+const catSet = (set, held) => { const f = catFind(set, held); return f.path ? katHTML(f.path) : esc(f.many > 1 ? t('0_mehrfach', catPlain(set)) : catPlain(set)); };          // (as shown)
+// the choices of a rule's category. The one it holds keeps what is stored (its text, its id): a rule saved untouched stays as it
+// was. One chosen anew stores its whole path (k.rule: mm_categories.rule_text) and, beside it, its id (k.keep -> catId)
+function catOptions(selected, id) {
+  const leaves = S.KATS.filter(k => !k.group), f = selected ? catFind(selected, id) : {hit: null, many: 0};
+  const opt = (value, uid, text, sel, title) => `<option value="${esc(value)}" data-id="${esc(uid || '')}"${title ? ` title="${esc(title)}"` : ''}${sel ? ' selected' : ''}>${esc(text)}</option>`;
+  return `<option value="">${t('keine_2')}</option>` + leaves.map(k => k === f.hit ? opt(selected, id, katShort(k.path), true) : opt(k.rule || k.raw, k.keep, katShort(k.path))).join('')
+    + (selected && !f.hit ? opt(selected, id, t(f.many > 1 ? '0_mehrfach' : '0_nicht_in_moneymoney', catBrief(selected)), true, catPlain(selected)) : '');
 }
+const catOf = rule => rule && rule.category ? {category: rule.category, ...(rule.category_id ? {category_id: rule.category_id} : {})} : {};          // (a rule's category as it is stored, where the page has no field for it)
+// the category fields of the rules page as they stand: [the field, the list its rule is in, its place there, its key]. After a
+// save each holds what is stored now -- the service keeps the category's id beside its text (mm_categories.follow_rules), and a
+// second save from this form must send that, not what the form was drawn with (catStored: only a field not touched since)
+const catFields = rp => [...$$('#loans .item', rp).flatMap((it, i) => [[$('.f-kt', it), 'loans', i, 'category_repayment'], [$('.f-kz', it), 'loans', i, 'category_interest']]),
+  ...$$('#counters .item', rp).map((it, i) => [$('.b-kat', it), 'counter_bookings', i, 'category']), ...$$('#mirrors .gk-row', rp).map((r, i) => [$('.g-kat', r), 'account_mirrors', i, 'category'])]
+  .filter(f => f[0]).map(([sel, list, i, key]) => ({sel, list, i, key, value: sel.value, id: catId(sel), n: $$({loans: '#loans .item', counter_bookings: '#counters .item', account_mirrors: '#mirrors .gk-row'}[list], rp).length}));
+function catStored(fields) {
+  for (const f of fields) {
+    const lst = S.CFG[f.list] || [], r = lst[f.i];
+    if (!r || lst.length !== f.n || !f.sel.isConnected || f.sel.value !== f.value || catId(f.sel) !== f.id) continue;
+    const b = f.list === 'loans' ? r.booking || {} : r, text = b[f.key] || '', id = b[f.key + '_id'] || null;
+    if (text !== f.value || id !== f.id) f.sel.innerHTML = catOptions(text, id);
+  }
+}
+const catId = sel => { const o = sel && sel.value ? sel.selectedOptions[0] : null; return (o && o.dataset.id) || null; };          // (the id of the one chosen)
 // one interest rate as typed: "2026-01-01: 3,3", "01.01.2026: 3,3" (also without the colon, with %) or a rate alone ("3,3": from
 // the start) -- anything else is not read (saving stops with a message instead of booking another rate)
 function rateIn(x) {
@@ -12490,7 +12526,7 @@ function collectRules(strict) {
       source_accounts: src ? [src].concat((rest.source_accounts || []).filter(x => id(x) !== id(src))) : [],          // the first as chosen, the others as they were (loanMore names them) -- none chosen: none at all
       detection: Object.assign({}, rest.detection, { counter_iban: v('.f-iban').replace(/\s/g, '').toUpperCase(), text_contains: lst(v('.f-text')), exclude_text: lst(v('.f-excl')) }),
       kind: v('.f-art'), from_date: v('.f-ab'),
-      booking: Object.assign({}, rest.booking, { counterparty: v('.f-gp') || v('.f-name'), category_repayment: v('.f-kt') || null, category_interest: v('.f-kz') || null }) });
+      booking: Object.assign({}, rest.booking, { counterparty: v('.f-gp') || v('.f-name'), category_repayment: $('.f-kt', it).value || null, category_repayment_id: catId($('.f-kt', it)), category_interest: $('.f-kz', it).value || null, category_interest_id: catId($('.f-kz', it)) }) });
     if (modell) l.interest = Object.assign({}, rest.interest, { model: modell, rate_list: satz, booking_day: v('.f-tag'), base_override: basis }); else delete l.interest;
     if (it.dataset.review) l.review = true;          // from the assistant, not confirmed yet
     return l;
@@ -12498,11 +12534,11 @@ function collectRules(strict) {
   const shown = new Set($$('#companies .co-card').map(c => c.dataset.b)), rest_ = (S.CFG.companies || []).filter(g => !shown.has(String(g.area)) && (S.CFG.areas || []).some(b => String(b.id) === String(g.area)));          // (a company of an area that has no card -- switched off: its settings stay; one of an area deleted goes with it)
   cfg.companies = $$('#companies .co-card').map(c => ({ area: c.dataset.b, participation: $('.c-bet', c).value,
     retroactive_from: backValue(c), cycle: $('.c-takt', c).value, threshold: parseFloat($('.c-sw', c).value) || 0.01, counterparty: $('.c-gp', c).value.trim(),
-    ...(v => (v ? {valuation: v} : {}))(fwOf(c, amount, strict)), ...(c.dataset.review ? {review: true} : {}) }))
+    ...(v => (v ? {valuation: v} : {}))(fwOf(c, amount, strict)), ...catOf((S.CFG.companies || []).find(g => String(g.area) === c.dataset.b)), ...(c.dataset.review ? {review: true} : {}) }))
     .filter(g => g.participation || g.counterparty || g.valuation).concat(rest_);          // a counterparty alone: the name on mirrored bookings; how it is valued stays entered without its account
   cfg.counter_bookings = $$('#counters .item').map(it => Object.assign($('.b-name', it).value.trim() ? {name: $('.b-name', it).value.trim()} : {}, {accounts: gbAccts(it), ibans: $$('.b-ibans', it).flatMap(x => ibansIn(x.value)),
-    direction: $('.b-richtung', it).value, target: $('.b-ziel', it).value, from_date: backValue(it)}, $('.b-kat', it).value ? {category: $('.b-kat', it).value} : {}, it.dataset.review ? {review: true} : {}));
-  cfg.account_mirrors = $$('#mirrors .gk-row').map(r => Object.assign({a: $('.g-a', r).value, b: $('.g-b', r).value, from_date: backValue(r)}, $('.g-kat', r).value ? {category: $('.g-kat', r).value} : {}, r.dataset.review ? {review: true} : {}))
+    direction: $('.b-richtung', it).value, target: $('.b-ziel', it).value, from_date: backValue(it)}, $('.b-kat', it).value ? {category: $('.b-kat', it).value, ...(catId($('.b-kat', it)) ? {category_id: catId($('.b-kat', it))} : {})} : {}, it.dataset.review ? {review: true} : {}));
+  cfg.account_mirrors = $$('#mirrors .gk-row').map(r => Object.assign({a: $('.g-a', r).value, b: $('.g-b', r).value, from_date: backValue(r)}, $('.g-kat', r).value ? {category: $('.g-kat', r).value, ...(catId($('.g-kat', r)) ? {category_id: catId($('.g-kat', r))} : {})} : {}, r.dataset.review ? {review: true} : {}))
     .filter(m => m.a && m.b);
   return cfg;
 }
@@ -15705,7 +15741,9 @@ function bind(main) {
     // loaded anew in the background, the page with unsaved changes is not drawn anew: so taken now, renewed only by its own save)
     const seenNow = () => JSON.parse(JSON.stringify([S.CFG.loans || [], S.CFG.companies || [], S.CFG.account_mirrors || []]));
     let seen = seenNow();
+    let edits = 0;          // (what was typed or chosen since the page was drawn: a save that ends knows whether the form is still the one it sent)
     const changed = () => {
+      edits++;
       const same = rulesJson() === saved;
       sr.disabled = same; DIRTY.on = !same; st.textContent = t(same ? 'regeln_gespeichert' : 'regeln_ungespeichert');
       $$('.co-card', rp).forEach(c => coToday(c, !same));
@@ -15807,9 +15845,11 @@ function bind(main) {
       let rules; try { rules = collectRules(true); } catch (e) { toast(e.message, 6000); return; }
       // saved: the form as it was sent is the saved one (what was typed since stays unsaved), the rules it was drawn from are
       // the saved ones -- also after "Trotzdem speichern" (else every later save is refused as changed elsewhere)
-      const sent = rulesJson();
+      const sent = rulesJson(), fields = catFields(rp), at = edits;
       await saveConfig(rules, $('#findings', rp), false, {rules_seen: seen}, false, () => {
-        seen = seenNow(); saved = sent; const same = rulesJson() === saved;
+        const untouched = edits === at;
+        catStored(fields);
+        seen = seenNow(); saved = untouched ? rulesJson() : sent; const same = rulesJson() === saved;
         sr.disabled = same; DIRTY.on = !same; st.textContent = t(same ? 'regeln_gespeichert' : 'regeln_ungespeichert'); preview();
         rulesFollowUp(preview);
       });

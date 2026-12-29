@@ -15,6 +15,7 @@ Jede geschriebene Aenderung landet im Protokoll (state.json, mm_category_log: Um
 """
 from __future__ import annotations
 
+import copy
 import logging
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -101,26 +102,203 @@ def assignable(idx: Dict[str, Dict[str, Any]], path: str) -> Optional[str]:
     return None
 
 
-def booking_category(categories: Optional[List[Dict[str, Any]]], name: str) -> Optional[str]:
-    """The category of a booking Kontor makes (a rule's setting), as it goes to MoneyMoney -- None: MoneyMoney has none such, the
-    booking goes without one (its category tree is never touched). The check of the settings and the writing both ask here, so
-    they see the same: a category's id goes as it is; a name alone or a path only if exactly that one is in MoneyMoney (also
-    given as 'A / B' or 'A \u203a B', or in MoneyMoney's own writing: resolve), and then always written MoneyMoney's way ('A\\B',
-    a name as there: mm_text). Never a path that is not there because its last part happens to be a category's name."""
-    name = str(name or "").strip()
-    cats = [c for c in categories or [] if isinstance(c, dict)]
-    if not name:
-        return None
-    if any(name == str(c.get("uuid") or "") for c in cats):
+def _meant(categories: Optional[List[Dict[str, Any]]], setting: Any, uid: Any = "") -> Tuple[Optional[Dict[str, Any]], int, str]:
+    """meant, and how the setting names it: "id", "path" or "name" ("" for none)."""
+    text, uid = str(setting or "").strip(), str(uid or "").strip()
+    leaves = [c for c in categories or [] if isinstance(c, dict) and not c.get("group")]
+    read = as_read(text)                 # (" / " within a name as its look-alike: mm_bridge.as_read)
+    levels = lambda p: "\\".join(x.strip() for x in str(p or "").split("\\") if x.strip())
+    held = lambda c: levels(c.get("path") or c.get("name"))
+    path = lambda c: norm_cat(str(c.get("path") or c.get("name") or ""))
+    whole = ("path", lambda c: "\\" in text and held(c) in (levels(text), levels(read)) and held(c) != "")
+    steps: Tuple[Tuple[str, Any], ...] = (
+        ("id", lambda c: text == str(c.get("uuid") or "")), whole,
+        # (also against a list read before Kontor read names so: stored by an older version)
+        ("name", lambda c: read in (str(c.get("name") or ""), as_read(mm_text(c, "name")))),
+        ("path", lambda c: path(c) in (norm_cat(text), norm_cat(read)) and path(c) != ""),
+        ("path", lambda c: _levels(path(c)) == _levels(text) != ""))
+    if uid and text:                     # (nothing set is no category, whatever stands beside it)
+        mine = [c for c in leaves if str(c.get("uuid") or "") == uid]
+        if mine:
+            return (mine[0] if len(mine) == 1 else None), len(mine), "id" if text == uid else "path"
+        steps = (whole,)                 # its category is gone: only one at that very place again -- never another of its name
+    for how, step in steps if text else ():
+        hits = [c for c in leaves if step(c)]
+        if hits:
+            return (hits[0] if len(hits) == 1 else None), len(hits), how
+    return None, 0, ""
+
+
+def meant(categories: Optional[List[Dict[str, Any]]], setting: Any, uid: Any = "") -> Tuple[Optional[Dict[str, Any]], int]:
+    """The one category of MoneyMoney a booking rule's setting means, and how many it could be (0: none such; more than one: not
+    said which -- then never one of them). Everything that reads such a setting asks here -- the check of the settings, the
+    booking, following a rename, and the page (catFind in web/app.js, the same steps) --, so all of them read it alike.
+    With the id the rule keeps beside it (uid: follow_rules), that category is it, whatever it is named and wherever it lies
+    now; gone from MoneyMoney, only a category at the very place the text names takes over (made again there), never another
+    one of its name. From the text alone, in this order, the first that finds any decides:
+    1. a category's id;
+    2. its whole path as the settings hold it ('A\\B'; at the top of the tree '\\A': rule_text);
+    3. a name alone, as rules held it before they held paths: the category named so, wherever it lies (" / " within its name too);
+    4. its whole path as Kontor writes it ('A / B', 'A \u203a B') or in MoneyMoney's own writing.
+    A folder takes no booking and is never meant. Two with one path, or several of one name, are not told apart."""
+    return _meant(categories, setting, uid)[:2]
+
+
+def rule_texts(categories: Optional[List[Dict[str, Any]]]) -> List[str]:
+    """What a rule holds as text for each category of the list: its whole path, at the top of the tree with the sign before it
+    ('\\Zinsen': a name alone means every category of that name) -- always a path, never an id (what reads the text as a path
+    still can: the planned ledger, interest you booked yourself). Two categories at one very place are told apart by the id
+    the rule keeps beside the text (keep), which every booking carries along. "" for a folder: it takes no booking."""
+    cats = [c if isinstance(c, dict) else {"group": True} for c in categories or []]
+    path = lambda c: "\\".join(x.strip() for x in str(c.get("path") or c.get("name") or "").split("\\") if x.strip())
+    return ["" if c.get("group") or not path(c) else path(c) if "\\" in path(c) else "\\" + path(c) for c in cats]
+
+
+def rule_text(c: Dict[str, Any], categories: Optional[List[Dict[str, Any]]]) -> str:
+    """rule_texts for one category of the list."""
+    return next((t for x, t in zip(categories or [], rule_texts(categories)) if x is c), "")
+
+
+def own_ids(categories: Optional[List[Dict[str, Any]]]) -> List[str]:
+    """Per row of the list the id a rule can keep it by: its id, if no other row has it -- else "" (a list read long ago has
+    none; MoneyMoney gives each its own)."""
+    ids = [str(c.get("uuid") or "") if isinstance(c, dict) else "" for c in categories or []]
+    n = defaultdict(int)
+    for u in ids:
+        n[u] += 1
+    return [u if u and n[u] == 1 else "" for u in ids]
+
+
+def own_id(c: Optional[Dict[str, Any]], categories: Optional[List[Dict[str, Any]]]) -> str:
+    """own_ids for one category of the list."""
+    return next((u for x, u in zip(categories or [], own_ids(categories)) if x is c), "")
+
+
+def _sent(c: Dict[str, Any], cats: List[Dict[str, Any]], how: str) -> Optional[str]:
+    """One category as it goes to MoneyMoney -- in the form the setting names it (how: its id, its path there, its name there),
+    but only while MoneyMoney can read no other one from that text, however it reads (capitals and blanks at the ends not
+    counted): a name only while nothing else there (a folder too) has it; a path ('A\\B') only while no other's path is this or
+    ends on it; else its id. None: it has no id of its own either -- then nothing says which one."""
+    name, path, uid = mm_text(c, "name"), mm_text(c, "path") or mm_text(c, "name"), str(c.get("uuid") or "")
+    same = lambda s: "\\".join(x.strip() for x in str(s or "").casefold().split("\\"))
+    others = [o for o in cats if o is not c]
+    names = lambda o: {same(mm_text(o, "name")), same(o.get("name"))}
+    paths = lambda o: {same(mm_text(o, "path") or mm_text(o, "name")), same(o.get("path") or o.get("name"))}
+    uid = uid if uid and not any(str(o.get("uuid") or "") == uid for o in others) else ""
+    alone = bool(name.strip()) and "\\" not in name and not any(names(o) & names(c) for o in others)
+    whole = "\\" in path and not any(p == q or p.endswith("\\" + q) for o in others for p in paths(o) | names(o) for q in paths(c))
+    if how == "id" and uid:
+        return uid
+    if alone and (how == "name" or "\\" not in path):
         return name
-    read = as_read(name)                 # set before Kontor read " / " within a name as its look-alike (mm_bridge.as_read): still that one
-    # (also against a list read before Kontor read names so: stored by an older version)
-    hit = next((c for c in cats if read in (str(c.get("name") or ""), as_read(mm_text(c, "name")))), None)
-    if hit is not None:
-        return mm_text(hit, "name")
+    return path if whole else uid or None
+
+
+def booking_category(categories: Optional[List[Dict[str, Any]]], name: str, uid: Any = "") -> Optional[str]:
+    """The category of a booking Kontor makes (a rule's setting, with the id the rule keeps beside it: kept), as it goes to
+    MoneyMoney -- None: MoneyMoney has none such, or several it could be; the booking goes without one (its category tree is
+    never touched). The check of the settings and the writing both ask here, so they see the same. Which category the setting
+    means: meant -- never a path that is not there because its last part happens to be a category's name, never one of several
+    that have the name ("Zinsen" under every property), never a folder, never another one in place of one deleted. How it is
+    written for MoneyMoney: _sent -- its name as there, its path as there ('A\\B'), or its id."""
+    cats = [c for c in categories or [] if isinstance(c, dict)]
+    c, _n, how = _meant(cats, name, uid)
+    return _sent(c, cats, how) if c is not None else None
+
+
+def known(categories: Optional[List[Dict[str, Any]]], text: str) -> bool:
+    """Whether MoneyMoney has a category or a folder of this name or path at all (what a property names as its own: a folder,
+    mostly -- no booking goes there, so it is not asked which one)."""
+    text = str(text or "").strip()
+    cats = [c for c in categories or [] if isinstance(c, dict)]
+    read = as_read(text)
+    if not text or any(read in (str(c.get("name") or ""), as_read(mm_text(c, "name"))) or text == str(c.get("uuid") or "") for c in cats):
+        return bool(text)
     idx = index(cats)
-    c = idx.get(norm_cat(resolve(idx, name)))
-    return c["mm_path"] if c is not None else None
+    return norm_cat(resolve(idx, text)) in idx
+
+
+def rule_setting(categories: Optional[List[Dict[str, Any]]], text: Any) -> Tuple[str, str, int]:
+    """What a booking rule holds for a category given as text (by the assistant; a page sends its choice as it is): rule_text of
+    the one it means, what stands beside it (keep: its id), and how many it could be -- "" with 0: none such, with more: several
+    (or two not told apart)."""
+    c, n = meant(categories, text)
+    held, own = (rule_text(c, categories), own_id(c, categories)) if c is not None else ("", "")
+    return (held, keep(own, held), 1) if c is not None and meant(categories, held, own)[0] is c else ("", "", max(n, 2) if c is not None else n)
+
+
+LOAN_CATEGORIES = {"category_repayment": "Umbuchung", "category_interest": "Zinsen"}     # (what a loan books into while nothing is set: rules.plan_loan)
+
+
+def keep(uid: str, text: str) -> str:
+    """What a rule holds beside its category's text (under <key>_id): the category's id, and the text it was set for."""
+    return "%s|%s" % (uid, text) if uid and text else ""
+
+
+def kept(text: Any, held: Any) -> str:
+    """The id a rule keeps for its category -- only while its text is the one the id was set for (keep). Whatever changes the
+    text alone (a page loaded before an update, settings from elsewhere, an edit by hand) is read by its text again: never
+    the category the rule held before under the text it holds now."""
+    uid, _, was = (held if isinstance(held, str) else "").partition("|")
+    return uid if uid and isinstance(text, str) and text and was == text else ""
+
+
+def rule_categories(config: dict) -> List[Tuple[dict, str, str, str]]:
+    """Where your booking rules hold a category a booking goes into: [(the settings it stands in, its key, what holds there, the
+    category's id kept beside it under <key>_id -- kept: only while it was set for that text)] -- loans (also the names that hold while nothing is set), value rules, account
+    mirrors, counter bookings."""
+    dicts = lambda v: [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+    out: List[Tuple[dict, str, Any, Any]] = []
+    for x in dicts(config.get("loans")):
+        bk = x.get("booking") if isinstance(x.get("booking"), dict) else {}
+        out += [(x, "booking." + k, bk.get(k, d), bk.get(k + "_id")) for k, d in LOAN_CATEGORIES.items()]
+    out += [(x, "category", x.get("category"), x.get("category_id")) for part in ("companies", "account_mirrors", "counter_bookings") for x in dicts(config.get(part))]
+    return [(d, k, v, kept(v, u)) for d, k, v, u in out if isinstance(v, str) and v.strip()]
+
+
+def without_ids(config: dict) -> dict:
+    """Settings that go to another MoneyMoney (a package): each rule's category by its text alone -- the id kept beside it is
+    this MoneyMoney's and says nothing there (in place; the Kontor that reads the package keeps its own from the text)."""
+    dicts = lambda v: [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+    for x in dicts(config.get("loans")):
+        if isinstance(x.get("booking"), dict):
+            for k in LOAN_CATEGORIES:
+                x["booking"].pop(k + "_id", None)
+    for part in ("companies", "account_mirrors", "counter_bookings"):
+        for x in dicts(config.get(part)):
+            x.pop("category_id", None)
+    return config
+
+
+def follow_rules(config: dict, categories: Optional[List[Dict[str, Any]]]) -> Optional[dict]:
+    """The categories your booking rules book into, against MoneyMoney's tree as just read -- before anything is planned or
+    booked from it, and as often as wanted (the same again changes nothing; no tree from before is needed). Each rule keeps the
+    id of the one category it means beside its text: a setting that says one (meant) gets it; from then on that category is it,
+    renamed, moved, or with others of its name beside it -- and its text is that category's whole path as it lies now
+    (rule_text: never a name alone, never an id). Every booking of the rule carries both (Proposal.category_id), so a category
+    deleted never turns into another one of its name. What means none or several stays as it is, never one of them. Returns
+    the changed settings, or None."""
+    cats = [c for c in categories or [] if isinstance(c, dict)]
+    todo = []
+    for i, (_d, key, was, uid) in enumerate(rule_categories(config) if cats else []):
+        c, _n = meant(cats, was, uid)
+        now = own_id(c, cats)
+        if not now:
+            continue                     # (none or several; or it has no id of its own: nothing to keep it by)
+        text = rule_text(c, cats)
+        if text and (text, now) != (was, uid):
+            todo.append((i, text, now))
+    if not todo:
+        return None
+    cfg = copy.deepcopy(config)
+    held = rule_categories(cfg)
+    for i, text, now in todo:
+        d, key = held[i][0], held[i][1]
+        if key.startswith("booking."):
+            d["booking"] = dict(d["booking"] if isinstance(d.get("booking"), dict) else {}, **{key[8:]: text, key[8:] + "_id": keep(now, text)})
+        else:
+            d[key], d[key + "_id"] = text, keep(now, text)
+    return cfg
 
 
 def _mm_cat(raw: Dict[str, Any]) -> str:

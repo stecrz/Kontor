@@ -6984,6 +6984,291 @@ class SecurityHttpTests(_AppBase):
         self.assertIn("Fonds", names(self.app.categories_raw)); self.assertIn("Fonds", names(self.app.store.load("state.json")["categories_raw"]))
         self.assertFalse(self.app.take_categories(copy.deepcopy(renamed)))     # (and once followed: unchanged)
 
+    def _renamed(self, **to):
+        """MoneyMoney's categories with some renamed (old name -> new name); each keeps its id. Back as they were after the test."""
+        was = MockBridge.CATS
+        self.addCleanup(setattr, MockBridge, "CATS", was)
+        MockBridge.CATS = [(to.get(n, n), i, g, dict(x, uuid=F.uid("cat:" + n))) for n, i, g, x in was]
+
+    def _read_only(self):
+        """A sync that books nothing (its bookings wait for approval)."""
+        code, _ = self.call("/api/run", {"dry_run": True, "force": True}); self.assertEqual(code, 202)
+        for _ in range(200):
+            time.sleep(0.1)
+            if not self.app.running and self.app.last_run_at:
+                break
+        self.wait_report()
+
+    def _loan_rule(self):
+        """What the loan's rule holds for (repayment, interest), and the categories of MoneyMoney these mean -- by text and id,
+        and by the text alone (what the settings in the test hold says one category either way): [(text, id of the category meant)]."""
+        import mm_categories
+        b = self.app.config["loans"][0]["booking"]
+        out = []
+        for k in ("category_repayment", "category_interest"):
+            uid = mm_categories.kept(b.get(k), b.get(k + "_id"))
+            self.assertEqual(b.get(k + "_id") or "", mm_categories.keep(uid, b.get(k)), k)          # (kept for the very text it holds)
+            c, alone = mm_categories.meant(self.app.categories_raw, b.get(k), uid)[0], mm_categories.meant(self.app.categories_raw, b.get(k))[0]
+            self.assertIs(c, alone, k)
+            out.append((b.get(k), c and c["uuid"]))
+        return out
+
+    def _booked_is_listed(self, change):
+        """Bookings wait for approval; change(); a sync books by itself: what it booked is listed as booked afterwards."""
+        self.login()
+
+        def listed():                                     # (planned once more after a sync that saved the rules: in a thread of its own)
+            for th in [x for x in threading.enumerate() if x.name == "kontor-replan"]:
+                th.join(30)
+            lr = self.app.store.load("state.json")["last_run"]
+            return bool(lr["dry_run"]), len(lr["proposals"])
+        booked = lambda: len([t for t in MockBridge.state["txs"] if "#kontor-" in (t.get("purpose") or "")])
+        self._read_only()
+        waiting = listed()
+        self.assertTrue(waiting[0] and waiting[1] > 0 and booked() == 0, waiting)
+        change()
+        was = copy.deepcopy(self.app.store.load("config.json")["loans"])
+        self.run_and_wait()
+        self.assertNotEqual(self.app.store.load("config.json")["loans"], was)        # (the sync did save the rules on its way)
+        self.assertEqual(booked(), waiting[1])
+        self.assertEqual(listed(), (False, waiting[1]))
+        lr = self.app.store.load("state.json")["last_run"]
+        self.assertEqual((lr.get("written"), lr.get("booked_count")), (waiting[1], waiting[1]))
+        self._read_only()                                 # nothing waits after it, and nothing is booked twice
+        self.assertEqual((listed()[1], booked()), (0, waiting[1]))
+
+    def test_a_sync_that_kept_a_rules_ids_lists_what_it_booked(self):
+        """The first sync that books after the update: the rules hold names, and the sync keeps each category's id beside it
+        on its way. What it booked is listed as booked, as after any sync. Before, saving the rules in the middle of the sync
+        planned the approval list again from the state before it -- all of it "waiting" once more -- and after the sync the
+        list of what was booked was empty."""
+        def names_only():
+            cfg = copy.deepcopy(self.app.config)
+            cfg["loans"][0]["booking"] = {"counterparty": "Verkäufer", "category_repayment": "Umbuchung", "category_interest": "Zinsen"}
+            self.app.store.save("config.json", cfg); self.app.config = self.app.store.load("config.json")
+        self._booked_is_listed(names_only)
+        self.assertEqual(self._loan_rule(), [("\\Umbuchung", F.uid("cat:Umbuchung")), ("Finanzierung\\Zinsen", F.uid("cat:Zinsen"))])
+
+    def test_a_sync_that_followed_a_renamed_category_lists_what_it_booked(self):
+        """... and the same where the sync follows a category renamed in MoneyMoney."""
+        self._booked_is_listed(lambda: self._renamed(Zinsen="Darlehenszinsen"))
+        self.assertEqual(self._loan_rule()[1], ("Finanzierung\\Darlehenszinsen", F.uid("cat:Zinsen")))
+
+    def test_a_counter_booking_edited_while_a_sync_kept_its_id_is_saved(self):
+        """The rules page was drawn; a counter booking holds its category by its name. A sync keeps the category's id beside
+        it -- and you change that counter booking on the page and save: taken, as for a loan or a mirror. Before, it was refused
+        as changed in another window (counter bookings are compared as a whole list). One really changed meanwhile is still
+        refused, and nothing of it is overwritten."""
+        import mm_categories
+        self.login(); self._read_only()
+        ref = lambda key, name: F.uid(key) + " | " + name
+        cfg = copy.deepcopy(self.app.config)
+        cfg["counter_bookings"] = [{"accounts": [ref("gb.kk", "Stadtbank Kontokorrent")], "ibans": [F.SELLER_IBAN], "target": ref("gb.kap.b", "Kapitalkonto B"),
+                                    "direction": "both", "from_date": "2026-01-01", "category": "Hausgeld"}]
+        self.app.store.save("config.json", cfg); self.app.config = self.app.store.load("config.json")
+        meant = mm_categories.meant(self.app.categories_raw, "Hausgeld")[0]
+        path = mm_categories.rule_text(meant, self.app.categories_raw)
+        held = (path, mm_categories.keep(meant["uuid"], path))
+        stored = lambda: self.app.store.load("config.json")["counter_bookings"][0]
+        seen = lambda c: [c.get(k) or [] for k in ("loans", "companies", "account_mirrors")]
+        put = lambda mine, drawn: self.call("/api/config", {"config": mine, "seen": drawn, "rules_seen": seen(drawn), "anyway": True}, method="PUT")
+        code, drawn = self.call("/api/config")                                       # the page is drawn
+        self.assertEqual((drawn["counter_bookings"][0]["category"], drawn["counter_bookings"][0].get("category_id")), ("Hausgeld", None))
+        self.app.take_categories(copy.deepcopy(self.app.categories_raw))             # the sync
+        self.assertEqual((stored()["category"], stored()["category_id"]), held)
+        mine = copy.deepcopy(drawn); mine["counter_bookings"][0]["from_date"] = "2026-02-01"
+        code, r = put(mine, drawn)
+        self.assertEqual(code, 200, r)
+        self.assertEqual((stored()["from_date"], stored()["category"], stored()["category_id"]), ("2026-02-01",) + held)
+        # ... its category renamed in MoneyMoney while the page was open: the same
+        code, drawn = self.call("/api/config")
+        self._renamed(Hausgeld="Wohngeld")
+        self.app.take_categories(mm_categories.with_paths(MockBridge().export_categories()))
+        new = path[:-len("Hausgeld")] + "Wohngeld"
+        self.assertEqual(stored()["category"], new)
+        mine = copy.deepcopy(drawn); mine["counter_bookings"][0]["from_date"] = "2026-03-01"
+        code, r = put(mine, drawn)
+        self.assertEqual(code, 200, r)
+        self.assertEqual((stored()["from_date"], stored()["category"], stored()["category_id"]), ("2026-03-01", new, mm_categories.keep(meant["uuid"], new)))
+        # a page that changed nothing of it writes nothing back over what the sync did
+        code, drawn = self.call("/api/config")
+        code, r = put(copy.deepcopy(drawn), drawn)
+        self.assertEqual((code, stored()["category"]), (200, new))
+        # really changed meanwhile (another window: another day) and changed on this page too: refused, the other window's stays
+        other = copy.deepcopy(self.app.config); other["counter_bookings"][0]["from_date"] = "2026-04-01"
+        self.app.save_config(other)
+        mine = copy.deepcopy(drawn); mine["counter_bookings"][0]["from_date"] = "2026-05-01"
+        code, r = put(mine, drawn)
+        self.assertEqual((code, r.get("stale")), (409, True))
+        self.assertEqual(stored()["from_date"], "2026-04-01")
+        # ... as is another category chosen in the other window
+        code, drawn = self.call("/api/config")
+        other = copy.deepcopy(self.app.config)
+        other["counter_bookings"][0].update(category="\\Umbuchung", category_id=mm_categories.keep(F.uid("cat:Umbuchung"), "\\Umbuchung"))
+        self.app.save_config(other)
+        mine = copy.deepcopy(drawn); mine["counter_bookings"][0]["from_date"] = "2026-06-01"
+        code, r = put(mine, drawn)
+        self.assertEqual((code, r.get("stale"), stored()["category"]), (409, True, "\\Umbuchung"))
+
+    def test_a_rule_books_into_its_category_after_it_was_renamed(self):
+        """The category a booking rule books into is renamed in MoneyMoney, and another category gets its old name. The very
+        next sync books into the one the rule meant: at the first read the rule got its category's id, and it follows by that
+        before anything is planned -- saved so. Before, the first bookings after a rename went without a category -- or, with the
+        old name given to another one, into that one."""
+        self.login()
+        self.assertEqual(self.app.config["loans"][0]["booking"], {"counterparty": "Verkäufer", "category_repayment": "Umbuchung", "category_interest": "Zinsen"})
+        self._read_only()
+        # the first read: each of the rule's categories by its id and its whole path from now on
+        self.assertEqual(self._loan_rule(), [("\\Umbuchung", F.uid("cat:Umbuchung")), ("Finanzierung\\Zinsen", F.uid("cat:Zinsen"))])
+        saved = self.app.store.load("config.json")["loans"][0]["booking"]
+        self.assertEqual((saved["category_repayment_id"], saved["category_interest_id"]), (F.uid("cat:Umbuchung") + "|\\Umbuchung", F.uid("cat:Zinsen") + "|Finanzierung\\Zinsen"))
+        code, kats = self.call("/api/categories")
+        zins = [k for k in kats["categories"] if k["name"] == "Zinsen"]
+        self.assertEqual([(k["raw"], k["id"], k["rule"]) for k in zins], [("Finanzierung\\Zinsen", F.uid("cat:Zinsen"), "Finanzierung\\Zinsen")])      # (what the page stores for a choice)
+        self.assertEqual([k["rule"] for k in kats["categories"] if k["name"] in ("Umbuchung", "Finanzierung")], ["\\Umbuchung", ""])
+        booked = lambda: [t for t in MockBridge.state["txs"] if "#kontor-zins" in (t.get("purpose") or "")]
+        self.assertEqual(booked(), [])
+        self._renamed(Zinsen="Darlehenszinsen")
+        MockBridge.extra_cats = [("Zinsen", 2, False, {"uuid": F.uid("cat:Zinsen new")})]            # "Vermietung\Parkweg\Zinsen": another one of the old name
+        self.run_and_wait()
+        self.assertEqual(self._loan_rule(), [("\\Umbuchung", F.uid("cat:Umbuchung")), ("Finanzierung\\Darlehenszinsen", F.uid("cat:Zinsen"))])
+        self.assertTrue(booked())
+        self.assertEqual({t["categoryPath"] for t in booked()}, {"Finanzierung\\Darlehenszinsen"})
+        self.assertEqual(self.app.store.load("config.json")["loans"][0]["booking"]["category_interest"], "Finanzierung\\Darlehenszinsen")
+        self.assertFalse([f for f in self.call("/api/check", {})[1].get("findings", []) if "Kategorie" in f.get("text", "")])
+
+    def test_a_rule_follows_its_category_whatever_was_saved_in_between(self):
+        """Two categories swap their names in MoneyMoney, and what Kontor saves on the way fails or is cut off -- the settings
+        saved but not the list of categories, or the list but not the settings (Kontor ended between the two). Each rule keeps
+        its category: it follows by the id it holds, from the tree as read alone, as often as that is seen -- never from what its
+        old name means by now. The next sync books into the right ones."""
+        import mm_categories
+        self.login(); self._read_only()
+        want = [F.uid("cat:Umbuchung"), F.uid("cat:Zinsen")]
+        self.assertEqual(self._loan_rule(), [("\\Umbuchung", want[0]), ("Finanzierung\\Zinsen", want[1])])
+        bare = lambda cats, to: mm_categories.with_paths([dict({k: v for k, v in c.items() if k not in ("path", "mm_path", "mm_name")}, name=to.get(c["name"], c["name"])) for c in cats])
+        first = copy.deepcopy(self.app.categories_raw)
+        swapped = bare(first, {"Umbuchung": "Zinsen", "Zinsen": "Umbuchung"})
+        real, failed = self.app.store.update, []
+
+        def full_disk(name, *a, **k):
+            if name == "state.json" and not failed:
+                failed.append(name)
+                raise OSError(28, "No space left on device")
+            return real(name, *a, **k)
+        # 1. the settings follow and are saved; the list of categories is not (the disk is full): seen again, nothing turns back
+        self.app.store.update = full_disk
+        try:
+            with self.assertRaises(OSError):
+                self.app.take_categories(copy.deepcopy(swapped))
+        finally:
+            self.app.store.update = real
+        self.assertEqual(failed, ["state.json"])
+        held = [("\\Zinsen", want[0]), ("Finanzierung\\Umbuchung", want[1])]
+        self.assertEqual(self.app.categories_raw, first)                                     # (the tree as before: the next read sees the change again)
+        b = self.app.config["loans"][0]["booking"]
+        self.assertEqual([b["category_repayment_id"], b["category_interest_id"]], [mm_categories.keep(u, t) for t, u in held])
+        self.assertTrue(self.app.take_categories(copy.deepcopy(swapped)))
+        self.assertEqual(self._loan_rule(), held)
+        self.assertFalse(self.app.take_categories(copy.deepcopy(swapped)))
+        self.assertEqual(self._loan_rule(), held)
+        # 2. Kontor ended after the settings were saved, the list on the disk still the old one: started again, the next sync
+        # reads the swapped tree against it -- and books each into its own
+        self.app.store.update("state.json", lambda st: st.update(categories_raw=copy.deepcopy(first)), {})
+        self.app.categories_raw = copy.deepcopy(first)
+        was = MockBridge.CATS
+        self.addCleanup(setattr, MockBridge, "CATS", was)
+        MockBridge.CATS = [({"Umbuchung": "Zinsen", "Zinsen": "Umbuchung"}.get(n, n), i, g, dict(x, uuid=F.uid("cat:" + n))) for n, i, g, x in was]
+        marks = lambda kind: {t["categoryPath"] for t in MockBridge.state["txs"] if "#kontor-" + kind in (t.get("purpose") or "")}
+        self.assertEqual(marks(""), set())
+        self.run_and_wait()
+        self.assertEqual(self._loan_rule(), held)
+        self.assertEqual((marks("zins-"), marks("tx-")), ({"Finanzierung\\Umbuchung"}, {"Zinsen"}))      # each into its own: the interest where "Zinsen" was, the repayment where "Umbuchung" was
+        # 3. the other way: the list on the disk is the new one already, the settings are not (Kontor ended between the two) --
+        # one category renamed again, another one given its old name: the next read still follows, by the id
+        again = bare(self.app.categories_raw, {"Umbuchung": "Darlehenszinsen"})                  # (the one that is the interest category by now)
+        other = again + mm_categories.with_paths([{"name": "Umbuchung", "indentation": 0, "group": False, "uuid": F.uid("cat:Umbuchung new")}])
+        cfg = copy.deepcopy(self.app.config)
+        self.app.store.update("state.json", lambda st: st.update(categories_raw=copy.deepcopy(other)), {})
+        self.app.categories_raw = copy.deepcopy(other)                                        # (as after a start: the list from the disk, the settings as they were)
+        self.assertEqual(self.app.config, cfg)
+        self.assertFalse(self.app.take_categories(copy.deepcopy(other)))                      # the tree is the same as on the disk -- the rules follow all the same
+        self.assertEqual(self._loan_rule(), [("\\Zinsen", want[0]), ("Finanzierung\\Darlehenszinsen", want[1])])
+        self.assertEqual(self.app.store.load("config.json")["loans"][0]["booking"]["category_interest"], "Finanzierung\\Darlehenszinsen")
+        # 4. its category deleted in MoneyMoney, another one of its name elsewhere: the rule means none (and says so), never that one
+        less = [c for c in other if c["uuid"] != want[1]] + mm_categories.with_paths([{"name": "Darlehenszinsen", "indentation": 0, "group": False, "uuid": F.uid("cat:Zinsen 2")}])
+        self.app.take_categories(bare(less, {}))
+        b = self.app.config["loans"][0]["booking"]
+        self.assertEqual((b["category_interest"], b["category_interest_id"]), ("Finanzierung\\Darlehenszinsen", want[1] + "|Finanzierung\\Darlehenszinsen"))
+        self.assertEqual(mm_categories.meant(self.app.categories_raw, b["category_interest"], want[1]), (None, 0))
+        self.assertIsNone(mm_categories.booking_category(self.app.categories_raw, b["category_interest"]))
+        said = [f["text"] for f in core.check_config(self.app.ledger, self.app.categories_raw, self.app.config) if "Kategorie" in f.get("text", "")]
+        self.assertEqual(len(said), 1); self.assertIn("existiert nicht", said[0])
+
+    def test_a_rules_category_saved_by_a_page_is_held_by_its_id_at_once(self):
+        """What the rules page saves is held as a sync would hold it right after -- each category by its whole path with its id
+        --, and given back so: the page's next save is not refused as "changed meanwhile". A page that knows nothing of ids (one
+        loaded before the update) sends a new text and gives back the id it got: the text decides -- never the category the
+        rule held before under the name of the one chosen now. What names several stays as it is, and is said."""
+        import mm_categories
+        self.login(); self._read_only()
+        seen = lambda c: [c.get(k) or [] for k in ("loans", "companies", "account_mirrors")]
+        put = lambda cfg, was: self.call("/api/config", {"config": cfg, "rules_seen": seen(was) if isinstance(was, dict) else was}, method="PUT")
+        zins, park = F.uid("cat:Zinsen"), "Vermietung\\Parkweg\\Hausgeld"
+        code, cfg = self.call("/api/config")
+        self.assertEqual(cfg["loans"][0]["booking"]["category_interest_id"], zins + "|Finanzierung\\Zinsen")
+        # a name alone, as a page before the update would send it, the id left as it came: the one category of that name
+        new = copy.deepcopy(cfg); new["loans"][0]["booking"]["category_interest"] = "Hausgeld"
+        code, r = put(new, cfg)
+        self.assertEqual(code, 200, r)
+        b = r["config"]["loans"][0]["booking"]
+        self.assertEqual((b["category_interest"], b["category_interest_id"]), (park, F.uid("cat:Hausgeld") + "|" + park))
+        self.assertEqual(self.app.store.load("config.json")["loans"][0]["booking"]["category_interest"], park)
+        # the same page saves again with what it was given back: taken (nothing changed meanwhile), and nothing changes
+        again = copy.deepcopy(r["config"]); again["loans"][0]["name"] = "Darlehen V"
+        code, r2 = put(again, r["config"])
+        self.assertEqual(code, 200, r2)
+        self.assertEqual(r2["config"]["loans"][0]["booking"], b)
+        self.assertFalse(self.app.take_categories(copy.deepcopy(self.app.categories_raw)))
+        self.assertEqual(self.app.config["loans"][0]["booking"], b)
+        # a page drawn before Kontor held the rules by their ids (opened right after the update, the first sync since): its
+        # save is taken -- nothing but that changed meanwhile --, and what it sends is held by the ids again
+        bare = copy.deepcopy(r2["config"])
+        for k in ("category_interest_id", "category_repayment_id"):
+            bare["loans"][0]["booking"].pop(k)
+        bare["loans"][0]["booking"].update(category_interest="Hausgeld", category_repayment="Umbuchung")
+        self.app.save_config(copy.deepcopy(bare))                 # (as the settings stood before the update)
+        code, drawn = self.call("/api/config")
+        self.assertNotIn("category_interest_id", drawn["loans"][0]["booking"])
+        self.app.take_categories(copy.deepcopy(self.app.categories_raw))          # the sync: each rule gets its id
+        self.assertEqual(self.app.config["loans"][0]["booking"]["category_interest"], park)
+        synced = copy.deepcopy(self.app.config)
+        sent = copy.deepcopy(drawn); sent["loans"][0]["name"] = "Darlehen W"
+        code, r3 = put(sent, drawn)
+        self.assertEqual(code, 200, r3)
+        self.assertEqual((r3["config"]["loans"][0]["name"], r3["config"]["loans"][0]["booking"]), ("Darlehen W", b))
+        # ... but not where a rule changed in any other way meanwhile, or its text means another category by now
+        other = copy.deepcopy(synced); other["loans"][0]["from_date"] = "2026-02-01"
+        self.app.save_config(copy.deepcopy(other))
+        self.assertEqual(put(sent, drawn)[0], 409)
+        self.app.save_config(copy.deepcopy(synced))
+        self.assertEqual(put(sent, drawn)[0], 200)
+        self.app.save_config(copy.deepcopy(synced))
+        self.assertEqual(put(sent, [drawn.get("loans"), "x", []])[0], 409)
+        self.assertEqual(put(sent, None)[0], 200)                 # (no rules sent as seen: another page -- the rules stay as they are)
+        # a name two have (a second "Zinsen" by now: "Vermietung\Parkweg\Zinsen") stays as sent; what stood beside it counts no more
+        MockBridge.extra_cats = [("Zinsen", 2, False, {"uuid": F.uid("cat:Zinsen new")})]
+        self._read_only()
+        code, cfg = self.call("/api/config")
+        new = copy.deepcopy(cfg); new["loans"][0]["booking"].update(category_interest="Zinsen", category_repayment="Gehalt")
+        code, r = put(new, cfg)
+        self.assertEqual(code, 200, r)
+        b = r["config"]["loans"][0]["booking"]
+        self.assertEqual((b["category_interest"], mm_categories.kept(b["category_interest"], b.get("category_interest_id"))), ("Zinsen", ""))      # two of the name: as sent, none of them
+        self.assertEqual((b["category_repayment"], b["category_repayment_id"]), ("Einnahmen\\Gehalt", F.uid("cat:Gehalt") + "|Einnahmen\\Gehalt"))
+        self.assertEqual(len([f for f in r["findings"] if "mehrfach" in f.get("text", "")]), 1)
+        self.assertEqual(mm_categories.meant(self.app.categories_raw, b["category_interest"], mm_categories.kept(b["category_interest"], b.get("category_interest_id"))), (None, 2))
+
     def test_a_name_with_kontors_marks_between_levels_is_one_category_and_what_was_set_follows(self):
         """MoneyMoney's names may hold " / " or "\u203a" -- Kontor's marks between levels. Read as Kontor reads them now (one
         category, mm_bridge.as_read), the first read after a version that took them for levels differs from the tree kept: what
@@ -13308,7 +13593,8 @@ class WhereACategoryLiesBrowserTest(unittest.TestCase):
       return [n, out]; }"""
     # (the pages that name categories, and how often at least: a page that stopped naming them would pass by saying nothing)
     PAGES = {"#transactions": 2, "#cashflow": 4, "#planning": 4, "#accounts/positions": 4, "#properties/oa": 2, "#properties/oa?tab=account": 2, "#properties/oa?tab=result": 2,
-             "#properties/oa?tab=afa": 2, "#properties/oa?tab=costs": 2, "#tax": 2, "#categories": 0, "#bookings": 0, "#overview": 0, "#balance": 0}
+             "#properties/oa?tab=afa": 2, "#properties/oa?tab=costs": 2, "#tax": 2, "#categories": 0, "#bookings": 0, "#overview": 0, "#balance": 0,
+             "#accounts/rules": 8}           # (the choices of a rule's category: every entry with its place)
 
     def setUp(self):
         try:
@@ -13352,6 +13638,206 @@ class WhereACategoryLiesBrowserTest(unittest.TestCase):
             with self.subTest(page=page, width=size["viewport"]["width"]):
                 self.assertEqual(alone, [], "a category named without where it lies")
                 self.assertGreaterEqual(n, least, "the page names them no longer: look at what it shows instead")
+        self.assertEqual(errors, [])
+        ctx.close()
+
+    def test_a_second_save_from_the_same_page_keeps_the_rules_category(self):
+        """A rule holds a name alone (settings from a backup, from before Kontor kept ids). The rules page saves: the service
+        keeps the category's id beside it, and the page's field holds what is stored now -- without being drawn anew. Another
+        category gets that name in MoneyMoney; the same page saves again: the rule still holds its category. Before, the page
+        sent the name alone once more, and the rule lost its category ("mehrfach"). A company's category -- the card has no
+        field for it -- stays through every save of the page."""
+        import mm_categories
+        MockBridge.extra_cats = [(n, d, g, {"uuid": F.uid("cat:%d:%s" % (i, n))}) for i, (n, d, g, _x) in enumerate(self.TREE)]
+        self.app.do_run(False, True)
+        cats = lambda: self.app.categories_raw
+        path, zins = "Finanzierung\\Zinsen", F.uid("cat:Zinsen")
+        self.assertEqual(mm_categories.meant(cats(), "Zinsen")[0]["uuid"], zins)
+        cfg = copy.deepcopy(self.app.config)
+        cfg["loans"][0]["booking"] = {"counterparty": "Verkäufer", "category_interest": "Zinsen", "category_repayment": "Umbuchung"}
+        cfg["companies"][0]["category"] = "Zinsen"
+        self.app.save_config(cfg)
+        rule = lambda: self.store.load("config.json")["loans"][0]["booking"]
+        firm = lambda: self.store.load("config.json")["companies"][0]
+        warned = lambda: [f["text"] for f in core.check_config(self.app.ledger, cats(), self.app.config) if "Kategorie" in f["text"]]
+        ctx = self.b.new_context(viewport={"width": 1440, "height": 900}); pg = ctx.new_page()
+        errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.goto("http://127.0.0.1:%d/" % self.port)
+        pg.fill("#login-pw", "sehr-geheimes-passwort")
+        if pg.is_visible("#login-pw2"):
+            pg.fill("#login-pw2", "sehr-geheimes-passwort")
+        pg.click("#login-btn"); wait_shell(pg)
+        pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#save-rules", state="attached"); quiet(pg)
+        pg.evaluate("document.querySelector('#loans .item').open = true")
+        field = lambda sel: pg.evaluate("s => { const e = document.querySelector('#loans .item ' + s), o = e.selectedOptions[0]; return [e.value, o.dataset.id || '', o.textContent]; }", sel)
+        self.assertEqual(field(".f-kz"), ["Zinsen", "", "Finanzierung › Zinsen"])
+        pg.evaluate("window.__same = document.querySelector('#loans .item .f-kz')")          # (the very field: the page is not drawn anew)
+        # the first save: stored by its path with its id -- and the field holds that from now on
+        pg.fill("#loans .item .f-name", "Darlehen Eins"); pg.click("#save-rules")
+        stored(pg, lambda: self.store.load("config.json")["loans"][0]["name"] == "Darlehen Eins")
+        self.assertEqual((rule()["category_interest"], rule()["category_interest_id"]), (path, mm_categories.keep(zins, path)))
+        self.assertEqual((firm()["category"], firm()["category_id"]), (path, mm_categories.keep(zins, path)))
+        until(pg, "document.querySelector('#save-rules').disabled && !DIRTY.on"); quiet(pg)
+        self.assertTrue(pg.evaluate("window.__same === document.querySelector('#loans .item .f-kz')"))
+        self.assertEqual(field(".f-kz"), [path, mm_categories.keep(zins, path), "Finanzierung › Zinsen"])
+        self.assertEqual(field(".f-kt")[:2], ["\\Umbuchung", mm_categories.keep(F.uid("cat:Umbuchung"), "\\Umbuchung")])
+        self.assertEqual(pg.text_content("#rules-state").strip() != "", True)
+        # another "Zinsen" in MoneyMoney, read by a sync; the same page saves again
+        MockBridge.extra_cats = MockBridge.extra_cats[:6] + [("Zinsen", 3, False, {"uuid": F.uid("cat:new:Zinsen")})] + MockBridge.extra_cats[6:]
+        self.app.do_run(False, True)
+        self.assertEqual(mm_categories.meant(cats(), "Zinsen"), (None, 2))
+        pg.fill("#loans .item .f-name", "Darlehen Zwei"); pg.click("#save-rules")
+        stored(pg, lambda: self.store.load("config.json")["loans"][0]["name"] == "Darlehen Zwei")
+        self.assertEqual((rule()["category_interest"], rule()["category_interest_id"]), (path, mm_categories.keep(zins, path)))
+        self.assertEqual((firm()["category"], firm()["category_id"]), (path, mm_categories.keep(zins, path)))
+        self.assertEqual(warned(), [])
+        self.assertEqual(mm_categories.meant(cats(), rule()["category_interest"], mm_categories.kept(rule()["category_interest"], rule()["category_interest_id"]))[0]["uuid"], zins)
+        # a field the user set otherwise while the save was on its way is not overwritten by what came back
+        until(pg, "document.querySelector('#save-rules').disabled && !DIRTY.on"); quiet(pg)
+        pg.evaluate("""() => { const f = [{sel: document.querySelector('#loans .item .f-kz'), list: 'loans', i: 0, key: 'category_interest', value: 'x', id: null, n: 1}];
+            catStored(f); }""")
+        self.assertEqual(field(".f-kz")[:2], [path, mm_categories.keep(zins, path)])
+        # a category whose name ends on a sign JS trims and Python does not, beside one without it: chosen, it is stored as it
+        # is, with its id -- the service reads the very one (before: its neighbour's text, the id dropped)
+        odd_id = F.uid("cat:odd")
+        MockBridge.extra_cats = MockBridge.extra_cats + [("Omegakosten\ufeff", 3, False, {"uuid": odd_id})]
+        self.app.do_run(False, True)
+        odd = next(c["path"] for c in cats() if c["uuid"] == odd_id)
+        self.assertTrue(odd.endswith("\\Omegakosten\ufeff") and any(c["path"] == odd[:-1] for c in cats()), odd)
+        pg.evaluate("location.hash = '#overview'"); quiet(pg)
+        pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#save-rules", state="attached"); quiet(pg)
+        pg.evaluate("document.querySelector('#loans .item').open = true")
+        pg.select_option("#loans .item .f-kz", value=odd); pg.click("#save-rules")
+        stored(pg, lambda: rule()["category_interest"] == odd)
+        self.assertEqual(rule()["category_interest_id"], mm_categories.keep(odd_id, odd))
+        self.assertEqual(mm_categories.meant(cats(), rule()["category_interest"], mm_categories.kept(rule()["category_interest"], rule()["category_interest_id"]))[0]["uuid"], odd_id)
+        self.assertEqual(warned(), [])
+        self.assertEqual(errors, [])
+        ctx.close()
+
+    def test_a_rule_holds_the_one_category_chosen(self):
+        """A booking rule holds one category of MoneyMoney. Where its setting names several ("Omegakosten" lies below both
+        properties) it says so ("mehrfach – bitte wählen") -- its field, the check of the settings and the page read it alike,
+        none takes one of them. Each entry of the choice says where it lies; the one chosen is stored by its whole path with its
+        id beside it and is the one the service books into. A rule saved untouched keeps what it held. Renamed in MoneyMoney
+        afterwards, the rule and its field show that category under its new name; a loan that names none shows what it books
+        into all the same."""
+        import mm_categories
+        MockBridge.extra_cats = [(n, d, g, {"uuid": F.uid("cat:%d:%s" % (i, n))}) for i, (n, d, g, _x) in enumerate(self.TREE)]      # (each its own id, as MoneyMoney gives them)
+        self.app.do_run(False, True)
+        cats = lambda: self.app.categories_raw
+        b_rent, a_cost = "Muster GbR\\Objekt B\\Einnahmen\\Zetamiete", "Muster GbR\\Objekt A\\Ausgaben\\Omegakosten"
+        uid = lambda path: next(c["uuid"] for c in cats() if c["path"] == path)
+        cfg = copy.deepcopy(self.app.config)
+        cfg["loans"][0]["booking"] = {"counterparty": "Verkäufer", "category_interest": "Omegakosten", "category_repayment": b_rent}
+        self.app.save_config(cfg)
+        rule = lambda: self.store.load("config.json")["loans"][0]["booking"]
+        kept = lambda k: mm_categories.kept(rule().get(k), rule().get(k + "_id"))
+        warned = lambda: [f["text"] for f in core.check_config(self.app.ledger, cats(), self.app.config) if "Kategorie" in f["text"]]
+        self.assertEqual(len(warned()), 1); self.assertIn("mehrfach", warned()[0])
+        self.assertEqual(mm_categories.meant(cats(), "Omegakosten"), (None, 2))
+        ctx = self.b.new_context(viewport={"width": 1440, "height": 900}); pg = ctx.new_page()
+        errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.goto("http://127.0.0.1:%d/" % self.port)
+        pg.fill("#login-pw", "sehr-geheimes-passwort")
+        if pg.is_visible("#login-pw2"):
+            pg.fill("#login-pw2", "sehr-geheimes-passwort")
+        pg.click("#login-btn"); wait_shell(pg)
+
+        def rules_page():
+            pg.evaluate("location.hash = '#overview'"); quiet(pg)
+            pg.evaluate("location.hash = '#accounts/rules'"); pg.wait_for_selector("#save-rules", state="attached"); quiet(pg)
+            pg.evaluate("document.querySelector('#loans .item').open = true")
+        rules_page()
+        shown = lambda sel: pg.evaluate("s => { const e = document.querySelector('#loans .item ' + s), o = e.selectedOptions[0]; return [e.value, o.textContent]; }", sel)
+        self.assertEqual(shown(".f-kz"), ["Omegakosten", "Omegakosten (mehrfach – bitte wählen)"])
+        self.assertEqual(shown(".f-kt"), [b_rent, "Objekt B › … › Zetamiete"])
+        opts = pg.evaluate("[...document.querySelectorAll('#loans .item .f-kz option')].map(o => [o.value, o.textContent, o.dataset.id || ''])")
+        self.assertEqual(len({t for _v, t, _i in opts}), len(opts), "two entries of the choice read the same")
+        self.assertEqual(len({v for v, _t, _i in opts}), len(opts))
+        self.assertGreater(len(opts), 8)
+        for v, _t, i in opts[1:-1]:                               # whatever an entry stores is that entry for the service: by text and id, and by the text alone
+            c = mm_categories.meant(cats(), v, mm_categories.kept(v, i))[0]
+            self.assertIs(mm_categories.meant(cats(), v)[0], c, v)
+            self.assertEqual((mm_categories.rule_text(c, cats()), mm_categories.keep(c["uuid"], v)), (v, i))
+        self.assertIn("\\Umbuchung", [v for v, _t, _i in opts])       # (one at the top of the tree: with the sign before it)
+        # (what the page reads from each setting is what the service reads from it -- with the id kept beside it, and without)
+        read = lambda text, beside="": pg.evaluate("([v, h]) => { const f = catFind(v, h); return {path: f.path, many: f.many}; }", [text, beside])
+        for given in ("Omegakosten", b_rent, a_cost, "Zinsen", "Umbuchung", "\\Umbuchung", "Muster GbR / Objekt A / Ausgaben / Omegakosten", "Objekt A", "Gibt es nicht", F.uid("cat:Zinsen")):
+            for beside in ("", mm_categories.keep(uid(a_cost), given), mm_categories.keep(uid(a_cost), a_cost), uid(a_cost), mm_categories.keep("gone", given)):
+                c, n = mm_categories.meant(cats(), given, mm_categories.kept(given, beside))
+                self.assertEqual(read(given, beside), {"path": c["path"].replace("\\", " / ") if c else "", "many": n}, (given, beside))
+        self.assertEqual(read("Omegakosten", mm_categories.keep(uid(a_cost), "Omegakosten")), {"path": a_cost.replace("\\", " / "), "many": 1})
+        self.assertEqual(pg.evaluate("LOAN_CATS"), mm_categories.LOAN_CATEGORIES)
+        # saved untouched (another field changed): both stay as they were, and none of the two "Omegakosten" is taken
+        pg.fill("#loans .item .f-name", "Darlehen Verkäufer"); pg.click("#save-rules")
+        stored(pg, lambda: self.store.load("config.json")["loans"][0]["name"] == "Darlehen Verkäufer")
+        self.assertEqual((rule()["category_interest"], rule()["category_repayment"]), ("Omegakosten", b_rent))
+        self.assertEqual((kept("category_interest"), kept("category_repayment")), ("", uid(b_rent)))      # (the one that says one category: by its id from the save on)
+        until(pg, "document.querySelector('#save-rules').disabled && !DIRTY.on"); quiet(pg)
+        # the one of Objekt A chosen: stored by its whole path with its id, and nothing is said about the rule any more
+        pg.evaluate("document.querySelector('#loans .item').open = true")
+        pg.select_option("#loans .item .f-kz", value=a_cost); pg.click("#save-rules")
+        stored(pg, lambda: rule()["category_interest"] == a_cost)
+        self.assertEqual((rule()["category_repayment"], rule()["category_interest_id"]), (b_rent, mm_categories.keep(uid(a_cost), a_cost)))
+        self.assertEqual(warned(), [])
+        self.assertEqual(mm_categories.booking_category(cats(), a_cost), a_cost)
+        until(pg, "document.querySelector('#save-rules').disabled && !DIRTY.on"); quiet(pg)
+        pg.evaluate("document.querySelector('#loans .item').open = true")
+        self.assertEqual(shown(".f-kz"), [a_cost, "Objekt A › … › Omegakosten"])
+        # renamed in MoneyMoney, and its folder too -- the other property's gets its old name: the rule holds the same category
+        was_a, was_b = uid(a_cost), uid("Muster GbR\\Objekt B\\Ausgaben\\Omegakosten")
+        to = {uid("Muster GbR\\Objekt A"): "Haus Eins", was_a: "Sigmakosten", uid("Muster GbR\\Objekt B"): "Objekt A"}
+        MockBridge.extra_cats = [(to.get(x["uuid"], n), d, g, x) for n, d, g, x in MockBridge.extra_cats]
+        self.app.do_run(False, True)
+        new_cost = "Muster GbR\\Haus Eins\\Ausgaben\\Sigmakosten"
+        self.assertEqual((rule()["category_interest"], kept("category_interest"), uid(new_cost)), (new_cost, was_a, was_a))
+        self.assertEqual(uid(a_cost), was_b)                      # (what the rule held as text names the other property's by now)
+        self.assertEqual(warned(), [])
+        rules_page()
+        self.assertEqual(shown(".f-kz"), [new_cost, "Haus Eins › … › Sigmakosten"])
+        # a page that was loaded before the next rename saves afterwards what it held then (the old text, the id kept for it):
+        # taken -- nothing but the name in MoneyMoney changed meanwhile --, and the rule still holds that category, under its new name
+        pg2 = ctx.new_page(); pg2.goto("http://127.0.0.1:%d/#accounts/rules" % self.port); wait_shell(pg2); pg2.wait_for_selector("#save-rules", state="attached"); quiet(pg2)
+        to2 = {was_a: "Taukosten"}
+        MockBridge.extra_cats = [(to2.get(x["uuid"], n), d, g, x) for n, d, g, x in MockBridge.extra_cats]
+        self.app.do_run(False, True)
+        newer = "Muster GbR\\Haus Eins\\Ausgaben\\Taukosten"
+        self.assertEqual((rule()["category_interest"], kept("category_interest")), (newer, was_a))
+        pg2.evaluate("document.querySelector('#loans .item').open = true")
+        self.assertEqual(pg2.evaluate("document.querySelector('#loans .item .f-kz').value"), new_cost)
+        pg2.fill("#loans .item .f-name", "Darlehen V"); pg2.click("#save-rules")
+        stored(pg2, lambda: self.store.load("config.json")["loans"][0]["name"] == "Darlehen V")
+        self.assertEqual((rule()["category_interest"], kept("category_interest")), (newer, was_a))
+        self.assertEqual(warned(), [])
+        # ... but where a rule itself was changed meanwhile, its save is refused and nothing is put back
+        pg3 = ctx.new_page(); pg3.goto("http://127.0.0.1:%d/#accounts/rules" % self.port); wait_shell(pg3); pg3.wait_for_selector("#save-rules", state="attached"); quiet(pg3)
+        cfg = copy.deepcopy(self.app.config); cfg["loans"][0]["from_date"] = "2026-02-01"
+        self.app.save_config(cfg)
+        pg3.evaluate("document.querySelector('#loans .item').open = true")
+        pg3.fill("#loans .item .f-name", "Darlehen X"); pg3.click("#save-rules")
+        until(pg3, "/inzwischen geändert/.test((document.querySelector('#toast') || {}).textContent || '')")
+        self.assertEqual((self.store.load("config.json")["loans"][0]["name"], rule()["category_interest"], kept("category_interest")), ("Darlehen V", newer, was_a))
+        pg2.close(); pg3.close()
+        # a loan that names no category: it books into "Umbuchung" and "Zinsen" (rules.plan_loan) -- its fields show these, not
+        # "keine"; saved untouched it holds them; set to none on the page, it holds none
+        cfg = copy.deepcopy(self.app.config)
+        cfg["loans"][0]["booking"] = {"counterparty": "Verkäufer"}
+        self.app.save_config(cfg)
+        rules_page()
+        self.assertEqual((shown(".f-kt"), shown(".f-kz")), (["Umbuchung", "Umbuchung"], ["Zinsen", "Finanzierung › Zinsen"]))
+        pg.fill("#loans .item .f-name", "Darlehen W"); pg.click("#save-rules")
+        stored(pg, lambda: self.store.load("config.json")["loans"][0]["name"] == "Darlehen W")
+        self.assertEqual((rule()["category_repayment"], rule()["category_interest"]), ("\\Umbuchung", "Finanzierung\\Zinsen"))      # (these very ones, by their ids from now on)
+        self.assertEqual((kept("category_repayment"), kept("category_interest")), (uid("Umbuchung"), uid("Finanzierung\\Zinsen")))
+        until(pg, "document.querySelector('#save-rules').disabled && !DIRTY.on"); quiet(pg)
+        pg.evaluate("document.querySelector('#loans .item').open = true")
+        pg.select_option("#loans .item .f-kz", value=""); pg.click("#save-rules")
+        stored(pg, lambda: rule()["category_interest"] is None)
+        self.assertEqual((rule()["category_repayment"], rule().get("category_interest_id")), ("\\Umbuchung", None))
+        until(pg, "document.querySelector('#save-rules').disabled && !DIRTY.on"); quiet(pg)
+        rules_page()
+        self.assertEqual(shown(".f-kz")[0], "")                   # (none, as set -- not what a loan without the setting books into)
         self.assertEqual(errors, [])
         ctx.close()
 
@@ -15727,7 +16213,9 @@ class PageFlowsBrowserTest(unittest.TestCase):
             pg.click("#save-rules"); stored(pg, lambda: store.load("config.json")["loans"][0]["name"] == "Darlehen Verkäufer")
             loan = store.load("config.json")["loans"][0]
             self.assertEqual(loan["source_accounts"], [kk, giro]); self.assertIs(loan["expected_monthly"], False)
-            self.assertEqual(loan["booking"]["repayment_text"], "Rate {date} · {tag}"); self.assertEqual(loan["booking"]["category_interest"], "Zinsen")
+            self.assertEqual(loan["booking"]["repayment_text"], "Rate {date} · {tag}")
+            # (its category: the one it held, by its whole path with its id from this save on -- a rule keeps the id of its category)
+            self.assertEqual((loan["booking"]["category_interest"], loan["booking"]["category_interest_id"]), ("Finanzierung\\Zinsen", F.uid("cat:Zinsen") + "|Finanzierung\\Zinsen"))
             self.assertEqual(loan["interest"]["rate_list"], [{"from_date": "2025-11-20", "percent": 3.0}])
             until(pg, "document.querySelector('#save-rules').disabled && !DIRTY.on"); quiet(pg)
             # the account shown chosen anew: it is the first, none stands twice; "no interest" drops the interest as before

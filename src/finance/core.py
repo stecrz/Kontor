@@ -280,7 +280,7 @@ def _shape(cfg: dict) -> dict:
         g["area"] = str(g["area"]) if isinstance(g.get("area"), (str, int)) and not isinstance(g.get("area"), bool) else ""
         for k in rules.RUN_ONLY:                     # ("Heute buchen": only in the run that button starts, never kept)
             g.pop(k, None)
-        for f in ("participation", "retroactive_from", "cycle", "counterparty", "category"):
+        for f in ("participation", "retroactive_from", "cycle", "counterparty", "category", "category_id"):
             if f in g:
                 g[f] = text(g[f])
         if "threshold" in g:
@@ -297,7 +297,7 @@ def _shape(cfg: dict) -> dict:
         cfg["assign_without"] = [str(x) for x in cfg["assign_without"] if isinstance(x, (str, int)) and not isinstance(x, bool)] if isinstance(cfg["assign_without"], list) else []
     if "account_mirrors" in cfg:
         cfg["account_mirrors"] = [dict({"a": text(m.get("a")), "b": text(m.get("b")), "from_date": text(m.get("from_date"))},
-                                     **{f: text(m[f]) for f in ("category",) if text(m.get(f))}, **({"review": True} if m.get("review") is True else {}))
+                                     **{f: text(m[f]) for f in ("category", "category_id") if text(m.get(f))}, **({"review": True} if m.get("review") is True else {}))
                                   for m in dicts(cfg["account_mirrors"])]
     if "counter_bookings" in cfg:                       # IBANs as Kontor compares them (no spaces, capitals); one way of the three;
         cfg["counter_bookings"] = [dict({"accounts": rules.counter_accounts(c), "target": text(c.get("target")),          # its accounts a list (one "account": before several)
@@ -305,7 +305,7 @@ def _shape(cfg: dict) -> dict:
                                          "direction": c["direction"] if c.get("direction") in rules.COUNTER_DIRECTIONS else "both",
                                          "from_date": text(c.get("from_date"))},
                                         **({"name": text(c["name"]).strip()} if text(c.get("name")).strip() else {}),
-                                        **{f: text(c[f]) for f in ("category",) if text(c.get(f))}, **({"review": True} if c.get("review") is True else {}))
+                                        **{f: text(c[f]) for f in ("category", "category_id") if text(c.get(f))}, **({"review": True} if c.get("review") is True else {}))
                                    for c in dicts(cfg["counter_bookings"])]
     for sec in ("loans", "companies"):                  # a rule from the assistant not confirmed yet (rules._review): only ever True
         for r in cfg.get(sec) or []:
@@ -1404,10 +1404,16 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Op
             return None
         return ref(label, r, **kw)
 
-    def cat(label, name):
-        # the same look as when it is booked (apply_proposals): a name, or a whole path that is in MoneyMoney
-        if name and categories and mm_categories.booking_category(categories, name) is None:
-            add("warning", tr("s_s_kategorie_s_existiert_nicht") % (label, name))
+    def cat(label, name, uid=""):
+        # the same look as when it is booked (apply_proposals: the text, and the id the rule keeps beside it): the one category
+        # the setting means -- none, several it could be, or a folder (takes no booking)
+        if not (name and categories and isinstance(name, str)):
+            return
+        c, n = mm_categories.meant(categories, name, uid)
+        if c is None or mm_categories.booking_category(categories, name, uid) is None:
+            shown = name.strip().lstrip("\\")
+            add("warning", tr("s_s_kategorie_s_mehrfach" if n or c is not None else "s_s_s_ist_eine_gruppe" if not uid and mm_categories.known(categories, name)
+                              else "s_s_kategorie_s_existiert_nicht") % (label, shown))
 
     for l in config.get("loans", []) or []:
         n = l.get("name", "?") + ("" if l.get("active", True) else tr("s_regel_inaktiv"))
@@ -1418,8 +1424,10 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Op
         if other:                                               # as the rule says it (rules.plan_loan): nothing is booked
             add("warning", trn("s_s_darlehen_waehrung", len(other)) % (tr("s_regel_darlehen") % n, ", ".join(other)))
         b = l.get("booking", {}) or {}
-        cat(tr("s_regel_darlehen") % n, b.get("category_repayment"))
-        cat(tr("s_regel_darlehen") % n, b.get("category_interest"))
+        for k, d in mm_categories.LOAN_CATEGORIES.items():      # (also the name that holds while nothing is set: it is booked with)
+            if k == "category_interest" and not ((l.get("interest") or {}) if isinstance(l.get("interest"), dict) else {}).get("rate_list"):
+                continue                                        # (a loan without a rate books no interest -- rules.plan_loan --, and its field is not shown)
+            cat(tr("s_regel_darlehen") % n, b.get(k, d), mm_categories.kept(b.get(k, d), b.get(k + "_id")))
         for f in ("repayment_text", "interest_text"):          # a text of your own: Kontor must find its mark in it again
             if isinstance(b.get(f), str) and not rules.mark_stands_alone(b[f]):
                 add("error", tr("s_darlehen_s_text_markierung") % (n, b[f]))
@@ -1532,6 +1540,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Op
             if b.get("share") is None and b["id"] not in given:           # (one given but wrong: named above, with the area)
                 add("error", tr("s_s_anteil_fehlt") % (tr("s_regel_beteiligung") % n))
             a = ref(tr("s_regel_beteiligung") % n, g["participation"], want_offline=True, group_ok=False)
+            cat(tr("s_regel_beteiligung") % n, g.get("category"), mm_categories.kept(g.get("category"), g.get("category_id")))
             if a is not None:
                 targets.append(a)
                 if roles.get(a.uuid) != "participations":
@@ -1570,6 +1579,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Op
     pre_mirror = set(used)
     for i, m in enumerate(rules.mirrors(config)):
         label = tr("s_regel_gegenkonto") % str(i + 1)
+        cat(label, m.get("category"), mm_categories.kept(m.get("category"), m.get("category_id")))
         a = ref(label, m["a"], group_ok=False)
         q = ref(label, m["b"], group_ok=False)
         n = tr("s_regel_gegenkonto") % (a.name if a is not None else str(i + 1))
@@ -1629,7 +1639,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Op
         rs = parse_start(c.get("from_date")) if c.get("from_date") else ""
         if rs is None or (rs not in ("", "all") and rs > date.today()):
             add("error", tr("s_s_rueckwirkend_ungueltig") % (n, c["from_date"]))
-        cat(n, c.get("category"))
+        cat(n, c.get("category"), mm_categories.kept(c.get("category"), c.get("category_id")))
         ib = c.get("ibans")
         ibans = [rules.norm_iban(x) for x in ([ib] if isinstance(ib, str) else ib if isinstance(ib, list) else []) if rules.norm_iban(x)]
         if not ibans:
@@ -1691,8 +1701,8 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Op
                 ref(tr("s_chk_immobilie_darlehen") % (n, ln), r, group_ok=False)
         if im.get("area") and not any(b["id"] == im["area"] for b in bereiche):
             add("warning", tr("s_immobilie_s_bereich_s_existiert") % (n, im["area"]))
-        if im.get("category"):
-            cat(tr("s_chk_immobilie") % n, str(im["category"]).split("\\")[-1])
+        if im.get("category") and categories and not mm_categories.known(categories, str(im["category"]).split("\\")[-1]):
+            add("warning", tr("s_s_kategorie_s_existiert_nicht") % (tr("s_chk_immobilie") % n, str(im["category"]).split("\\")[-1]))      # (its own: a folder, mostly)
         for r in (im.get("accounts") or []) + (im.get("loans") or []):     # (deleted in MoneyMoney: its page says so, no finding)
             setting(tr("s_chk_investition_konto") % n, r, group_ok=False)
     for iv in config.get("investments") or []:
@@ -1786,7 +1796,7 @@ def proposal_rows(ledger: Ledger, proposals: List[Proposal]) -> List[dict]:
     """Bookings waiting for approval, as the interface shows them."""
     return [{"kind": x.kind, "account": x.account_path, "account_name": ledger.accounts[x.account_uuid].name if x.account_uuid in ledger.accounts else "",
              "account_id": x.account_uuid, "key": x.key, "date": x.booking_date.isoformat(), "amount": x.amount, "text": x.purpose,
-             "category": x.category, "tag": x.tag, "rule": x.rule, "retroactive": x.retro, "counterparty": x.payee, "note": x.note, "pair": x.pair, "days": x.days}
+             "category": x.category, "category_id": x.category_id, "tag": x.tag, "rule": x.rule, "retroactive": x.retro, "counterparty": x.payee, "note": x.note, "pair": x.pair, "days": x.days}
             for x in proposals]
 
 
@@ -1913,6 +1923,7 @@ def apply_proposals(bridge: Bridge, ledger: Ledger, proposals: List[Proposal], m
     done = 0
     present = rules.present_marks(ledger)                 # in MoneyMoney already (the last read)
     unknown: set = set()
+    several: set = set()
     for pr in proposals:
         if progress:
             progress("buchen", done, len(proposals))
@@ -1928,9 +1939,10 @@ def apply_proposals(bridge: Bridge, ledger: Ledger, proposals: List[Proposal], m
         if abs(amount) < 0.005 or (acc.uuid, pr.tag) in present:      # nothing to book, or there already (never twice)
             log.warning("Booking skipped: %s (%s)", "no amount" if abs(amount) < 0.005 else "its mark is in the account already", pr.kind)
             continue
-        cat = mm_categories.booking_category(categories, pr.category) if pr.category else None
-        if pr.category and cat is None:
-            unknown.add(pr.category)
+        uid = mm_categories.kept(pr.category, pr.category_id)        # (which one its rule means: read as the check and the page read it)
+        cat = mm_categories.booking_category(categories, pr.category, uid) if pr.category else None
+        if pr.category and cat is None:                  # none such, or several it could be: without one, and said so -- never one of them
+            (several if mm_categories.meant(categories, pr.category, uid)[1] else unknown).add(pr.category.lstrip("\\"))
         try:
             bridge.add_transaction(acc.uuid, pr.booking_date, pr.payee, amount, pr.purpose, cat)
         except MoneyMoneyError:
@@ -1946,6 +1958,8 @@ def apply_proposals(bridge: Bridge, ledger: Ledger, proposals: List[Proposal], m
         log.info("%s: %s booking", "BOOKED" if not bridge.dry_run else "DRY RUN", pr.kind)      # no amounts, payees or purposes in the log
     if unknown and notes is not None:
         notes.append(tr("s_kategorie_fehlt_ohne_gebucht") % ", ".join(sorted(unknown)))
+    if several and notes is not None:
+        notes.append(tr("s_kategorie_mehrfach_ohne_gebucht") % ", ".join(sorted(several)))
     return done
 
 
@@ -3289,6 +3303,9 @@ def run_once(store: Store, config: dict, today: date, dry: bool, force: bool,
                     log.info("Categories changed in MoneyMoney -- reading all transactions")
                     full = True
                 ledger = fetch(bridge, config, today, with_portfolio=with_report, base=base, full=full)
+            # this run plans with rules that follow the tree just read (a category renamed or moved; the service saves the same
+            # afterwards -- App.take_categories): each by the id it keeps, so the same again changes nothing
+            config = mm_categories.follow_rules(config, categories) or config
         except MoneyMoneyError as e:
             txt = unavailable_text(e)
             if txt:
@@ -3592,6 +3609,7 @@ def export_package(config: dict, name: str = "Kontor-Einstellungen", strip_uuids
                 return ledger.accounts[uuid].path
             return label
         _walk_refs(cfg, strip)
+        mm_categories.without_ids(cfg)            # (nor the ids of this MoneyMoney's categories beside the rules: their paths say them)
     return {"kontor_package": 1, "name": name, "version": version(), "created": datetime.now().strftime("%Y-%m-%d"), "config": cfg}
 
 

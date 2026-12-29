@@ -6630,6 +6630,129 @@ class Rules(_Assist):
         self.assertNotIn("propose_rule", [t["name"] for t in self.a.tool_list(self.a.settings())])
         self.assertIn("you cannot change them", self.tool("get_rules")["note"])
 
+    def test_a_rule_of_the_assistant_is_taken_back_after_a_sync(self):
+        """A rule the assistant changed or added is taken back as long as it is as the card saved it. A sync in between changes
+        nothing of that: Kontor only keeps the id of each category beside it, or follows a category renamed in MoneyMoney --
+        the same rule. Before, the first sync after the click made taking back impossible ("changed meanwhile"). A rule that
+        was really changed since is still refused."""
+        import mm_categories as M
+        sync = lambda cats=None: self.app.take_categories(M.with_paths(cats) if cats is not None else copy.deepcopy(self.app.categories_raw))
+        named = lambda **to: [dict({k: v for k, v in c.items() if k not in ("path", "mm_path", "mm_name")}, name=to.get(c["name"], c["name"])) for c in self.app.categories_raw]
+        rate = {"kind": "loan", "action": "change", "which": "verkäufer", "fields": {"rates": [{"from": "2025-11-20", "percent": 3.5}]}}
+
+        def clicked(args):
+            job, cards, batch, evs = self.propose(args)
+            self.assertEqual(len(cards), 1, text_of(evs))
+            self.a.confirm(job, batch, True, None, True)
+            self.assertEqual([e["state"] for e in events(self.a, job) if e["type"] == "entry_state"], ["done"])
+            return cards[0]["id"]
+        rates = lambda: copy.deepcopy(self.app.config["loans"][0]["interest"]["rate_list"])
+        was = rates()
+        # the rule as a version before held it (no ids, names alone): changed by the card, a sync (the ids are kept), taken back
+        bare = copy.deepcopy(self.app.config)
+        bare["loans"][0]["booking"] = {k: v for k, v in bare["loans"][0]["booking"].items() if not k.endswith("_id")}
+        bare["loans"][0]["booking"].update(category_interest="Zinsen", category_repayment="Umbuchung")
+        self.app.save_config(bare)
+        card = clicked(rate)
+        saved = self.app.config["loans"][0]["booking"]
+        self.assertEqual((saved["category_interest"], saved["category_interest_id"]), ("Finanzierung\\Zinsen", M.keep(T.F.uid("cat:Zinsen"), "Finanzierung\\Zinsen")))      # (held by its id from the click on)
+        sync()
+        self.a.take_back(card, True)
+        self.assertEqual((rates(), self.app.config["loans"][0].get("review")), (was, None))
+        # ... its category renamed in MoneyMoney in between: the sync follows, the rule is still the one saved
+        sync()
+        card = clicked(rate)
+        sync(named(Zinsen="Darlehenszinsen"))
+        self.assertEqual(self.app.config["loans"][0]["booking"]["category_interest"], "Finanzierung\\Darlehenszinsen")
+        self.a.take_back(card, True)
+        self.assertEqual(rates(), was)
+        sync()                                                                       # (what was put back follows its category again)
+        b = self.app.config["loans"][0]["booking"]
+        self.assertEqual((b["category_interest"], M.kept(b["category_interest"], b["category_interest_id"])), ("Finanzierung\\Darlehenszinsen", T.F.uid("cat:Zinsen")))
+        # a loan the assistant added (no category said): the sync writes what it books into beside it -- taken back all the same
+        n = len(self.app.config["loans"])
+        card = clicked({"kind": "loan", "action": "add", "fields": {"name": "Neues Darlehen", "loan_account": "Alpha GbR / Verbindlichkeiten / Kapitalkonto A", "from": "2026-10-01",
+                                                                  "text_contains": ["Darlehen Muster"], "source_account": "Alpha GbR / Liquidität / Stadtbank Kontokorrent"}})
+        self.assertEqual(len(self.app.config["loans"]), n + 1)
+        sync()
+        self.a.take_back(card, True)
+        self.assertEqual(len(self.app.config["loans"]), n)
+        # ... but one that was changed since (on the page, by another card) is not: said, nothing saved
+        card = clicked(rate)
+        cfg = copy.deepcopy(self.app.config); cfg["loans"][0]["from_date"] = "2026-02-01"
+        self.app.save_config(cfg)
+        with self.assertRaises(ValueError):
+            self.a.take_back(card, True)
+        self.assertEqual((self.app.config["loans"][0]["from_date"], rates() != was), ("2026-02-01", True))
+        # ... and one whose category was set to another one since: the text and the id say so
+        cfg = copy.deepcopy(self.app.config); cfg["loans"][0]["from_date"] = bare["loans"][0]["from_date"]
+        self.app.save_config(cfg)
+        card = clicked(dict(rate, fields={"rates": [{"from": "2025-11-20", "percent": 3.75}]}))
+        cfg = copy.deepcopy(self.app.config)
+        cfg["loans"][0]["booking"].update(category_interest="\\Umbuchung", category_interest_id=M.keep(T.F.uid("cat:Umbuchung"), "\\Umbuchung"))
+        self.app.save_config(cfg)
+        with self.assertRaises(ValueError):
+            self.a.take_back(card, True)
+
+    def test_a_rules_category_among_several_of_a_name(self):
+        """Many categories have the same name ("Zinsen" below every property): a rule holds the whole path of one. A name alone
+        from the assistant is taken where one category has it -- saved as its path --, and refused with the paths to choose from
+        where several have it, as is a folder or what MoneyMoney does not have: never one of them by chance, and no card."""
+        import mm_categories as M
+        rows = [("Muster GbR", 0, True), ("Objekt A", 1, True), ("Zinsen", 2, False), ("Miete", 2, False), ("Objekt B", 1, True), ("Zinsen", 2, False), ("Umbuchung", 0, False)]
+        tree = lambda rows: M.with_paths([{"name": n, "indentation": d, "group": g, "uuid": "u-%d" % i} for i, (n, d, g) in enumerate(rows)])
+        self.app.categories_raw = tree(rows)
+        old = copy.deepcopy(self.app.config["loans"][0])
+        for fields, why, near in (({"category_interest": "Zinsen"}, "several have that name", "Muster GbR / Objekt A / Zinsen; Muster GbR / Objekt B / Zinsen"),
+                                  ({"category_repayment": "Zinsen", "category_interest": "Miete"}, "several have that name", "Muster GbR / Objekt A / Zinsen; Muster GbR / Objekt B / Zinsen"),
+                                  ({"category_interest": "Objekt A"}, "not a category in MoneyMoney (a folder takes no booking)", "Muster GbR / Objekt A / Miete"),
+                                  ({"category_interest": "Muster GbR / Objekt A"}, "not a category in MoneyMoney", "Muster GbR / Objekt A / Zinsen"),
+                                  ({"category_interest": "Objekt C / Zinsen"}, "not a category in MoneyMoney", "Muster GbR / Objekt A / Zinsen"),
+                                  ({"category_interest": "Gibt es nicht"}, "not a category in MoneyMoney", "")):
+            job, cards, batch, evs = self.propose({"kind": "loan", "action": "change", "which": "verkäufer", "fields": fields})
+            said = text_of(evs)
+            self.assertEqual((cards, batch), ([], None), fields)
+            self.assertIn(why, said, fields); self.assertIn(near, said, fields)
+            self.assertEqual(self.app.config["loans"][0], old)
+        self.assertIn("several have that name", text_of(self.propose({"kind": "mirror", "action": "add", "fields": {
+            "account_a": "Immobilie Lindenstraße", "account_b": "Broker Giro", "from": "2026-10-01", "category": "Zinsen"}})[3]))
+        # the whole path, however it is written, and a name only one has: saved as the path
+        for fields, want, uid in (({"category_interest": "Muster GbR / Objekt B / Zinsen"}, "Muster GbR\\Objekt B\\Zinsen", "u-5"),
+                                  ({"category_interest": "Muster GbR › Objekt A › Zinsen"}, "Muster GbR\\Objekt A\\Zinsen", "u-2"),
+                                  ({"category_interest": "Miete"}, "Muster GbR\\Objekt A\\Miete", "u-3"), ({"category_interest": "u-5"}, "Muster GbR\\Objekt B\\Zinsen", "u-5"),
+                                  ({"category_interest": "Umbuchung"}, "\\Umbuchung", "u-6")):
+            job, cards, batch, evs = self.propose({"kind": "loan", "action": "change", "which": "verkäufer", "fields": fields})
+            self.assertEqual(len(cards), 1, text_of(evs))
+            # (the card names it as Kontor writes a category -- not MoneyMoney's path with its signs)
+            self.assertEqual([r["new_text"] for r in cards[0]["rows"] if r["label"] == MA.tr("kategorie_zinsen")], [" › ".join(x for x in want.split("\\") if x)], cards[0]["rows"])
+            self.a.confirm(job, batch, True, None, True)
+            self.assertEqual([e["state"] for e in events(self.a, job) if e["type"] == "entry_state"], ["done"], fields)
+            bk = self.app.config["loans"][0]["booking"]
+            self.assertEqual((bk["category_interest"], bk["category_interest_id"]), (want, M.keep(uid, want)))      # its whole path, and its id beside it
+            self.assertEqual(M.meant(self.app.categories_raw, want)[0]["uuid"], uid)
+            kept = (M.follow_rules(self.app.config, self.app.categories_raw) or self.app.config)["loans"][0]["booking"]
+            self.assertEqual((kept["category_interest"], kept["category_interest_id"]), (want, M.keep(uid, want)))      # (held as the service keeps it: nothing to follow)
+        self.assertEqual(M.booking_category(self.app.categories_raw, "\\Umbuchung"), "Umbuchung")
+        # one at the top whose name others have: its name alone means them all -- said with the sign before it, and sent by its id
+        self.app.categories_raw = tree(rows + [("Zinsen", 0, False)])
+        job, cards, batch, evs = self.propose({"kind": "loan", "action": "change", "which": "verkäufer", "fields": {"category_interest": "Zinsen"}})
+        self.assertEqual(cards, [])
+        self.assertIn("several have that name", text_of(evs)); self.assertIn("\\\\Zinsen", text_of(evs))
+        job, cards, batch, evs = self.propose({"kind": "loan", "action": "change", "which": "verkäufer", "fields": {"category_interest": "\\Zinsen"}})
+        self.assertEqual(len(cards), 1, text_of(evs))
+        self.a.confirm(job, batch, True, None, True)
+        self.assertEqual([e["state"] for e in events(self.a, job) if e["type"] == "entry_state"], ["done"], [e for e in events(self.a, job)][-6:])
+        bk = self.app.config["loans"][0]["booking"]
+        self.assertEqual((bk["category_interest"], bk["category_interest_id"]), ("\\Zinsen", "u-7|\\Zinsen"))
+        self.assertEqual((M.meant(self.app.categories_raw, "\\Zinsen")[0]["uuid"], M.booking_category(self.app.categories_raw, "\\Zinsen")), ("u-7", "u-7"))
+        # a mirror keeps its category the same way; none set: nothing beside it
+        job, cards, batch, evs = self.propose({"kind": "mirror", "action": "add", "fields": {"account_a": "Immobilie Lindenstraße", "account_b": "Broker Giro", "from": "2026-10-01", "category": "Miete"}})
+        self.assertEqual(len(cards), 1, text_of(evs))
+        self.a.confirm(job, batch, True, None, True)
+        self.assertEqual([e["state"] for e in events(self.a, job) if e["type"] == "entry_state"], ["done"])
+        m = self.app.config["account_mirrors"][-1]
+        self.assertEqual((m["category"], m["category_id"]), ("Muster GbR\\Objekt A\\Miete", "u-3|Muster GbR\\Objekt A\\Miete"))
+
 
 class Receipts(_Assist):
     """A receipt dropped into the panel: in memory only, read by macOS's text recognition (here: a stand-in), matched to its
