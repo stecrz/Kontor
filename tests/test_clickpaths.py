@@ -5500,6 +5500,12 @@ class OverviewRoomTest(_Kontor, unittest.TestCase):
                     # room enough (a MacBook's window): one screen, nothing grown
                     self.assertEqual(json.loads(pg.evaluate(self.ROWS))[0], "660px", b.browser_type.name)
                     self.assertEqual(pg.evaluate(TT.OV_ROOM), [], b.browser_type.name)
+                    # each month's name within the picture, in whichever words ("Oct ’26" was cut at the edge)
+                    for lang in ("en", "de"):
+                        for w in (1440, 1360, 1120):
+                            pg.set_viewport_size({"width": w, "height": 900}); pg.evaluate("l => { LANG = l; ovDraw(); }", lang); pg.wait_for_timeout(150)
+                            self.assertEqual(pg.evaluate(TT.OV_ROOM), [], (b.browser_type.name, lang, w))
+                    pg.set_viewport_size({"width": 1440, "height": 900}); pg.wait_for_timeout(250); pg.evaluate("ovDraw()")
                     for w, h, how in views:
                         at = "%s %d×%d %s" % (b.browser_type.name, w, h, how)
                         pg.set_viewport_size({"width": w, "height": h}); pg.wait_for_timeout(250)

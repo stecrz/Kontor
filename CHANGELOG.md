@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.475 (2026-12-29 08:42)
+- Übersicht: Der letzte Monatsname unter „Monatlicher Cashflow“ und die Überschrift „Finanziert durch“ sind in schmalen Fenstern nicht mehr angeschnitten
+
 ## 3.18.474 (2026-12-29 08:27)
 - Gesamtprüfung vor 3.19.0: Immobilien: Der Kaufpreis einer Immobilie wird nicht mehr mit dem gleich hohen Wert einer anderen verwechselt, der in denselben Tagen eingetragen ist
 - Auslagen: Eine zurückgezahlte Auslage und eine Entnahme über denselben Betrag in denselben Tagen werden nicht mehr vertauscht – die Ausgabe zählt einmal

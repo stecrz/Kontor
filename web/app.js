@@ -2777,8 +2777,10 @@ function ovComposition(D, W, H) {
     let y = cap; return vals.map((v, i) => { const q = {i, x: x0, y, w: half, h: hs[i]}; y += q.h; return q; }); };
   const tiles = (vals, x0) => { const sum = vals.reduce((a, v) => a + v, 0) || 1, qs = treemap(vals, x0, cap, half, ph); return qs.some(q => q.w < 60 && q.h >= 36 && vals[q.i] / sum >= 0.08) ? stack(vals, x0) : qs; };
   const side = (list, x0) => tiles(list.map(e => e[2]), x0).map(q => { const [c, n, v, chg, good, v0] = list[q.i]; return tile(q.x, q.y, q.w, q.h, c, n, v, chg, good, v0); }).join('');
-  const g = `<g data-ex="overview.comp.assets"><text class="ov-cap" x="2" y="11">${esc(t('ov_aktiva'))}</text>${side(aktiva, 0)}</g>`
-    + `<g data-ex="overview.comp.funding"><text class="ov-cap" x="${(x2 + 2).toFixed(1)}" y="11">${esc(t('ov_passiva'))}</text>${side(passiva, x2)}</g>`;
+  // (a heading a little wider than its column: drawn closer, never beyond the picture)
+  const head = (x, s, room) => `<text class="ov-cap" x="${(x + 2).toFixed(1)}" y="11"${textW(s.toUpperCase(), 11, 600) + s.length * 0.5 > room - 4 ? ` textLength="${(room - 4).toFixed(1)}" lengthAdjust="spacingAndGlyphs"` : ''}>${esc(s)}</text>`;
+  const g = `<g data-ex="overview.comp.assets">${head(0, t('ov_aktiva'), x2)}${side(aktiva, 0)}</g>`
+    + `<g data-ex="overview.comp.funding">${head(x2, t('ov_passiva'), W - x2)}${side(passiva, x2)}</g>`;
   return {svg: `<svg class="cf-svg ov-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(t('vermoegensstruktur'))}">${g}</svg>`,
     fig: `<span class="ov-v">${F0(sumA)} €</span><span class="ov-s" title="${esc(t('ov_brutto_tip'))}"><span>${esc(t('ov_brutto_am', ML(k)))}</span>${has0 ? ` · <span>${esc(t('ov_vergleich'))}</span>` : ''}</span>`};          // the period: that month, against a year before
 }
@@ -2811,7 +2813,7 @@ function ovMonths(D, W, H) {
     if ((cut && b.up > hi + 0.5) || (cut && b.dn < lo - 0.5)) { const yc = b.up > hi + 0.5 ? P.t + 4 : H - P.b - 4;
       g += `<path class="cf-break" d="M${(x0 - 2).toFixed(1)},${(yc + 3).toFixed(1)}L${(x0 + bw + 2).toFixed(1)},${(yc - 3).toFixed(1)}"/>`; }
     if (Math.abs(b.net) >= 0.5 && b.net >= lo - 0.5 && b.net <= hi + 0.5 && Math.abs(y(b.net) - y(0)) >= 4) g += `<line class="cf-net" x1="${(x0 - 3).toFixed(1)}" x2="${(x0 + bw + 3).toFixed(1)}" y1="${y(b.net).toFixed(1)}" y2="${y(b.net).toFixed(1)}"/>`;
-    if (i === 0 || i === bs.length - 1 || (bs.length > 6 && i === Math.floor(bs.length / 2))) g += `<text class="cf-tick${i === bs.length - 1 ? ' end' : ''}" x="${(x0 + bw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle">${esc(ML(b.k))}</text>`;
+    if (i === 0 || i === bs.length - 1 || (bs.length > 6 && i === Math.floor(bs.length / 2))) g += `<text class="cf-tick${i === bs.length - 1 ? ' end' : ''}" x="${Math.min(x0 + bw / 2, W - textW(ML(b.k), 11, i === bs.length - 1 ? 600 : 400) / 2 - 1).toFixed(1)}" y="${H - 4}" text-anchor="middle">${esc(ML(b.k))}</text>`;
   });
   const sgn = v => FS0(v, '') + ' €', nz = (c, l, v) => Math.abs(v) >= 0.005 ? cfTipRow(c, l, sgn(v)) : '';
   bs.forEach((b, i) => {          // a month under the pointer: its parts and the change in cash, as in the cash flow

@@ -301,6 +301,7 @@ OV_ROOM = r"""(() => [...document.querySelectorAll('.ov-grid .ov-plot')].filter(
   return [...(r.height < 40 ? [n + ': Grafik ' + Math.round(r.height) + ' px hoch'] : []), ...(k && k.getBoundingClientRect().top < r.bottom - 1 ? [n + ': Legende über der Grafik'] : []),
     ...(n !== 'build' && r.height < OV_MIN_H - 0.5 ? [n + ': Grafik ' + Math.round(r.height) + ' px hoch, weniger als ' + OV_MIN_H] : []),
     ...(g && (g.bottom > r.bottom + 0.5 || g.top < r.top - 0.5) ? [n + ': Grafik ' + Math.round(g.height) + ' px hoch in ' + Math.round(r.height) + ' px Platz'] : []),
+    ...(g ? [...s.querySelectorAll('text')].filter(e => { const q = e.getBoundingClientRect(); return q.width && (q.right > g.right + 0.5 || q.left < g.left - 0.5); }).map(e => n + ': „' + e.textContent + '“ ragt aus der Grafik') : []),
     ...(k && k.getBoundingClientRect().bottom > b.bottom + 0.5 ? [n + ': Legende unter der Karte'] : []),
     ...([...p.querySelectorAll('.ov-bs > *')].some(e => e.getBoundingClientRect().bottom > r.bottom + 0.5 || e.getBoundingClientRect().top < r.top - 0.5) ? [n + ': Bausteine über den Rand'] : [])]; })
   .concat([...document.querySelectorAll('.ov-grid > .ov-card')].flatMap((c, i, all) => all.slice(i + 1).filter(o => Math.abs(o.getBoundingClientRect().top - c.getBoundingClientRect().top) < 1
