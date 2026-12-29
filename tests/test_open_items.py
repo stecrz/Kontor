@@ -197,6 +197,8 @@ class Reading(unittest.TestCase):
                 self.assertGreaterEqual(len(r["lines"]) + len(r["unsure"]), len(truth), say)
             self.paid(random.Random("paid %d" % seed), say)
             self.run_together(random.Random("run together %d" % seed), say)
+            self.so_far(random.Random("so far %d" % seed), say)
+            self.beside_a_balance(random.Random("beside %d" % seed), say)
 
     def run_together(self, rnd, say, words=None, cut=None):
         """A page that writes the amount into one column with what stands beside it (the heading and the figures of a line: "Fälligkeitsdatum
@@ -228,6 +230,42 @@ class Reading(unittest.TestCase):
             self.assertIsNotNone(ref, (say, x, text))
             del left[ref]
         self.assertGreaterEqual(len(r["unsure"]), len(left), (say, text))
+
+    def so_far(self, rnd, say):
+        """A balance that is the sum so far of each customer, oldest or newest first, whatever it is called: every item with its own amount."""
+        de = lambda c: "%d,%02d" % divmod(c, 100)
+        newest, by_account = rnd.random() < 0.5, []
+        for k in range(rnd.randint(1, 4)):
+            total, mine = 0, []
+            for i in range(rnd.randint(2, 6)):
+                v = rnd.randint(100, 900000)
+                total += v
+                mine.append(("%d" % (10000 + k), "R%d-%d" % (k, i), v, total))
+            by_account.append(mine[::-1] if newest else mine)
+        rows = [x for mine in by_account for x in mine]
+        text = "Konto;Rechnung;Datum;Fällig;%s;%s\n" % (rnd.choice(["Betrag", "Rechnungsbetrag"]), rnd.choice(["Saldo", "Offener Saldo", "Saldo EUR"]))
+        text += "".join("%s;%s;01.10.2026;05.11.2026;%s;%s\n" % (no, ref, de(v), de(s)) for no, ref, v, s in rows)
+        r = A.read(csv(TOP + text), "x.csv")
+        self.assertEqual(([(x["no"], x["ref"], x["v"]) for x in r["lines"]], r["unsure"]), ([x[:3] for x in rows], []), (say, text))
+
+    def beside_a_balance(self, rnd, say):
+        """Each item's own balance beside a figure that is not its amount (a discount, a reminder's fee, another currency): the balance is
+        what is open, whatever stands there. Beside its amount: what is left of it -- more than that cannot be its own, and waits."""
+        de = lambda c: "%d,%02d" % divmod(c, 100)
+        said, cells = rnd.choice([("Skontobetrag", ["2 %", "", "2,00", "3,50"]), ("Skontobetrag / bis", ["2,00 bis 10.11.2026", ""]), ("Mahnbetrag", ["keine", "5,00", ""]),
+                                  ("Betrag Belegwährung", ["100,00 USD", "80,00 CHF"])])
+        rows = [("%d" % (10000 + i), rnd.randint(20000, 900000)) for i in range(rnd.randint(1, 6))]
+        text = "Konto;Rechnung;Datum;Fällig;%s;Saldo\n" % said + "".join("%s;R%s;01.10.2026;05.11.2026;%s;%s\n" % (no, no, rnd.choice(cells), de(v)) for no, v in rows)
+        r = A.read(csv(TOP + text), "x.csv")
+        self.assertEqual(([(x["no"], x["v"]) for x in r["lines"]], r["unsure"]), (rows, []), (say, text))
+        text, want, wait = "Konto;Rechnung;Datum;Fällig;Rechnungsbetrag;Saldo\n", [], []
+        for no, v in rows:
+            left = rnd.choice([v, rnd.randint(1, v), v + rnd.randint(1, 90000)])
+            text += "%s;R%s;01.10.2026;05.11.2026;%s;%s\n" % (no, no, de(v), de(left))
+            (want if left <= v else wait).append((no, left))
+        r = A.read(csv(TOP + text), "x.csv")
+        if [x["v"] for x in r["lines"]] != [v for _, v in rows]:          # (by chance each the sum so far)
+            self.assertEqual(([(x["no"], x["v"]) for x in r["lines"]], [u["no"] for u in r["unsure"]]), (want, [no for no, _ in wait]), (say, text))
 
     def test_the_amount_run_into_the_column_beside_it(self):
         """Every way the amount can share a column with what stands before it, however the headings are called."""

@@ -31,7 +31,7 @@ from functools import cache, lru_cache
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from model import Ledger, Tx, norm_cat
-from report import ASSET_LIKE, ASSET_ROLES, COST_WORDS, PARTNERSHIPS, POS, PARTNER_TAXES, account_roles, area_form, asset_payments, below, beside_the_bank, called, deposit_category, fold_text, foreign_currency, position_of, property_branch, property_part, purchase_kind, reader, said_level, purchase_mixed, pays_vat, row_names, _RENT_ZINS, _is_cost
+from report import ASSET_LIKE, ASSET_ROLES, COST_WORDS, PARTNERSHIPS, POS, PARTNER_TAXES, account_roles, area_form, asset_payments, below, beside_the_bank, called, deposit_category, fold_text, investment_branches, foreign_currency, position_of, property_branch, property_part, purchase_kind, reader, said_level, purchase_mixed, pays_vat, row_names, _RENT_ZINS, _is_cost
 from model import MARK, kontor_made, marks_in, own_marks, part
 from i18n import tr
 import depreciation
@@ -785,7 +785,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         parts = path.split(" / ")
         return by_name.get(parts[1]) if parts[0].lower() == verm and len(parts) >= 3 else None
 
-    def area_rental(path: str, amount: float, kind: str) -> Optional[Tuple[str, str, str]]:
+    def area_rental(path: str, amount: float, kind: str, area: str) -> Optional[Tuple[str, str, str]]:
         """What a partnership that only manages its assets books for itself as a whole, not below one property: it earns from
         letting alone, so with the option to tax the VAT received with the rent is income of letting and the VAT paid an
         expense of it, and tax advice, bank fees, its founding are expenses of letting -- of no single property ("(allgemein)").
@@ -793,7 +793,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         by the category's position as the cash flow has it (your choice first), from its sum in the year."""
         if kind != "asset_partnership" or not path:
             return None
-        pos = position_of(path, config, {path: amount}, True, kind)[0]
+        pos = position_of(path, config, {path: amount}, True, kind, stakes=investment_branches(config, area))[0]
         if pos in AREA_NOT_RENTAL:
             return None
         return "(allgemein)", path.split(" / ")[-1], "vat" if pos == "vat" else ""
@@ -946,7 +946,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                 # deposit is owed back; a loan's repayment and the partners' money are neither) -- shown as a position of their
                 # own, in no sum of income or expenses. Its VAT counts (with the option to tax: the VAT received is income, the
                 # VAT paid to the tax office an expense), as interest booked by category does.
-                r = r or area_rental(path, sums[path], e["kind"])
+                r = r or area_rental(path, sums[path], e["kind"], str(e["id"]))
                 rec = tx_reg.get(t.id) if r else None
                 split = rec["reg"]["tax_parts"].get(t.id) if rec else None
                 rel = rental_rel(path)[0] if r and rental(path, t.amount) else fold_text(said(path))
@@ -1081,7 +1081,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
                     v = {"amount": rest, "count": v["count"]}
                 if path in capital:
                     pos = "Anlage KAP" if e["kind"] == "private" else "Anlage FE-KAP"
-                elif rental(path, v["amount"]) or area_rental(path, v["amount"], e["kind"]):
+                elif rental(path, v["amount"]) or area_rental(path, v["amount"], e["kind"], str(e["id"])):
                     pos = "Anlage V (Vermietung)"
                 else:
                     pos = private(path) if e["kind"] == "private" else said_level(path, e["name"])

@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.467 (2026-12-29 01:42)
+- Gesamtprüfung vor 3.19.0: Kauf, Verkauf und Tilgung einer Beteiligung zählen in der Steuer nicht mehr als Werbungskosten der Vermietung oder als Kapitalertrag, wenn du für ihren Ordner Einnahmen oder Ausgaben gewählt hast
+- Gesamtprüfung vor 3.19.0: Dasselbe gilt für Zahlungen an deine eigene Gesellschaft – sie bleiben Einlage und Entnahme, passend auf beiden Seiten
+- Gesamtprüfung vor 3.19.0: Offene Posten mit laufendem Saldo werden auch gelesen, wenn das Neueste oben steht; ein Saldo über dem Betrag der Rechnung wird nachgefragt
+- Gesamtprüfung vor 3.19.0: Offene Posten: eine Spalte für Skonto, Mahnbetrag oder Fremdwährung neben dem Saldo führt nicht mehr zu Rückfragen
+- Gesamtprüfung vor 3.19.0: Der Kaufpreis einer Immobilie steht auch ohne gewähltes Konto vollständig auf ihrer Seite – samt dem Teil, den ein Darlehen direkt bezahlt hat; Kaufnebenkosten stehen immer getrennt
+
 ## 3.18.466 (2026-12-29 01:21)
 - Überall: Bei einer Kategorie steht klein, wo sie liegt – auch bei gleichen Namen eindeutig
 - Buchungsregeln: Kategorie-Auswahl zeigt jede Kategorie mit ihrem Ordner und merkt sich genau diese; ein Name, den mehrere tragen, wird als mehrfach gezeigt

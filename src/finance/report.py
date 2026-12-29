@@ -2408,7 +2408,7 @@ def category_totals(ledger: Ledger, accounts: Optional[Set[str]] = None, roles: 
 
 
 def position_of(path: str, config: dict, totals: Dict[str, float], company: bool = False, form: str = "",
-                in_property: Union[bool, str] = False) -> Tuple[str, bool]:
+                in_property: Union[bool, str] = False, stakes: Iterable[str] = ()) -> Tuple[str, bool]:
     """(position, yours) of a category: what you chose for it or for a group it lies in (Kategorien ->
     Cashflow-Positionen; whose choice counts: ruling), otherwise Kontor's proposal (company: for a company's area; form: its legal form; in_property: the
     category lies in a property's -- given as that category, its branch). Your choice counts where the area's form can have it
@@ -2417,7 +2417,9 @@ def position_of(path: str, config: dict, totals: Dict[str, float], company: bool
     ones whose names say more (STRUCTURAL: its purchase and sale, its loan, its VAT, money of its partners) -- "Vermietung" chosen
     as rent never makes its purchase price rent. The same one level down: income or expenses chosen for a folder in the branch
     (a position, no finer purpose) hold for all in it but the levels that name such a thing (says_itself) -- "Ausgaben" chosen as
-    its costs never makes the repayment of its loan a cost; those keep what they say, or what is chosen for them."""
+    its costs never makes the repayment of its loan a cost; those keep what they say, or what is chosen for them. The very same below
+    an investment you set up (a stake, a fund), wherever it is asked: the cash flow, the tax, a payment between two areas. stakes: the
+    branches of the investments of the area it is asked for -- below them its levels say what is proposed, as below a property's."""
     mine = my_positions(config)
     income, name = totals.get(path, 0.0) > 0, called(path, config, in_property)
     rules = ruling(config)
@@ -2438,8 +2440,16 @@ def position_of(path: str, config: dict, totals: Dict[str, float], company: bool
             pos = propose_position(name, income, company, form, True)
             if pos in STRUCTURAL:
                 return pos, False
+        elif not in_property and p != path and rules.default(path):      # (below an investment you set up)
+            stake = property_branch(path, investment_branches(config))
+            read = stake + " / " + levels_below(path, default_from_above(path, config), stake, names_kept(config))
+            pos = investment_position(read, stake, totals[path] > 0 if path in totals else mine[p] == "capital_income" or POS[mine[p]][0] == "income", company, form)
+            if pos in STRUCTURAL:
+                return pos, False
         return mine[p], True
-    return propose_position(name, income, company, form, in_property), False
+    stake = property_branch(path, stakes) if stakes and not in_property else ""
+    named = investment_position(called(path, config, stake), stake, income, company, form) if stake else None
+    return named or propose_position(name, income, company, form, in_property), False
 
 
 # what a level below a property's branch can name besides its rent and costs: it counts apart from them (classify.place), and a
@@ -3122,17 +3132,11 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             # the most specific property's category (one property's may lie below another's)
             branch = property_branch(cat, objekte)
             obj = objekte[branch] if branch else beside.get(property_branch(cat, beside))
-            pos, yours = position_of(cat, config, totals, company, form, branch or bool(property_branch(cat, side_by_side)))
+            pos, yours = position_of(cat, config, totals, company, form, branch or bool(property_branch(cat, side_by_side)), inv_branches)
             # (nor its purchase and sale: price, purchase costs, building work that raises its value, what it was sold for and
             # what selling it cost are an investment, also in a category below the property's own)
             if obj and apart_from_property(pos, yours, buy_kind(cat)):
                 obj = None
-            if not branch and (not yours or default_from_above(cat, config)):      # (below an investment you set up)
-                b = property_branch(cat, inv_branches)
-                # (a folder's choice: the default in it, as position_of -- its levels read without the folder's own name)
-                read = b + " / " + levels_below(cat, default_from_above(cat, config), b, names_kept(config)) if yours and b else called(cat, config, b)
-                named = investment_position(read, b, totals.get(cat, 0.0) > 0, company, form)
-                pos = pos if yours and named not in STRUCTURAL else named or pos
             r = pos_memo[cat] = (pos, obj)
         return r
 
@@ -3822,12 +3826,16 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             part_of[best[0].id] = credit[i]
             part_done.add(i)
 
+    def named_by(*sides: Tx) -> str:
+        """The category that says what was moved between two accounts: of the first of them that has one, "Umbuchung" says nothing."""
+        return next((norm_cat(x.category_path) for x in sides if x.category_path and not by_cat.get(x.id)), "")
+
     # (part of a price booked in the asset's account as one: no pair, so each account shows its change in value -- the investment
     # and the register know what the loan paid of it)
     lent_part: Set[int] = set()
     for t, o in lent_in_whole(in_root, roles, mate, partner, kept, cost_words,
                               lambda x: bool(x.category_path) and buy_kind(norm_cat(x.category_path)) in ("price", "costs", "improvement"), shareholder_ids(ledger), stands):
-        noncash.append({"month": month_key(t.booking_date), "from": t.account_uuid, "to": o.account_uuid, "amount": -t.amount})
+        noncash.append({"month": month_key(t.booking_date), "from": t.account_uuid, "to": o.account_uuid, "amount": -t.amount, **({"category": named_by(t, o)} if named_by(t, o) else {})})
         into.append((o.account_uuid, t, o))
         lent_part.add(t.id)
 
@@ -3840,7 +3848,7 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
         if o is not None and role not in ("cash", "ignore") and t.amount > 0 and roles.get(o.account_uuid) not in ("cash", "ignore"):
             # e.g. a loan the bank paid to the seller, booked on the loan and on the property: no money of yours moved, so the cash
             # flow shows nothing -- kept for the investment's account (investments.py: paid by the loan), in the month it was lent
-            noncash.append({"month": month_key(o.booking_date), "from": o.account_uuid, "to": t.account_uuid, "amount": t.amount})
+            noncash.append({"month": month_key(o.booking_date), "from": o.account_uuid, "to": t.account_uuid, "amount": t.amount, **({"category": named_by(o, t)} if named_by(o, t) else {})})
             asset, loan = (t, o) if role in ASSET_LIKE else (o, t)
             if roles.get(asset.account_uuid) in ASSET_LIKE:
                 into.append((asset.account_uuid, asset, loan))
@@ -3893,13 +3901,12 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
                 continue
             pname = nm(pacc)
             if o_role in ASSET_LIKE:
-                cat = norm_cat(t.category_path)
-                cost = bool(cat) and not by_cat[t.id] and buy_kind(cat) == "costs"      # (what buying it cost stays apart from its price)
+                cat = named_by(t, o)
+                cost = bool(cat) and buy_kind(cat) == "costs"      # (what buying it cost stays apart from its price)
                 R.add("investing", row=cat if cost else pname, mk=mk, amount=t.amount, account=pacc.uuid, kind="category" if cost else "account", nw=False,
                       **_grp(INVEST_GROUPS, o_role))
-                named = next((norm_cat(x.category_path) for x in (t, o) if x.category_path and not by_cat.get(x.id)), "")
-                if named and not cost:
-                    paid_with[pacc.uuid][named][mk] += t.amount
+                if cat and not cost:
+                    paid_with[pacc.uuid][cat][mk] += t.amount
                 inbound[pacc.uuid][mk] += -t.amount
                 into.append((pacc.uuid, t, o))
             elif o_role == "receivables":
@@ -3920,6 +3927,8 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             R.add("investing", row=nm(pacc), mk=mk, amount=t.amount, account=p, kind="account", nw=False, **_grp(INVEST_GROUPS, "securities"))
             inbound[p][mk] += -t.amount
             into.append((p, t, None))
+            if named_by(t):
+                paid_with[p][named_by(t)][mk] += t.amount
             continue
         if p is not None and p in root_leaves and takes(p) and t.category_path and not by_cat[t.id] \
                 and place(norm_cat(t.category_path))[0] == "saving":
@@ -3928,8 +3937,12 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
             # change in value. Before the category's account and your choice for the recipient: the IBAN says where it went
             pacc = ledger.accounts[p]
             kind = roles.get(p) if roles.get(p) in INVEST_GROUPS else "other"
-            R.add("investing", row=nm(pacc), mk=mk, amount=t.amount, account=p, kind="account", nw=False, **_grp(INVEST_GROUPS, kind))
+            cat = named_by(t)
+            cost = buy_kind(cat) == "costs"               # (as with its booking there: what buying it cost stays apart from its price)
+            R.add("investing", row=cat if cost else nm(pacc), mk=mk, amount=t.amount, account=p, kind="category" if cost else "account", nw=False, **_grp(INVEST_GROUPS, kind))
             paid_into(p, mk, t)
+            if not cost:
+                paid_with[p][cat][mk] += t.amount
             continue
         if p is not None and p in root_leaves:          # an account of the area, but its booking is missing
             R.add("unclear", "Umbuchung", "Umbuchung nach %s ohne Gegenbuchung" % nm(ledger.accounts[p]), mk, t.amount, kind="unclear", tx=t.id,

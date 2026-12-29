@@ -2374,6 +2374,73 @@ class CoarseIsEnough(C.Reconciles):
                 self.assertAddsUp(after[3])
                 self.assertEqual(after[:3], got[:3], (chosen, to))
 
+    def test_random_stakes_in_the_tax(self):
+        """A stake of yours and one of the partnership's, income or costs chosen for its folders or for all of it: in the tax its purchase,
+        its sale and its loan are what they are with nothing chosen -- no expense of letting, no income from capital --, and a payment to
+        your own company in such a category stays what it is there as well."""
+        things = (("stake", "p", "giro", "Privat\\Firma Alpha"), ("stake", "m", "kk", "Muster GbR\\Beta"))
+        apart = ("Verkauf", "Kaufpreis", "Tilgung")
+        for seed in F.fuzz_seeds("Stakes in the tax, chosen by folder"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed), mock.patch.object(self, "THINGS", things):
+                txs, _, _ = self.laid(rnd, False)
+                for a, rel in ((1, "Ausgaben\\Tilgung"), (2, "Ausgaben\\Kaufpreis"), (3, "Einnahmen\\Verkauf")):          # (to and from the partnership: one account's booking and the other's)
+                    v, day = round(rnd.uniform(1000, 9000), 2) * (1 if a == 3 else -1), date(2025, 6, a)
+                    txs += [(len(txs) + 1, "giro", day, v, {"name": "Muster", "cat": "Privat\\Firma Alpha\\" + rel, "iban": "DE21"}),
+                            (len(txs) + 2, "kk", day, -v, {"name": "Muster", "cat": "Muster GbR\\Gesellschafter", "iban": "DE11"})]
+                chosen = {}
+                for _, _, _, b in things:
+                    chosen.update({b + "\\" + f: v for f, v in (("Einnahmen", "capital_income"), ("Ausgaben", "other_expenses")) if rnd.random() < 0.7})
+                    if rnd.random() < 0.3:
+                        chosen[b] = "capital_income"
+                got = []
+                for said in ({}, chosen):
+                    cfg = self.config(False)
+                    cfg["real_estate"] = []
+                    cfg["investments"].append({"id": "iv2", "name": "Beta", "kind": "participation", "area": "m", "accounts": [], "categories": ["Muster GbR\\Beta"]})
+                    with mock.patch.dict(C.ACCOUNTS, self.OWN):
+                        led = C.make_ledger(txs)
+                        cfg = core._shape(core.save_positions(cfg, {"positions": said}, led))
+                        roles, areas = report.account_roles(led, cfg), core.bereiche_for(led, cfg)
+                        over = tax.build_tax(led, cfg, self.TODAY, areas, roles)
+                        dss = {str(b["id"]): report.build_dataset(led, cfg, {}, self.TODAY, b, roles) for b in areas}
+                        self.assertAddsUp({b["name"]: dss[str(b["id"])] for b in areas})
+                    years = [(e["name"], y, v) for e in over["entities"] for y, v in e["years"].items()]
+                    got.append(({(n, y, pos, c["path"]): c["amount"] for n, y, v in years for pos, x in v["positions"].items() for c in x["categories"] if c["path"].split(" / ")[-1] in apart},
+                                {(n, y, k): round(sum(o.get(k) or 0 for o in (v.get("properties_list") or {}).values()), 2) for n, y, v in years for k in ("income_sum", "loan_interest")},
+                                {z["row"]: z["amounts"] for z in next(s for s in dss["m"]["cashflow"]["sections"] if s["name"] == "financing")["rows"]},
+                                {z["row"]: z["amounts"] for s in dss["p"]["cashflow"]["sections"] for z in s["rows"] if "Einlage" in z["row"]}))
+                self.assertEqual(got[1], got[0], chosen)
+                self.assertTrue(got[0][3], "your own company's money: paid in")
+                self.assertFalse([k for k in got[0][0] if "Vermietung" in k[2] or "KAP" in k[2]])
+
+    def test_random_price_whatever_account_is_chosen(self):
+        """A property's price and what buying it cost, paid from the bank or by the seller's loan, booked on the property's account too or
+        only named by its IBAN, the category on this side or that: its page says the same with its account chosen as with its category alone."""
+        own = {"oa": ("Objekt A", "Muster GbR", "real_estate", "DE77", "offline")}
+        for seed in F.fuzz_seeds("Price with and without the property's account"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed), mock.patch.dict(C.ACCOUNTS, own):
+                txs, want, at = [], defaultdict(float), "Muster GbR\\Objekt A\\Kauf\\"
+                for i, (name, line) in enumerate((("Kaufpreis", "price"), ("Kaufnebenkosten", "purchase_costs"), ("Kaufpreis", "price"))):
+                    day, v = date(2025, 2 + 3 * i, rnd.randint(1, 25)), float(rnd.randint(10, 300) * 1000 + i)
+                    lent = line == "price" and rnd.random() < 0.4
+                    way = "both" if lent else rnd.choice(["both", "iban", "there"])
+                    txs.append((len(txs) + 1, "vd" if lent else "kk", day, -v, {"name": "Muster", "cat": at + name if way != "there" else "Umbuchung", **({"iban": "DE77"} if way == "iban" else {})}))
+                    if way != "iban":
+                        txs.append((len(txs) + 1, "oa", day, v, {"name": "Muster", **({"cat": at + name} if way == "there" else {})}))
+                    want[line] -= v
+                    want["drawdown"] += v if lent else 0.0
+                for linked in (True, False):
+                    home = dict({"id": "h", "name": "Objekt A", "area": "m", "category": "Muster GbR\\Objekt A"}, **({"property_account": "Objekt A"} if linked else {}))
+                    cfg = core._shape(core.merged_config({"balance": {"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, "areas": C.LegalForms.areas("asset_partnership"), "real_estate": [home]}))
+                    led = C.make_ledger(txs)
+                    roles, areas = report.account_roles(led, cfg), core.bereiche_for(led, cfg)
+                    dss = {str(b["id"]): report.build_dataset(led, cfg, {}, self.TODAY, b, roles) for b in areas}
+                    self.assertAddsUp({b["name"]: dss[str(b["id"])] for b in areas})
+                    page = investments.build(led, cfg, dss, areas, roles, tax.build_tax(led, cfg, self.TODAY, areas, roles))[0]
+                    self.assertEqual({k: x["total"] for k, x in page["lines"].items() if x["total"]}, {k: v for k, v in want.items() if v}, "account chosen: %s, %s" % (linked, txs))
+
     def test_a_folders_choice_leaves_the_loan_alone(self):
         """... each of the three by itself, and the VAT proposed follows the choice that counts, not one kept without effect below it."""
         rnd = random.Random(1)

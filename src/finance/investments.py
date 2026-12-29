@@ -29,6 +29,13 @@ def _under(cat: str, branches: Iterable[str]) -> bool:
     return any(c == b or c.startswith(b + " / ") for b in branches)
 
 
+def names_it(cat: str, branches: Iterable[str], others: Iterable[str]) -> bool:
+    """Whether a category lies below one of an investment's branches, and no other investment's branch names it more closely."""
+    c = cat.casefold()
+    longest = lambda bs: max((len(b) for b in bs if b and (c == b.casefold() or c.startswith(b.casefold() + " / "))), default=-1)
+    return longest(branches) >= 0 and longest(branches) >= longest(others)
+
+
 def flows(ds: dict, assets: Set[str], loans: Set[str], branches: List[str], others: Iterable[str] = (),
           elsewhere: Iterable[str] = ()) -> Tuple[Dict[str, Dict[str, Dict[str, float]]], Dict[str, float]]:
     """The investment's payments from the cash flow of its area: line -> part (the cash flow row, or the category within a
@@ -46,11 +53,7 @@ def flows(ds: dict, assets: Set[str], loans: Set[str], branches: List[str], othe
     branches = [b.casefold() for b in branches if b]
     others = [b.casefold() for b in others if b]
 
-    def ours(cat: str) -> bool:
-        """Below one of its branches, and no other investment's branch names it more closely."""
-        c = cat.casefold()
-        best = max((len(b) for b in branches if c == b or c.startswith(b + " / ")), default=-1)
-        return best >= 0 and not any(len(o) > best and (c == o or c.startswith(o + " / ")) for o in others)
+    ours = lambda cat: names_it(cat, branches, others)
 
     def put(line: str, part: str, amounts: dict) -> None:
         for mk, a in amounts.items():
@@ -212,10 +215,12 @@ def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[st
     # paid by a loan directly (the bank pays the seller: no money of yours moved, the cash flow shows nothing): counted as the
     # loan paid out and the price paid with it -- both, so the payments still add up to your own money; that loan is its loan
     direct: List[tuple] = []
+    # (into an account nobody chose for it: its own where the category beside it lies below one of its branches, as in flows)
+    its = lambda u, m: u in held or bool(m.get("category")) and u not in elsewhere and names_it(m["category"], branches, others)
     for m in cf.get("noncash") or []:
-        if m.get("to") in held and roles.get(m.get("from")) == "liabilities":
+        if its(m.get("to"), m) and roles.get(m.get("from")) == "liabilities":
             direct.append((m["from"], m["month"], (("price", -m["amount"]), ("drawdown", m["amount"]))))
-        elif m.get("from") in held and roles.get(m.get("to")) == "liabilities":
+        elif its(m.get("from"), m) and roles.get(m.get("to")) == "liabilities":
             direct.append((m["to"], m["month"], (("proceeds", m["amount"]), ("repayment", -m["amount"]))))
     loans |= {d[0] for d in direct}
     loans -= held                                       # (an account is either what it is worth or what it owes)

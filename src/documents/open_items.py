@@ -78,9 +78,10 @@ def who_of(no: str, said: str = "") -> str:
 
 def _roles(texts: Dict[int, str]) -> Dict[str, int]:
     """What each column holds, by its heading: due, date, ref, account, name, and of the amounts soll and haben, open, saldo, amount;
-    beside a balance alone the column whose heading names an amount among other things ("beside": two headings run into one on a page)."""
+    beside a balance alone the column whose heading names an amount among other things ("beside": two headings run into one on a page), or
+    an amount that is not the item's ("aside": a discount, a reminder's fee, another currency -- no figure in it leaves nothing open)."""
     out: Dict[str, int] = {}
-    dates, named = [], []
+    dates, named, balances = [], [], set()
     for c, text in sorted(texts.items()):
         f = fold(text[:SAID]).strip(" .:")
         if not f:
@@ -114,6 +115,7 @@ def _roles(texts: Dict[int, str]) -> Dict[str, int]:
             continue
         elif _OPEN.search(f) and "nr" not in f and "nummer" not in f:
             role = "open"
+            balances |= {c} if _SALDO.search(f) else set()
         elif _REF.search(f):
             role = "ref"
         elif amount:
@@ -127,9 +129,11 @@ def _roles(texts: Dict[int, str]) -> Dict[str, int]:
         out.setdefault(role, c)
     if dates:
         out["date"] = min(dates)[1]
+    if out.get("open") in balances and "amount" in out and not {"saldo", "soll", "haben"} & set(out):          # ("Offener Saldo" beside the amount: may be the sum so far as any other)
+        out["saldo"] = out.pop("open")
     named = [x for x in named if x[1] != out.get("saldo")]
     if named and "saldo" in out and not {"amount", "open", "soll", "haben"} & set(out):
-        out["beside"] = min(named)[1]
+        out["aside" if min(named)[0] else "beside"] = min(named)[1]
     return out
 
 
@@ -146,10 +150,10 @@ class _Page:
         self.beside: Optional[_Column] = None
         self.way = 1
         if "saldo" in roles and not {"amount", "open", "soll", "haben"} & set(roles):          # (a page may run "Fällig" and "Betrag" into one: the balance may still be the sum so far of the figures there)
-            c = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values()) | {roles[k] for k in ("beside",) if k in roles}) if self._runs(c, roles["saldo"])), None)
+            c = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values()) | {roles[k] for k in ("beside", "aside") if k in roles}) if self._runs(c, roles["saldo"])), None)
             self.roles = roles = {**roles, **({} if c is None else {"amount": c})}
             if c is None:                                # (one line alone shows neither: with its amount run into the day beside it, whether the balance is its own nobody can tell)
-                into = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values())) if any(_DAY_AND_FIGURE.match(_text(v)) for r in lines for v in [s.rows[r].get(c)] if v is not None)), None)
+                into = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values()) | {roles[k] for k in ("aside",) if k in roles}) if any(_DAY_AND_FIGURE.match(_text(v)) for r in lines for v in [s.rows[r].get(c)] if v is not None)), None)
                 self.beside = None if into is None else self._column(into)
         if len({"soll", "haben"} & set(roles)) == 1 and "open" not in roles:          # (one side alone: every figure is on it)
             self.way, c = (1, roles["soll"]) if "soll" in roles else (-1, roles["haben"])
@@ -176,10 +180,13 @@ class _Page:
         return _Column(self.s, c, mark, self.lines)
 
     def _runs(self, amount: int, saldo: int) -> bool:
-        """Whether the balance is the sum so far, not the line's own."""
-        now, runs, own = 0, 0, 0
+        """Whether the balance is the sum so far, not the line's own -- from the first line down, or from the last one up (the newest first)."""
         a, b = self._column(amount), self._column(saldo)
-        for r in self.lines:
+        return any(self._so_far(a, b, lines) for lines in (self.lines, self.lines[::-1]))
+
+    def _so_far(self, a: _Column, b: _Column, lines: List[int]) -> bool:
+        now, runs = 0, 0
+        for r in lines:
             try:
                 y = b.at(r)
             except Bad:
@@ -191,14 +198,13 @@ class _Page:
                 continue
             if x is None or y is None:
                 continue
-            own += x == y
             now = now + x if now + x == y else y
             runs += now == y and x != y and y - x != 0
-        return runs > 0 and any(self._cumulated(a, b))
+        return runs > 0 and any(self._cumulated(a, b, lines))
 
-    def _cumulated(self, a: _Column, b: _Column) -> List[bool]:
+    def _cumulated(self, a: _Column, b: _Column, lines: List[int]) -> List[bool]:
         out, before = [], None
-        for r in self.lines:
+        for r in lines:
             try:
                 y = b.at(r)
             except Bad:
@@ -222,7 +228,10 @@ class _Page:
 
     def _one_at(self, r: int) -> Optional[int]:
         if self.beside is not None:                      # (an amount that cannot be read beside a balance: whether that is the line's own or the sum so far, nobody can tell -- Bad)
-            self.beside.at(r)
+            whole = self.beside.at(r)
+            open_ = self.one.at(r)
+            if self.cols == [self.roles.get("saldo")] and "amount" in self.roles and whole and open_ and abs(open_) > abs(whole):          # (more open than it was: the sum so far, or more than this item)
+                raise Bad
         v = self.one.at(r)
         return v if v is None else v * self.way
 
