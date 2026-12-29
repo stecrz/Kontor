@@ -566,6 +566,19 @@ IM_SUM = r"""(() => { const out = [], m = document.querySelector('#main'); if (S
   return out; })()"""
 # Auto bookings: a loan's or participation's many bookings in one row that unfolds -- its sum that of the ticked ones (none ticked: of
 # all), its box what theirs say, folded as its triangle tells; a mirrored or counter booking never folded away
+# where a category lies: one drawn with its place (.cp, web/app.js katHTML) shows parents as katLevels allows -- the fewest that tell
+# it from the others, or more of them --, and one below another category never its name alone
+CAT_AT = r"""(() => { const out = [];
+  for (const e of document.querySelectorAll('.cp')) {
+    if (!e.getClientRects().length) continue;
+    const is = [...e.querySelectorAll('.cp-at i')], end = e.querySelector('.cp-n'); if (!end) { out.push('ohne Namen: ' + e.textContent); continue; }
+    const path = [...is.map(i => i.firstChild ? i.firstChild.nodeValue : ''), end.textContent].join(' / '), kept = is.map((i, k) => i.classList.contains('x') ? -1 : k).filter(k => k >= 0);
+    if (!(S.KATS || []).some(k => k.path === path)) continue;          // (one MoneyMoney has no longer: as it was written)
+    const levels = katLevels(path);
+    if (!levels.some(l => l.length === kept.length && l.every((x, j) => x === kept[j]))) out.push(path + ' zeigt ' + JSON.stringify(kept) + ', möglich ' + JSON.stringify(levels));
+    if (is.length && !kept.length) out.push(path + ' ohne Ort');
+  }
+  return out; })()"""
 BK_GROUPS = r"""(() => { const out = [], num = s => +(LANG === 'en' ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.')).replace('\u2212', '-').replace(/[^\d.-]/g, '');
   for (const t of document.querySelectorAll('#main .bk-table')) for (const g of t.querySelectorAll('tr.bk-g')) {
     const rows = [...t.querySelectorAll('tr[data-in]')].filter(r => r.dataset.in === g.dataset.group), d = g.querySelector('.disc'), open = d.getAttribute('aria-expanded') === 'true', name = d.getAttribute('aria-label');
@@ -1244,6 +1257,8 @@ class Walk:
                 self.problem("Erste Jahre: %s" % x)
         for x in self.js(IM_SUM)[:3]:
             self.problem("Immobilie, was sie bringt: %s" % x)
+        for x in self.js(CAT_AT)[:3]:
+            self.problem("Kategorie ohne ihren Ort: %s" % x)
         for x in self.js(UC_BEGINS)[:3]:
             self.problem("Diagramm über den Umsätzen: %s" % x)
         for x in self.js(BK_GROUPS)[:3]:

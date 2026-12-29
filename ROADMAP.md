@@ -2524,6 +2524,13 @@ anhängen – nie löschen.
   unter Offen und hervorgehoben in der Tabelle, bis der Nutzer dort speichert. Grund: Der Vorschlag kann falsch sein, und ohne Hinweis sieht
   er ihn nie. Umbenennen und Verschieben melden nichts – es zählt die Kennung aus MoneyMoney, nie Name oder Ort; auch eine neue
   Gruppe nicht (sie hat keine eigenen Umsätze). (umgesetzt in 3.18.456)
+- **Wo eine Kategorie liegt, steht überall dabei** (Nutzer, 2026-12-28: „beachte bitte, dass jetzt viele Kategorien gleich heißen …
+  es sollte immer auch erklärt sein, wo diese Kategorie vorkommt … ohne dass das Programm jetzt unnötig aufgebläht wird, also
+  vielleicht irgendwie klein anmerken … Aber es sollte immer sichtbar sein, über Gesamtkontor hinweg“): Ein Baum nach Ordnern hat
+  unter jeder Immobilie dieselben Namen („Einnahmen“, „Ausgaben“, „Miete“). Darum steht eine Kategorie nirgends mehr nur mit
+  ihrem Namen: klein davor (in Listen am iPhone darunter) die Eltern, die sie von den anderen unterscheiden – so wenige wie nötig,
+  „…“ für ausgelassene Ebenen, der ganze Pfad im Tooltip. Welche Eltern das sind, ergibt sich allein aus dem Baum (ein Name, der
+  oft vorkommt, sagt am wenigsten und fällt zuerst weg), nie aus einem Namen im Code. (umgesetzt in 3.18.466)
 - **Eine Kategoriengruppe gibt den Ton an** (Nutzer, 2026-12-28: „dann sollte das sich auf alle Unterkategorien beziehen und dann sollte
   ich die auch nicht mehr ändern können“): Unter Cashflow-Positionen gilt eine für die Gruppe gewählte Position für alle Kategorien
   darin, auch über deren eigene Wahl; sie sind dann gesperrt. Die Vorauswahl einer Gruppe heißt immer „Je Unterkategorie (automatisch)“.

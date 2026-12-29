@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.466 (2026-12-29 01:21)
+- Überall: Bei einer Kategorie steht klein, wo sie liegt – auch bei gleichen Namen eindeutig
+- Buchungsregeln: Kategorie-Auswahl zeigt jede Kategorie mit ihrem Ordner und merkt sich genau diese; ein Name, den mehrere tragen, wird als mehrfach gezeigt
+
 ## 3.18.465 (2026-12-29 00:56)
 - Gesamtprüfung vor 3.19.0: „Einnahmen“ für eine Beteiligung oder einen Ordner darin zählt Kauf, Verkauf, Tilgung und Zinsen nicht mehr als Einnahmen und sperrt sie nicht
 - Gesamtprüfung vor 3.19.0: Dasselbe gilt für Immobilien, deren Ordner unter „Weitere Kategorien“ stehen

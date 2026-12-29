@@ -75,7 +75,7 @@ the limits keep to. The button names it: "Alle Beträge", "Ausgaben", "Ausgaben 
 ## transactions.categories — Kategorien
 The categories chosen (each with its subcategories), from MoneyMoney's categories in the list below the field – every path whole,
 the words typed narrow it (case and accents aside), ✓ marks the chosen ones, a click (or ↓/↑ and Enter) ticks one or takes it off.
-The button names one by the end of its path ("… › Nebenkosten › Grundsteuer"), or how many. Below the list each chosen one as a
+The button names one with where it lies ("Nebenkosten › Grundsteuer": kontor.md), or how many. Below the list each chosen one as a
 chip, taken off by its ✕; opened from a chart they are set already, a chip "<label> –
 alle N Kategorien" stands for all categories of a cash flow total ("· ohne Kategorie" = transactions without a category in that
 direction count too). "nur gebuchte Umsätze mit dieser Kategorie in MoneyMoney": opened from a category's count under Konten &
@@ -156,7 +156,7 @@ that currency, its code before the amount ("USD" – never converted); never cut
 amount shown). Saldo (only when chosen under "Spalten", while one account is chosen and the list is in the order of time) = the account's balance after this booking: today's balance less every booked transaction after it
 (newer, or the same day with a higher id), to the cent – as the balance sheet counts an account's history from its bookings; empty
 beside a pending transaction and one Kontor only plans; none for a depot or an account whose history comes from balances (Konten &
-Regeln), never estimated. Kategorie = MoneyMoney's category ("A › B" = subcategory B of A; "… › B" or B alone = parents left out for want of room); with ⏳ = assigned in Kontor, waits to
+Regeln), never estimated. Kategorie = MoneyMoney's category with where it lies, small before its name (kontor.md; iPhone: on a line below it); with ⏳ = assigned in Kontor, waits to
 be written into MoneyMoney at the next sync at the Mac (already counts); "–" = needs no category (not a bank account, pending, or
 one of Kontor's own bookings); orange "ohne" = no category yet. Hover box: its whole path, "aus MoneyMoney" or "zugeordnet, wird in
 MoneyMoney eingetragen". Beleg = number of receipts linked (green); "＋" = none yet. A transfer between two accounts of one
@@ -179,7 +179,7 @@ none or they are in different currencies; on a narrow screen below the amount), 
 (below the name while the balance stands there); the heading names both, each orders by its own. Not chosen yet: all but Wertstellung, Bereich, Umsatzart, Referenz, IBAN Gegenpartei,
 Kommentar and Saldo; on a narrow screen also without Verwendungszweck. Every column in one size; the name bold. "Standard wiederherstellen" = those columns and the standard widths again. Widths: with none dragged they follow what the
 columns hold (the longest usual texts of all bookings of the area and account – a search moves no column): accounts and names whole, a category
-at least with its last name, the purpose what is left; with more room the long date and the categories' whole paths. Once one is dragged, each takes
+with the parents that tell it from others (too narrow even for them: they end in "…", then its name), the purpose what is left; with more room the long date and every parent. Once one is dragged, each takes
 its share of the room (as dragged at the right edge of its heading – wider: the columns after it give way down to their least
 width, beyond that the table grows wider than its room; narrower: first the table down to its room, then the next column takes
 the rest –), kept on this device; with less room (a narrower window, the side panel open) each gives way in

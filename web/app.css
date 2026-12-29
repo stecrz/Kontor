@@ -365,14 +365,15 @@ button.disc:hover { color:var(--fg); background:none; }
 tr.det td { font-size:12px; color:var(--muted); }
 tr.bal td { font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums; } tr.bal td:first-child { font-weight:500; } tr.det td:first-child { overflow:hidden; text-overflow:ellipsis; }
 .kp-table select { width:300px; max-width:100%; text-overflow:ellipsis; } .kp-table .kp-konto { width:220px; }
+.kp-table .kp-wo { font-size:11px; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }          /* where a category lies: below its name, in the row's height */
 .kp-table td:first-child .tag { display:inline-block; }          /* a hint beside the name runs onto the next line whole, not split in two */
 .kp-pz { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; } .kp-pz .kp-ph { width:300px; }          /* a position and, beside it, the account saving goes to -- in one cell: at the iPhone the account stands under the position, nothing to scroll to */
-@media (max-width:700px) { .kp-table .kp-n, .kp-table .kp-arrow { display:none; } .kp-table { table-layout:fixed; width:100%; } .kp-table th:first-child { width:44%; } .kp-table td:first-child { overflow-wrap:anywhere; -webkit-hyphens:auto; hyphens:auto; }
+@media (max-width:700px) { .kp-table .kp-wo { white-space:normal; } .kp-table .kp-n, .kp-table .kp-arrow { display:none; } .kp-table { table-layout:fixed; width:100%; } .kp-table th:first-child { width:44%; } .kp-table td:first-child { overflow-wrap:anywhere; -webkit-hyphens:auto; hyphens:auto; }
   .kp-table select, .kp-table .kp-konto { width:100%; min-width:0; max-width:none; } .kp-pz .kp-ph { width:auto; } } .kp-table tr:not(.kp-own) .kp-pos { color:var(--muted); } .kp-table td { vertical-align:middle; }
 tr.check td { font-size:12px; color:var(--muted); } tr.check td.zero { color:var(--ok-fg); } tr.check td.warn { background:var(--warn-bg); color:var(--warn-fg); font-weight:600; cursor:help; } tr.check td.info { color:var(--muted); text-decoration:underline dotted; cursor:help; }
 td.ov { box-shadow: inset 3px 0 0 var(--accent); }
 td.plan.editable { cursor:cell; }
-.ind1 td:first-child { padding-left:22px; } .ind2 td:first-child { padding-left:36px; }
+.ind1 td:first-child { padding-left:22px; } .ind2 td:first-child { padding-left:36px; } .ind3 td:first-child, .ind4 td:first-child { padding-left:50px; }
 .tag { font-size:11px; color:var(--muted); margin-left:6px; background:var(--group); padding:1px 6px; border-radius:6px; }
 /* English: a tag begins with a capital, as the pages' other words do (a first letter is styled in a box of its own only; .asis: a name, "iCloud") */
 .tag:lang(en) { display:inline-block; } :is(.tag, .pill):not(.asis):lang(en)::first-letter { text-transform:uppercase; }
@@ -1383,7 +1384,7 @@ details.ka-done { margin:6px 0 4px; } details.ka-done > summary { margin-bottom:
   /* the names' column is narrow there: the short names (CFO, CFI, CFF) are left out rather than cut, and a little less air makes room for "Umschichtungen" with its "?" */
   .cf-tbl .cf-abbr { display:none; } .cf-tbl td:first-child { padding-right:2px; } .cf-tbl td:first-child .hq { margin-left:2px; } .cf-tbl .cf-key { margin-right:4px; }
   /* a broken name goes on under its text, not under the triangle: the triangle's 16 px hang out to the left of the first line */
-  .cf-tbl td:first-child:has(> .disc:first-child) { padding-left:25px; text-indent:-16px; } .cf-tbl .ind1 td:first-child:has(> .disc:first-child) { padding-left:38px; } .cf-tbl .ind2 td:first-child:has(> .disc:first-child) { padding-left:52px; } .cf-tbl td:first-child:has(> .disc:first-child) * { text-indent:0; }
+  .cf-tbl td:first-child:has(> .disc:first-child) { padding-left:25px; text-indent:-16px; } .cf-tbl .ind1 td:first-child:has(> .disc:first-child) { padding-left:38px; } .cf-tbl :is(.ind2, .ind3, .ind4) td:first-child:has(> .disc:first-child) { padding-left:52px; } .cf-tbl td:first-child:has(> .disc:first-child) * { text-indent:0; }
   .cf-tbl td:first-child:has(> .disc:first-child + .cf-key) { padding-left:37px; text-indent:-28px; } .cf-tbl .ind1 td:first-child:has(> .disc:first-child + .cf-key) { padding-left:50px; } .cf-tbl .ind2 td:first-child:has(> .disc:first-child + .cf-key) { padding-left:64px; }          /* (with a colour key: its 12 px as well) */
   /* the balance sheet's names break as well (they were cut, "Verbindlichkeiten…", and the count with them) -- under their text */
   .bil-tbl td:first-child { white-space:normal; line-height:1.25; overflow-wrap:break-word; } .bil-tbl tr.acct .nm, .bil-tbl tr.wpr .nm { display:inline; white-space:normal; max-width:none; }
@@ -1591,10 +1592,13 @@ html.ua-dragging, html.ua-dragging * { cursor:col-resize !important; user-select
 #ums-table td.c-name { font-weight:600; } #ums-table td.c-name > div { font-weight:400; }          /* the name bold: the amount has its colour */
 #ums-table th .th-sort { max-width:100%; } #ums-table .th-l { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 #ums-table th.num .th-l { text-align:right; }
-/* a category's path in a column too narrow for it: the first parents out of sight, "… ›" for them (data-cut: how many -- app.js,
-   umsCut; "end": the last name alone) -- without room, but there for copying, printing and VoiceOver */
-.cp i { font-style:normal; } .cp:not([data-cut="0"], [data-cut="end"])::before { content:"… › "; }
-.cp[data-cut="1"] i:nth-child(-n+1), .cp[data-cut="2"] i:nth-child(-n+2), .cp[data-cut="3"] i:nth-child(-n+3), .cp:not([data-cut="0"], [data-cut="1"], [data-cut="2"], [data-cut="3"]) i { font-size:0; }
+/* a category with where it lies (app.js: katHTML): its parents small before its name; those left out (.x) without room, "…" for them
+   between two shown (.g) -- in the document for copying, printing and VoiceOver. Both not on one line: its name on the next one, a
+   long place on as many as it needs. In the list of transactions, whose rows are all as tall: one line, the place ends in "…" */
+.cp { display:inline-flex; flex-wrap:wrap; max-width:100%; align-items:baseline; --cp-at:11px; } .cf-tbl .cp { max-width:calc(100% - 20px); }
+.cp-at { flex:0 1 auto; min-width:0; max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--cp-at); font-weight:400; color:var(--muted); } .cp-n { flex:0 1 auto; min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.cp-at i { font-style:normal; } .cp-at s { text-decoration:none; } .cp-at i.x { font-size:0; } .cp-at i.g::after { content:"… › "; font-size:var(--cp-at); }
+#ums-table .cp { flex-wrap:nowrap; vertical-align:bottom; } #ums-table .cp-at { overflow:hidden; text-overflow:ellipsis; white-space:pre; } #ums-table .cp-n { flex:0 0 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #ums-table thead th:not(.c-sel) { vertical-align:top; }          /* (iPhone: headings of one and of two lines -- the first ones on one line) */
 #ums-table .th-2 { margin-top:1px; font-size:11px; font-weight:400; } #ums-table th.num .th-2 { display:flex; justify-content:flex-end; }
 #ums-table .c-sel { padding-left:0; padding-right:0; text-align:center; text-overflow:clip; } #ums-table .c-sel input { margin-left:0; margin-right:0; }          /* the box whole in its narrow column (UMS_SEL_W): with the cells' room beside it, it ran over -- cut, with "…" after it */
@@ -1614,6 +1618,9 @@ html.col-dragging, html.col-dragging * { cursor:col-resize !important; user-sele
   .bk-table tr[data-in] td.c + td, .bk-table tr[data-in] td:first-child:not(.c) { padding-left:8px; } .bk-acts { white-space:nowrap; margin-right:-6px; } .bk-table .bk-acts button.icon { padding:0 6px; min-height:0; }
   #ums-table th, #ums-table td { padding-left:5px; padding-right:5px; }
   /* a row's second line: the receipts below the date, the account below the name, category and balance below the amount -- as low as its text */
+  /* ... where the category lies on a line of its own below its name: as long as the row, the columns beside it are empty there */
+  #ums-table tbody td { vertical-align:top; } .ums-category-m .cp-at i:last-child s { display:none; } .ums-category-m .cp-at i.z::after { content:"…"; }
+  #ums-table .ums-category-m { overflow:visible; } #ums-table td:has(.ums-category-m) { overflow:visible; } #ums-table .ums-category-m .cp-at { overflow:visible; max-width:none; } #ums-table .ums-category-m .cp { --cp-at:10px; flex-direction:column-reverse; align-items:flex-start; max-width:none; line-height:1.25; } #ums-table .c-amount .ums-category-m .cp { display:flex; align-items:flex-end; }
   .ums-receipts-m .pill, .ums-category-m .pill { padding:0 6px; font-size:11px; line-height:15px; } .ums-receipts-m .add-beleg { padding:0 3px 0 5px; margin-left:-5px; min-height:0; line-height:15px; border:0; background:none; text-align:left; }
 }
 #drawer .cf-tx-why { margin:2px 0 12px; padding-left:18px; font-size:13px; line-height:1.45; }
@@ -1715,7 +1722,7 @@ a.dl-go { text-decoration:none; } .dl-go:hover { background:var(--sub); } .dl-go
   .side, .side-scrim, .topbar, #banner, #drawer, #assist, #toast, #seek, .ctx, .hq, .tip, .cf-tip, .bch-tip, button, .seg, select, input, .tabs, .tabs-row, .toolbar, a.more, .print-off { display:none !important; }
   .shell { display:block; min-height:0; } main { padding:0; }
   #main { zoom:var(--print-zoom, 1); }
-  #ums-table { width:100% !important; table-layout:auto; } #ums-table col { width:auto !important; } #ums-table th, #ums-table td { white-space:normal; overflow-wrap:anywhere; } .cp i { font-size:inherit !important; } .cp::before { content:none !important; } #ums-table .col-rs { display:none; }          /* printed: the page's width, the texts whole */
+  #ums-table { width:100% !important; table-layout:auto; } #ums-table col { width:auto !important; } #ums-table th, #ums-table td { white-space:normal; overflow-wrap:anywhere; } .cp { display:inline; } #ums-table .cp-at, #ums-table .cp-n { white-space:normal; overflow:visible; } .cp-at i { font-size:var(--cp-at) !important; } .cp-at i.g::after { content:none !important; } #ums-table .col-rs { display:none; }          /* printed: the page's width, the texts whole */
   #ums-table .vs-pad, #ums-table .vs-wait { display:none; } #ums-table tbody tr[data-i] { height:auto; }          /* ... the rows loaded around the view (app.js: umsVirt), each as tall as its text */
   #print-head { display:flex; justify-content:space-between; gap:16px; font-size:10px; color:var(--muted); padding:0 0 8px; margin-bottom:10px; border-bottom:1px solid var(--line); }
   #print-head b { color:var(--fg); font-size:12px; }

@@ -209,7 +209,7 @@ Kontor then estimates the position from name and purpose or puts things together
 costs by the sign).
 
 ### accounts.positions.table — Kategorien und Positionen
-One row per category, indented under its parent (parents in bold).
+One row per category, indented under its parent (parents in bold); below a name other categories have too, small: where this one lies (kontor.md).
 - **Kategorie in MoneyMoney**. Tag "zwischen Bereichen": no position chosen, with payments between two of the user's
   areas – contributions or withdrawals until one is chosen (hover: the amount). Tag "neu": new in
   MoneyMoney, its position not confirmed yet (accounts.positions.new).
@@ -339,7 +339,9 @@ panel); "aus" = rule switched off (kept, books nothing). Unfolded fields:
 - **Zinsen**: Zinsmodell – Jahresbasis (rate × balance on 31 Dec of the year before, 1/12 per month), Restschuld monatlich (rate/12 ×
   balance of the month before), or keine Zinsen (instalments only); Zinssätze with start dates ("2026-01-01: 3,3"); Zinsbuchung (on
   the instalment's day or Ultimo); Zinsbasis erzwingen (a base per year).
-- **Buchung**: Buchen ab (instalments from this day), Gegenpartei, Kategorie Tilgung, Kategorie Zinsen.
+- **Buchung**: Buchen ab (instalments from this day), Gegenpartei, Kategorie Tilgung, Kategorie Zinsen (each one category of
+  MoneyMoney, listed with where it lies and held by its whole path; a name alone set before that several categories have:
+  "<name> (mehrfach – bitte wählen)" – MoneyMoney would take any of them, so one is to be chosen).
 
 ### accounts.rules.companies — Beteiligungen
 One card per area with a legal form other than "Privatperson". It keeps the user's participation account at share × value of the company; Kontor

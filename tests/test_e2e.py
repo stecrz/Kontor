@@ -13275,6 +13275,93 @@ class GroupPositionBrowserTest(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
 
+class WhereACategoryLiesBrowserTest(unittest.TestCase):
+    """Two properties of a partnership with the same folders and the same names in them (a tree by folders has that: "Einnahmen",
+    "Ausgaben" below each). Wherever a page names one of these categories, it says which property's: small before the name
+    (web/app.js: katHTML, katShort), on a line below it, with its whole path, beside it in its cell, or as the column of its table --
+    never the name alone. Looked for in everything a page shows, not only where a category is expected."""
+    TREE = [("Muster GbR", 0, True, {}), ("Objekt A", 1, True, {}), ("Einnahmen", 2, True, {}), ("Zetamiete", 3, False, {}), ("Ausgaben", 2, True, {}), ("Omegakosten", 3, False, {}),
+            ("Objekt B", 1, True, {}), ("Einnahmen", 2, True, {}), ("Zetamiete", 3, False, {}), ("Ausgaben", 2, True, {}), ("Omegakosten", 3, False, {})]
+    NAMES, PLACES = ["Zetamiete", "Omegakosten"], ["Objekt A", "Objekt B"]
+    # every text shown that holds one of the names: [how many, those that stand without their place]
+    ALONE = r"""([names, places]) => { const out = []; let n = 0;
+      const vis = e => { if (!e.getClientRects().length || (e.checkVisibility && !e.checkVisibility({visibilityProperty: true, contentVisibilityAuto: true}))) return false;
+        const cs = getComputedStyle(e); return cs.visibility !== 'hidden' && parseFloat(cs.fontSize) > 0; };
+      const has = s => places.some(p => s.includes(p)), named = s => names.some(x => s.includes(x)), where = e => ((e.closest('[data-ex]') || {dataset: {}}).dataset.ex || '');
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let t = w.nextNode(); t; t = w.nextNode()) {
+        const s = t.nodeValue; if (!named(s)) continue;
+        const e = t.parentElement; if (!e || e.closest('script,style,template')) continue;
+        if (e.tagName === 'OPTION') { const sel = e.closest('select'); if (!sel || !vis(sel)) continue; n++;          // (a menu drawn as a tree: indented below its parent)
+          if (!has(s) && !/^[\s\u00a0]/.test(s)) out.push('option: ' + s + ' @ ' + (sel.id || sel.className)); continue; }
+        if (!vis(e)) continue;
+        n++;
+        if (has(s)) continue;
+        const cp = e.closest('.cp');
+        if (cp) { const shown = [...cp.querySelectorAll('.cp-at i')].filter(i => !i.classList.contains('x') && vis(i) && i.getBoundingClientRect().width > 2).map(i => i.textContent);
+          if (!shown.some(has)) out.push('cp: ' + cp.textContent + ' @ ' + where(cp)); continue; }
+        const unit = e.closest('button, td, th, li, label, a'), table = e.closest('table'), head = table && table.querySelector('thead');
+        if ((unit && has(unit.innerText || '')) || (head && has(head.innerText || ''))) continue;          // (beside it in its cell or button; the columns of its table)
+        out.push(e.tagName + (e.className ? '.' + e.className : '') + ': ' + s.trim().slice(0, 80) + ' @ ' + where(e));
+      }
+      for (const i of document.querySelectorAll('input, textarea')) if (vis(i) && named(i.value || '')) { n++; if (!has(i.value)) out.push('input: ' + i.value + ' @ ' + where(i)); }
+      return [n, out]; }"""
+    # (the pages that name categories, and how often at least: a page that stopped naming them would pass by saying nothing)
+    PAGES = {"#transactions": 2, "#cashflow": 4, "#planning": 4, "#accounts/positions": 4, "#properties/oa": 2, "#properties/oa?tab=account": 2, "#properties/oa?tab=result": 2,
+             "#properties/oa?tab=afa": 2, "#properties/oa?tab=costs": 2, "#tax": 2, "#categories": 0, "#bookings": 0, "#overview": 0, "#balance": 0}
+
+    def setUp(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["real_estate"] = [{"id": "o" + x.lower(), "name": "Objekt " + x, "area": F.uid("ga"), "category": "Muster GbR\\Objekt " + x} for x in "AB"]
+        self.store = new_store(d); self.store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        MockBridge.extra_cats = list(self.TREE)
+        self.addCleanup(setattr, MockBridge, "extra_cats", [])
+        for m in range(1, 11):
+            for x in "AB":
+                MockBridge.state["txs"] += [F.tx("ga.kk", date(2026, m, 3), 900.0 + m, "Mieter " + x, "Miete", "Muster GbR\\Objekt %s\\Einnahmen\\Zetamiete" % x),
+                                            F.tx("ga.kk", date(2026, m, 9), -120.0 - m, "Firma " + x, "Rechnung", "Muster GbR\\Objekt %s\\Ausgaben\\Omegakosten" % x)]
+        self.app = App(self.store, d, bridge_factory=MockBridge)
+        self.app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.app)); self.port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        pw = sync_playwright().start(); self.addCleanup(pw.stop)
+        self.b = pw.chromium.launch(); self.addCleanup(self.b.close)
+
+    def pages(self, **size):
+        ctx = self.b.new_context(**size); pg = ctx.new_page()
+        errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.goto("http://127.0.0.1:%d/" % self.port)
+        pg.fill("#login-pw", "sehr-geheimes-passwort")
+        if pg.is_visible("#login-pw2"):
+            pg.fill("#login-pw2", "sehr-geheimes-passwort")
+        pg.click("#login-btn"); wait_shell(pg)
+        for page, least in self.PAGES.items():
+            # the partnership's figures, tables opened all the way, what is folded open
+            pg.evaluate("([a, h]) => { S.area = a; S.cfEbene = 3; S.planEbene = 3; S.cfTog = {}; location.hash = h; route(); }", [F.uid("ga"), page])
+            quiet(pg)
+            pg.evaluate("() => document.querySelectorAll('#main details:not([open])').forEach(d => { d.open = true; })")
+            pg.wait_for_timeout(300)
+            n, alone = pg.evaluate(self.ALONE, [self.NAMES, self.PLACES])
+            with self.subTest(page=page, width=size["viewport"]["width"]):
+                self.assertEqual(alone, [], "a category named without where it lies")
+                self.assertGreaterEqual(n, least, "the page names them no longer: look at what it shows instead")
+        self.assertEqual(errors, [])
+        ctx.close()
+
+    def test_a_category_never_stands_without_its_place(self):
+        self.pages(viewport={"width": 1440, "height": 900})
+
+    def test_a_category_never_stands_without_its_place_on_the_iphone(self):
+        self.pages(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+
+
 class RunningMonthHeadBrowserTest(unittest.TestCase):
     """Bilanz, Cashflow, Planung: the running month's column head shows the day its figures stand at ("02.11.26": the newest bank
     fetch in MoneyMoney, never after the read nor the day of the figures), its tooltip "Ist bis …"; the running year's tooltip names
@@ -18731,20 +18818,27 @@ class PageLogicBrowserTest(unittest.TestCase):
                 pg.click("#uf-f-cols summary"); pg.click("#uf-cols-std"); until(pg, "!localStorage.getItem('kontor.umsCols')"); quiet(pg)
                 pg.keyboard.press("Escape"); self.assertEqual(geo()["px"], g["px"])
                 # nothing dragged: the widths by what the columns hold -- the usual names whole, the longest account and name with
-                # room to spare for the purpose; less room: a category loses its parents from the front, never its last name (what is
-                # copied is the whole path, its tooltip too); the search moves no column
+                # room to spare for the purpose; less room: a category loses the parents that do not tell it from others, never all
+                # of them and never its name (what is copied is the whole path, its tooltip too); the search moves no column.
+                # (Before a category stood with where it lies, the parents went from the front, "… ›" for them, down to the name
+                # alone: with the same names below every property that says nothing -- so no longer looked for here.)
                 pg.evaluate("document.querySelector('.ums-layout').classList.add('ua-hidden')"); quiet(pg)
                 for width in (1600, 1360, 1280):
                     pg.set_viewport_size({"width": width, "height": 900}); pg.wait_for_timeout(300); quiet(pg)
                     fits(geo(), "nach Inhalt %d" % width)
                     self.assertEqual(pg.evaluate("[...document.querySelectorAll('#ums-table td.c-account, #ums-table td.c-name, #ums-table td.c-category')].filter(td => td.scrollWidth > td.clientWidth + 1).map(td => td.textContent)"), [], width)
                 pg.evaluate("document.querySelector('.ums-layout').classList.remove('ua-hidden')"); pg.wait_for_timeout(300); quiet(pg)
-                paths = "[...document.querySelectorAll('#ums-table td.c-category .cp')].map(e => ({cut: e.dataset.cut, all: e.textContent, tip: e.closest('td').title.split('\\n')[0], end: e.lastChild.textContent, shown: getComputedStyle(e, '::before').content}))"
+                paths = """[...document.querySelectorAll('#ums-table td.c-category .cp')].map(e => { const at = [...e.querySelectorAll('.cp-at i')], n = e.querySelector('.cp-n');
+                    return {cut: +e.dataset.cut, levels: katLevels(e.dataset.path).length, all: e.textContent, tip: e.closest('td').title.split('\\n')[0], end: n.textContent,
+                            out: at.filter(i => i.classList.contains('x') && i.getBoundingClientRect().width < 1).length,
+                            shown: at.filter(i => !i.classList.contains('x') && i.getBoundingClientRect().width > 2).map(i => i.firstChild.textContent)}; })"""
                 got = pg.evaluate(paths)
-                self.assertTrue([x for x in got if x["cut"] == "0" and " › " in x["all"]] or [x for x in got if x["cut"] != "0"], got)
-                self.assertTrue([x for x in got if x["cut"] not in ("0", "end")], got)                    # (three names deep: the parents gone)
+                self.assertTrue([x for x in got if x["shown"]], got)
+                self.assertTrue([x for x in got if x["out"]], got)                                        # (three names deep: a parent that tells nothing gone)
                 for x in got:
-                    self.assertEqual((x["all"], x["shown"]), (x["tip"], "none" if x["cut"] in ("0", "end") else '"… › "')); self.assertTrue(x["all"].endswith(x["end"]))
+                    self.assertEqual(x["all"], x["tip"]); self.assertTrue(x["all"].endswith(x["end"]))
+                    self.assertEqual(bool(x["shown"]), " › " in x["all"], x)                              # (below another category: never its name alone)
+                    self.assertLess(x["cut"], x["levels"], x)
                 still = geo()["px"]
                 pg.fill("#uf-q", "miete"); until(pg, "S.uf.q === 'miete' && UMS.hits < UMS.total && !document.querySelector('#main.busy')"); quiet(pg)
                 keep = {k: x for k, x in zip(geo()["keys"], geo()["px"])}; self.assertEqual([keep["account"], keep["name"]], still[1:3])
@@ -19776,9 +19870,10 @@ class PageLogicBrowserTest(unittest.TestCase):
                     pg.click("#uf-kat-list .uf-kopt[data-kat=%s]" % json.dumps(long, ensure_ascii=False)); quiet(pg)
                     self.assertEqual(pg.evaluate("S.uf.kats"), [first, long], engine)
                     self.assertEqual(pg.inner_text("#uf-f-kats .fpop-v"), "2 Kategorien", engine)
-                    # one with a long path: its button names the end of it
+                    # one with a long path: its button names it with where it lies, by as few parents as tell it from others
+                    # (before: "… › " and its name -- which of several of that name, it did not say)
                     pg.click("#uf-kat-list .uf-kopt[data-kat=%s]" % json.dumps(first, ensure_ascii=False)); quiet(pg)
-                    self.assertEqual(pg.inner_text("#uf-f-kats .fpop-v"), "… › Grundsteuer und Abgaben der Gemeinde", engine)
+                    self.assertEqual(pg.inner_text("#uf-f-kats .fpop-v"), "Nebenkosten › Grundsteuer und Abgaben der Gemeinde", engine)
                     # Esc: closed, back on its button; opened again: the field empty, the list whole
                     pg.fill("#uf-kat-add", "grund"); pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#uf-f-kats').open")
                     self.assertEqual(pg.evaluate("document.activeElement === document.querySelector('#uf-f-kats > summary')"), True, engine)

@@ -112,7 +112,9 @@ DRAWERS = [("#balance", "(k => k ? openHistDrawer(k.uuid) : false)(S.DATA.accoun
 
 # the big lists, as they come (nothing dragged, no column chosen): what of a row is cut or out of the picture. lists: [selector of
 # the table, columns of free text that may end in "…" (their class)]; a category's path may lose its parents ("… › Miete"), never its
-# last name. Per list: its rows checked and what is wrong.
+# last name -- since a category stands with where it lies (.cp-at, small before its name), that is the place ending in "…" in a
+# column too narrow for it: the parents were left out without a trace before, so they are not looked at here either (that one is
+# shown at all: test_e2e.WhereACategoryLiesBrowserTest). Per list: its rows checked and what is wrong.
 LISTS = r"""(lists => lists.map(([sel, free]) => {
   const out = [], tables = [...document.querySelectorAll(sel)].filter(t => t.getClientRects().length); let n = 0;
   for (const t of tables) {
@@ -126,7 +128,7 @@ LISTS = r"""(lists => lists.map(([sel, free]) => {
         if (td.getBoundingClientRect().right > right + 1) out.push('Spalte ' + name + ' außerhalb des Bildes: ' + text);
         if (free.some(c => td.classList.contains(c))) return;
         if (td.scrollWidth > td.clientWidth + 1 && getComputedStyle(td).overflowX === 'visible') out.push('Spalte ' + name + ' ragt in die nächste: ' + text);
-        for (const e of [td, ...td.querySelectorAll('div, span')]) if (getComputedStyle(e).overflowX !== 'visible' && e.scrollWidth > e.clientWidth + 1) { out.push('Spalte ' + name + ' abgeschnitten: ' + e.textContent.trim().slice(0, 50)); break; }
+        for (const e of [td, ...td.querySelectorAll('div, span')]) if (!e.classList.contains('cp-at') && getComputedStyle(e).overflowX !== 'visible' && e.scrollWidth > e.clientWidth + 1) { out.push('Spalte ' + name + ' abgeschnitten: ' + e.textContent.trim().slice(0, 50)); break; }
       });
     }
   }

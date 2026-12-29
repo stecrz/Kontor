@@ -28,6 +28,11 @@ loans, money taken up as a loan with a minus) + **Wertänderungen** (changes in 
 participations). Transfers between the user's own accounts never count as income or expense. Transactions without a category
 are estimated by Kontor ("geschätzt") – nothing is written into MoneyMoney for that.
 
+How a category is written: its name, and small before it (in a list: on a line below it) the parents that tell it from other
+categories of the same name -- "Parkweg › … › Miete" is the category Miete somewhere below Parkweg ("…" = levels left out; "›"
+separates a parent from what lies in it). Only as many parents as it takes; pointing at it shows the whole path as in MoneyMoney.
+A top-level category stands with its name alone.
+
 How figures are written: amounts in € with the cents set smaller; "T" = thousand (420T = 420.000 €), "Mio." = million. Inflows,
 income and assets positive; outflows, expenses and liabilities negative – in flow tables with a sign (+/−), balances without "+".
 A percentage beside an amount is, unless the description of the place says otherwise, that amount's change against the comparison

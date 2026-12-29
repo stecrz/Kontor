@@ -171,6 +171,50 @@ const sumTx = r => { const fx = Object.entries(r.sum_other || {}).map(([c, v]) =
 const FN = (v, d = 2) => (v == null || isNaN(v) ? '–' : NF(Math.abs(+v) < 0.5 / 10 ** d ? 0 : +v, {minimumFractionDigits: d, maximumFractionDigits: d}));
 // a path of categories or accounts as shown: "Wohnen › Strom/Gas" (a slash may be part of a name; the key keeps " / ")
 const CP = p => String(p || '').split(' / ').join(' › ');
+// Where a category lies, in little room. Many have the same name ("Miete" of every property), so a name never stands alone:
+// before it, small, its parents -- with no room for all of them, those that say the least go first (a name that stands often in
+// the tree, "Einnahmen", then the topmost), never one without which another category would read the same, never the last one left.
+// "…" where some between are left out ("Parkweg 7 › … › Miete"; none in front of the first shown). Only from the tree as it is: no
+// name is known here. katLevels: which parents are kept, from all of them to the fewest; katShort: the fewest, as a text.
+const KATP = new WeakMap(), KATP_NONE = [];          // (per tree read: gone with it)
+function katTree() {
+  const src = S.KATS || KATP_NONE; let T = KATP.get(src); if (T) return T;
+  T = {names: new Map(), ends: new Map(), kept: new Map()};
+  for (const k of src) { const ps = String(k.path || '').split(' / '), end = ps[ps.length - 1]; T.names.set(end, (T.names.get(end) || 0) + 1); if (!T.ends.has(end)) T.ends.set(end, []); T.ends.get(end).push(ps); }
+  KATP.set(src, T); return T;
+}
+// does the path ps, shown with its parents "keep" only, read like the other path o? ("…" stands for one or more names)
+function katReads(ps, keep, o) {
+  const at = [...keep, ps.length - 1], fits = (j, i) => {          // (at[j] stands at o[i]: the rest too?)
+    if (o[i] !== ps[at[j]]) return false;
+    if (j === at.length - 1) return i === o.length - 1;
+    if (at[j + 1] === at[j] + 1) return fits(j + 1, i + 1);
+    for (let k = i + 2; k < o.length; k++) if (fits(j + 1, k)) return true;
+    return false; };
+  return o.some((x, i) => fits(0, i));
+}
+function katLevels(path) {
+  const T = katTree(); let out = T.kept.get(path); if (out) return out;
+  const ps = String(path || '').split(' / '), end = ps[ps.length - 1], all = ps.slice(0, -1).map((_, i) => i), n = i => T.names.get(ps[i]) || 0;
+  const others = (T.ends.get(end) || []).filter(o => o.join(' / ') !== path); let keep = all; out = [all];
+  for (let go = true; go && keep.length > 1;) { go = false;
+    for (const i of keep.slice().sort((a, b) => n(b) - n(a) || a - b)) { const less = keep.filter(x => x !== i); if (!others.some(o => katReads(ps, less, o))) { keep = less; out.push(keep); go = true; break; } } }
+  if (T.kept.size > 4000) T.kept.clear();
+  T.kept.set(path, out); return out;
+}
+// its parents as shown (keep: those kept), "…" for those left out between
+const katAt = (path, keep) => { const ps = String(path || '').split(' / '), out = []; keep.forEach((i, j) => { out.push(ps[i]); if ((j + 1 < keep.length ? keep[j + 1] : ps.length - 1) > i + 1) out.push('…'); }); return out; };
+const katPlace = path => { const L = katLevels(path); return katAt(path, L[L.length - 1]).join(' › '); };          // (below its name, on a line of its own)
+const katTwice = path => (katTree().names.get(String(path || '').split(' / ').pop()) || 0) > 1;          // (its name stands elsewhere in the tree too: in a tree only then said where -- the tree itself says it)
+const katShort = path => { const L = katLevels(path); return [...katAt(path, L[L.length - 1]), String(path || '').split(' / ').pop()].join(' › '); };
+// the same on the page: the whole path in the document (copied, printed, read aloud), the parents left out without room
+// (app.css: .cp); its tooltip the whole path. level: which of katLevels (the fewest, unless there is room for more)
+function katHTML(path, attrs = '', level = -1) {
+  const L = katLevels(path), keep = new Set(L[level < 0 ? L.length - 1 : level]), ps = String(path || '').split(' / '), end = ps.pop();
+  const last = i => { for (let k = i; k < ps.length; k++) if (keep.has(k)) return false; return true; };          // (nothing shown from here to its name)
+  const at = ps.map((p, i) => `<i${keep.has(i) ? '' : ` class="x${keep.has(i - 1) ? ' g' + (last(i) ? ' z' : '') : ''}"`}>${esc(p)}<s> › </s></i>`).join('');
+  return `<span class="cp"${attrs || ` title="${esc(CP(path))}"`}>${at ? `<span class="cp-at">${at}</span>` : ''}<span class="cp-n">${esc(end)}</span></span>`;
+}
 const DEC = (fmt.formatToParts(1.5).find(p => p.type === 'decimal') || {value: ','}).value, GRP = (fmt.formatToParts(12345).find(p => p.type === 'group') || {value: '.'}).value;
 // a figure in a table: its cents small beside the euros -- there when you look for them, otherwise out of the way
 const FC = v => { const s = F(v), i = s.lastIndexOf(DEC); return i < 0 ? s : `${s.slice(0, i)}<small class="ct">${s.slice(i)}</small>`; };
@@ -5140,6 +5184,8 @@ function snapTable(w) {
 // ---------------------------------------------------------------- Kapitalfluss / Planung
 // rows of the cash flow: their keys (row/group) stay as they are, shown is the text in your language
 const zLabel = z => z.lbl ? t(z.lbl[0], ...(z.lbl.slice(1).map(CP))) : CP(z.row);
+// ... a row that is a category, on the page: its name with where it lies (label: as it would stand there as a text)
+const zHTML = (z, label) => !z.lbl && z.row && z.row.includes(' / ') && label === CP(z.row) ? katHTML(z.row, ' ') : esc(label);
 const gLabel = z => z.glbl ? t(z.glbl[0], ...(z.glbl.slice(1).map(CP))) : CP(z.group);
 // Accounts combined (Konten & Regeln → Konten) in the cash flow and planning as in the balance sheet (D.cashflow.merged,
 // report.merged_cashflow): the rows that are an account's own, of the accounts of one combination, as one -- named as the balance
@@ -5570,7 +5616,7 @@ function vKapitalfluss(editable) {
       : z.lbl[0] === 'cf_anlage_ohne_ziel' ? ` <a href="#accounts/positions" class="small">${t('cf_ziel_festlegen')}</a>` : '';
     const det = (z.details || []).length, open = det && cfOpen(did, depth);
     const tipOf = (zz, d, c) => !c.plan && !c.mixed || !(d || zz).plan || !editable && !c.plan ? '' : c.months.length === 1 ? planWhy(D, name, zz, d, c.key) : planWhyCol(D, name, zz, d, c);
-    o += `<tr class="${ind(depth).trim()}${det ? ' has-det' : ''}"${EXROW || exOf(name)} data-key="${esc(key)}"${zsOf([z], zLabel(z))}${det ? ` data-tog="${esc(did)}" data-depth="${depth}"` : ''}><td title="${esc(full)}">${det ? caret(did, depth, open) : NOCARET}${esc(label)}${zu}${editable ? planTag(D, name, z, null) : ''}</td>`
+    o += `<tr class="${ind(depth).trim()}${det ? ' has-det' : ''}"${EXROW || exOf(name)} data-key="${esc(key)}"${zsOf([z], zLabel(z))}${det ? ` data-tog="${esc(did)}" data-depth="${depth}"` : ''}><td title="${esc(full)}">${det ? caret(did, depth, open) : NOCARET}${zHTML(z, label)}${zu}${editable ? planTag(D, name, z, null) : ''}</td>`
       + vals.map((v, i) => {
           const c = C[i], isOv = c.plan && c.months.some(mm => ov.has(mm)), tip = editable ? tipOf(z, null, c) : '', ed = editable && c.plan && !c.year, own = ed && c.run && p.running ? ` data-plan="${F(p.running.plan)}"` : '';
           const sug = (S.proposal && c.plan) ? `<div class="small muted">${F(sOf(z, c))}</div>` : '';
@@ -5580,7 +5626,7 @@ function vKapitalfluss(editable) {
       const dp = d.plan || null, dov = new Set((dp && dp.overwritten) || []), dvAll = Object.assign({}, d.amounts, (dp && dp.amounts) || {});
       const dv = C.map(c => (c.plan || c.months.some(m => m > D.actual_until)) && !dp ? null : sumOver(dvAll, c.months));
       if (!S.all && dv.every(v => v == null || Math.abs(v) < 0.005)) continue;
-      const cat = d.category || '', nm = d.category ? esc(CP(d.category)) : `<span class="tipped" data-tip="${esc(t('cf_geschaetzt_tip'))}" tabindex="0">${t('cf_geschaetzt')}</span>${editable ? '' : ` <a href="#categories" class="small">${t('zuordnen')}</a>`}`;
+      const cat = d.category || '', nm = d.category ? katHTML(d.category, ' ') : `<span class="tipped" data-tip="${esc(t('cf_geschaetzt_tip'))}" tabindex="0">${t('cf_geschaetzt')}</span>${editable ? '' : ` <a href="#categories" class="small">${t('zuordnen')}</a>`}`;
       const de = editable && dp ? planTag(D, name, z, d) : '';
       o += `<tr class="det${ind(depth + 1)}"${EXDET}${editable ? ` data-key="${esc(key)}" data-cat="${esc(cat)}"` : ''}${d.category && !editable ? ` data-kat="${esc(d.category)}"` : ''}><td title="${esc(CP(d.category))}">${NOCARET}${nm}${de}</td>${dv.map((v, i) => {
         const c = C[i], tip = editable && dp ? tipOf(z, d, c) : '', isOv = c.plan && c.months.some(mm => dov.has(mm)), ed = editable && dp && c.plan && !c.year, own = ed && c.run && dp.running ? ` data-plan="${F(dp.running.plan)}"` : '';
@@ -5879,7 +5925,7 @@ const cfDet = z => { const w = CF.dets || (CF.dets = new WeakMap()); let r = w.g
   const ds = z.details || [], pv = (z.plan && z.plan.amounts) || {}, rest = {};
   for (const m of Object.keys(pv).map(m => CF.on && m === CF.on.run ? CF.on.cur : m)) { const x = (cfVals(z)[m] ?? 0) - ds.reduce((a, d) => a + (cfVals(d)[m] ?? 0), 0); if (Math.abs(x) >= 0.005) rest[m] = x; }
   r = Object.keys(rest).length && ds.length ? [...ds, {category: null, rest: true, amounts: rest}] : ds; w.set(z, r); return r; };
-const cfDetName = d => d.rest ? t('cf_laut_plan') : d.category ? d.category.split(' / ').slice(-2).join(' › ') : t('cf_geschaetzt');
+const cfDetName = d => d.rest ? t('cf_laut_plan') : d.category ? katShort(d.category) : t('cf_geschaetzt');
 const cfPct = (part, whole) => whole ? Math.round(part / whole * 100) : null;
 // change against the period before as a short text ("+12 %"), and whether that is good
 function cfChange(cur, prev, upGood) {
@@ -7296,12 +7342,12 @@ function bkGroupRow(g, {pick, ed, cols, made}) {
   const sum = Math.round(of.reduce((a, r) => a + r.b * 100, 0)) / 100, days = g.rows.map(r => r.v.date).sort(), from = days[0], to = days[days.length - 1];
   const kinds = [...new Set(g.rows.map(r => bkKind(r.v.kind)))].sort((a, b) => (a === bkKind('interest')) - (b === bkKind('interest'))), count = on.length && on.length < g.rows.length ? t('bk_gruppe_von', on.length, g.rows.length) : t('bk_gruppe', g.rows.length);
   const sums = kinds.length > 1 ? kinds.map(k => `<span class="nowrap">${esc(k)} ${F(Math.round(of.filter(r => bkKind(r.v.kind) === k).reduce((a, r) => a + r.b * 100, 0)) / 100)}</span>`).join(' · ') : '';
-  const cats = [...new Set(g.rows.map(r => r.v.category).filter(Boolean))], about = [v.rule, ...cats.map(CP)].filter(Boolean).map(esc).join(' · '), pill = g.rows.some(r => r.v.note) ? ` <span class="pill warn">${t('bk_pruefen')}</span>` : '';
+  const cats = [...new Set(g.rows.map(r => r.v.category).filter(Boolean))], about = [esc(v.rule || ''), ...cats.map(catSet)].filter(Boolean).join(' · '), pill = g.rows.some(r => r.v.note) ? ` <span class="pill warn">${t('bk_pruefen')}</span>` : '';
   const disc = `<button class="disc" aria-expanded="${open}" title="${esc(t(open ? 'cf_zuklappen' : 'cf_aufklappen'))}" aria-label="${esc(name + ', ' + count)}">${open ? '▾' : '▸'}</button>`;
   const when = made ? g.rows.map(r => r.v.created || '').sort() : [], last = when[when.length - 1] || '', mixed = when[0] !== last;          // (made at different times: the last)
   const box = pick ? `<td class="c"><input type="checkbox" class="bk-gon" title="${esc(t('bk_gruppe_on_tip'))}" aria-label="${esc(name + ', ' + count)}"></td>` : '', sign = sum < 0 ? 'neg' : 'pos';
   return `<tr class="bk-g" data-ex="bookings.list.group" data-group="${esc(g.key)}">` + (umsNarrow()
-    ? `${box}<td>${bkLine1(`${disc}${esc(name)}${pill}`, F(sum), sign)}${bkLine2([count, bkSpan(from, to), ed && cats.length ? '' : kinds.map(esc).join(', '), bkMadeAt(last)])}${ed && about ? bkLine2([esc(v.rule || ''), esc(cats.map(c => c.split(' / ').pop()).join(', '))]) : ''}</td>`
+    ? `${box}<td>${bkLine1(`${disc}${esc(name)}${pill}`, F(sum), sign)}${bkLine2([count, bkSpan(from, to), ed && cats.length ? '' : kinds.map(esc).join(', '), bkMadeAt(last)])}${ed && about ? bkLine2([esc(v.rule || ''), cats.map(catSet).join(', ')]) : ''}</td>`
     : `${box}<td class="nowrap">${disc}${FD(from)}${from === to ? '' : `<div class="small muted">– ${FD(to)}</div>`}</td>${made ? `<td class="nowrap">${bkMade(last)}${last && mixed ? `<div class="small muted">${t('bk_zuletzt')}</div>` : ''}</td>` : ''}<td class="bk-acct">${acctCell(name, v.account_id)}</td><td class="bk-art">${kinds.map(esc).join(', ')}</td><td class="num ${sign}">${F(sum)}</td><td>${count}${pill}${sums ? ` <span class="small muted">${sums}</span>` : ''}${about ? `<div class="small muted">${about}</div>` : ''}</td>${cols > 5 ? '<td></td>' : ''}`) + '</tr>';
 }
 // a row's attributes in a group: folded away with it
@@ -7315,7 +7361,7 @@ const bkSpan = (a, b) => a === b ? FDS(a) : `<span class="nowrap">${String(a).sl
 function bkTwo(g, what, sum, sign, day, v, category = '', acts = '', more = '') {
   const kind = esc(bkKind(v.kind) || '');
   return g.key ? bkLine1(`${day} · ${kind}${more ? ` · <span class="small muted nowrap">${more}</span>` : ''}`, sum, sign) + bkLine2([what], acts)
-    : bkLine1(what, sum, sign) + bkLine2([day, esc(acctShort(v.account_name || v.account, v.account_id)), kind, esc(String(category || '').split(' / ').pop()), more], acts);
+    : bkLine1(what, sum, sign) + bkLine2([day, esc(acctShort(v.account_name || v.account, v.account_id)), kind, category ? catSet(category) : '', more], acts);
 }
 function vBuchungen(runs) {
   BOOK.runs = runs;
@@ -7364,7 +7410,7 @@ function vBuchungen(runs) {
             // (the iPhone, still to decide: the category it gets as well. In a group the account, rule and categories stand above)
             + (slim ? `<td data-ex="bookings.list.text">${bkTwo(g, what, sum, sign, day, v, ed ? v.category : '', acts ? `<span class="bk-acts">${acts}</span>` : '')}${note}</td></tr>`
               : `<td style="white-space:nowrap">${day}</td><td class="bk-acct">${g.key ? '' : acctCell(v.account_name || v.account, v.account_id)}</td><td class="bk-art">${esc(bkKind(v.kind))}</td><td class="num ${sign}">${sum}</td>`
-                + `<td data-ex="bookings.list.text"${g.key ? ` title="${esc([v.rule, CP(v.category)].filter(Boolean).join(' · '))}"` : ''}>${what}${g.key ? '' : `<div class="small muted">${esc(v.rule || '')}${v.category ? ' · ' + esc(CP(v.category)) : ''}</div>`}${note}</td>` + (ed ? `<td class="nowrap">${acts}</td>` : '') + `</tr>`);
+                + `<td data-ex="bookings.list.text"${g.key ? ` title="${esc([v.rule, CP(catFind(v.category).path || v.category)].filter(Boolean).join(' · '))}"` : ''}>${what}${g.key ? '' : `<div class="small muted">${esc(v.rule || '')}${v.category ? ' · ' + catSet(v.category) : ''}</div>`}${note}</td>` + (ed ? `<td class="nowrap">${acts}</td>` : '') + `</tr>`);
         }).join('')).join('') + '</tbody></table></div>';
       if (l.dry_run && l.proposals.some(v => !v.key)) h += `<div class="note">${t('einmal_sync_fuer_auswahl')}</div>`;
     } else h += `<div class="note" data-ex="bookings.list">${t('keine_buchungen_noetig')}</div>`;
@@ -7659,9 +7705,8 @@ async function steuerForm(box, r, focus) {
   const O = r.objects, fm = r.form, L = fm.lines, cur = O.find(o => o.name === S.formObj) || O[0], general = n => n === '(allgemein)' ? t('anv_allgemein') : n;
   const typedOf = (o, k) => (o.rows.find(x => x.row === k) || {typed: 0}).typed, wv = v => F0(v) + ' €';
   const ck = [r.entity, r.year, cur.name].join('|'); if (!S.formCopied || S.formCopied.key !== ck) S.formCopied = {key: ck, done: new Set()};
-  // what a line is made of: a category without the object's own path before it, a loan, the register's parts
-  const short = p => { const parts = p.split(' / '), i = parts.lastIndexOf(cur.name); return CP(i >= 0 && i < parts.length - 1 ? parts.slice(i + 1).join(' / ') : p); };
-  const what = i => i.kind === 'cat' ? short(i.label) : i.kind === 'loan' || i.kind === 'spread' ? i.label : i.kind === 'afa' ? t(`anv_afa_${i.label}`) : i.kind === 'hoa' ? t(`anv_hoa_${i.label}`)
+  // what a line is made of: a category, a loan, the register's parts
+  const short = katShort, what = i => i.kind === 'cat' ? short(i.label) : i.kind === 'loan' || i.kind === 'spread' ? i.label : i.kind === 'afa' ? t(`anv_afa_${i.label}`) : i.kind === 'hoa' ? t(`anv_hoa_${i.label}`)
     : t(i.kind === 'now' ? 'anv_sofort' : 'anv_vorsteuer', short(i.label));
   const made = x => x.items.length > 1 || x.items.some(i => i.kind !== 'afa') ? `<div class="small muted anv-i">${x.items.map(i => `${esc(what(i))} ${F(i.amount)}`).join(' · ')}</div>` : '';
   const ln = l => `${t('ust_zeile_n', l.line)}${l.kz ? ` · ${t('ust_kz')} ${l.kz}` : ''}`;
@@ -7693,7 +7738,7 @@ async function steuerForm(box, r, focus) {
     + (cur.association ? `<h2>${t('anv_hausgeld')} ${hq('steuer_hausgeld')}</h2><div class="anv-hoa" data-ex="tax.formhoa">`
       + ['admin', 'reserve', 'used'].map(k => `<label for="anv-${k}">${t(`anv_h_${k}`)}</label><input type="text" inputmode="decimal" id="anv-${k}" class="anv-h" data-k="${k}" value="${hoa[k] ? esc(F(hoa[k])) : ''}" placeholder="${F(0)}">`).join('') + `</div><div id="anv-fe" class="findings"></div>` : '')
     + (cur.categories.length ? `<details class="ust-rows" data-ex="tax.formcats"${S.formCats ? ' open' : ''}><summary>${t('anv_kategorien')}</summary><div class="wrap auto"><table class="plain anv-c"><thead><tr><th>${t('kategorie')}</th><th class="num">${t('betrag')}</th><th>${t('ust_zeile')}</th></tr></thead><tbody>`
-      + cur.categories.map(c => `<tr><td>${esc(short(c.path))}</td><td class="num${c.amount < 0 ? ' neg' : ''}">${F(c.amount)}</td><td>${pick(c)}</td></tr>`).join('') + `</tbody></table></div><div id="anv-ce" class="findings"></div></details>` : '')
+      + cur.categories.map(c => `<tr><td>${katHTML(c.path)}</td><td class="num${c.amount < 0 ? ' neg' : ''}">${F(c.amount)}</td><td>${pick(c)}</td></tr>`).join('') + `</tbody></table></div><div id="anv-ce" class="findings"></div></details>` : '')
     + shares;
   $$('.anv-o', root).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); S.formObj = O[+a.dataset.i].name; steuerForm(box, r, `.anv-o[data-i="${a.dataset.i}"]`); }));
   const copies = $$('.ust-copy', root);
@@ -8550,7 +8595,7 @@ function invParts(p, area, key, more, inv, fixed) {
     + ((inv && inv.categories) || []).filter(c => !mine.has(c.toLowerCase()) && !(more && c.toLowerCase() === String((immoData(more) || immoOf(more) || {}).category || '').split('\\').map(x => x.trim()).join(' / ').toLowerCase()))
       .map(c => chip('', c, CP(c), t('inv_kategorie_vom_konto'))).join('');
   const addCat = `<select class="iv-add" data-f="categories" aria-label="${esc(t('inv_hinzufuegen_categories'))}"><option value="">${t('inv_hinzufuegen')}</option>`
-    + S.KATS.filter(k => !mine.has(String(k.path).toLowerCase())).map(k => `<option value="${esc(k.raw)}">${' '.repeat(k.depth * 3)}${esc(k.name)}</option>`).join('') + '</select>';
+    + S.KATS.filter(k => !mine.has(String(k.path).toLowerCase())).map(k => `<option value="${esc(k.raw)}">${esc(CP(k.path))}</option>`).join('') + '</select>';
   return `<label>${t(more ? 'inv_weitere_konten' : 'inv_konten', hq('inv_konten'))}</label><div class="inv-chips" data-f="accounts">${accChips('accounts')}${addAcc('accounts', k => k.role !== 'liabilities')}</div>
     <label>${t(more ? 'inv_weitere_darlehen' : 'inv_darlehen_lbl', hq('inv_darlehen_h'))}</label><div class="inv-chips" data-f="loans">${accChips('loans')}${addAcc('loans', k => k.role === 'liabilities')}</div>
     <label>${t(more ? 'inv_weitere_kategorien' : 'inv_kategorien_lbl', hq('inv_kategorien_h'))}</label><div class="inv-chips" data-f="categories">${catChips}${addCat}</div>`;
@@ -9856,7 +9901,7 @@ function afBookings(R) {
     const marks = (b.unclear ? ` <span class="pill warn" title="${esc(t('dep_unklar_tip'))}">${t('dep_unklar')}</span>` : '') + (b.mismatch ? ` <span class="pill warn" title="${esc(t('dep_passt_nicht_tip'))}">${t('dep_passt_nicht')}</span>` : '')
       + (b.near ? ` <span class="tag">${t('dep_anschaffungsnah')}</span>` : '') + (b.years ? ` <span class="tag">${t('dep_m_82b', b.years)}</span>` : '') + (b.receipts ? ` <span class="tag" title="${esc(tn('dep_belege_n', b.receipts))}">📎</span>` : '');
     h += `<tr data-id="${b.id}"><td class="nowrap">${FD(b.date)}</td><td class="af-text"><button type="button" class="ghost af-tx-open" data-id="${b.id}" title="${esc(t('dep_umsatz_tip'))}" aria-label="${esc(t('dep_umsatz_ansehen', what))}">${esc(what.length > 70 ? what.slice(0, 69) + '…' : what)}</button></td>`
-      + `<td>${esc(CP(b.path).split(' › ').slice(-2).join(' › '))}</td><td class="num${b.amount < 0 ? ' neg' : ''}">${F(b.amount)}</td><td>${kind}${marks}</td>`
+      + `<td>${katHTML(b.path)}</td><td class="num${b.amount < 0 ? ' neg' : ''}">${F(b.amount)}</td><td>${kind}${marks}</td>`
       + `<td class="nowrap">${b.unclear ? `<button type="button" class="small secondary af-ok" data-id="${b.id}" title="${esc(t('dep_ok_tip'))}" aria-label="${esc(t('dep_ok_von', what))}">${t('dep_ok')}</button> ` : ''}`
       + `<button type="button" class="small secondary af-split" data-id="${b.id}" aria-expanded="${AF.open === b.id}" title="${esc(t('dep_split_tip'))}" aria-label="${esc(t('dep_split_von', what))}">${t('dep_aufteilen')}</button>`
       + `${b.set ? ` <button type="button" class="icon ghost af-reset" data-id="${b.id}" aria-label="${esc(t('dep_zurueck_von', what))}" title="${esc(t('dep_zurueck_tip'))}">↺</button>` : ''}</td></tr>`;
@@ -10098,7 +10143,7 @@ function nkCosts(im, st) {
   };
   const row = it => {
     const hand = it.source === 'hand';
-    const name = hand ? `<input type="text" class="nk-name" maxlength="120" value="${esc(it.name)}" placeholder="${esc(nkKindName(it.kind))}" aria-label="${esc(t('sc_bezeichnung'))}" style="width:100%;min-width:150px">` : `<span title="${esc(CP(it.path))}">${esc(it.name)}</span> <span class="muted small">${tn('sc_buchungen_n', it.count)}</span>`;
+    const name = hand ? `<input type="text" class="nk-name" maxlength="120" value="${esc(it.name)}" placeholder="${esc(nkKindName(it.kind))}" aria-label="${esc(t('sc_bezeichnung'))}" style="width:100%;min-width:150px">` : `${it.path && it.path.split(' / ').pop() === it.name ? katHTML(it.path) : `<span title="${esc(CP(it.path))}">${esc(it.name)}</span>`} <span class="muted small">${tn('sc_buchungen_n', it.count)}</span>`;
     const amount = hand ? `<input type="text" inputmode="decimal" class="nk-amount" value="${esc(nkNum(it.amount))}" aria-label="${esc(t('sc_betrag'))}" style="width:100px"><select class="nk-rate" aria-label="${esc(t('sc_ust_satz'))}">${[0, 7, 19].map(r => `<option value="${r}" ${it.rate === r ? 'selected' : ''}>${r}${PCT}</option>`).join('')}</select>` : F(it.gross);
     const act = it.proposed ? `<span class="tag warn">${t('sc_vorgeschlagen')}</span> <button type="button" class="small nk-ok" title="${esc(t('sc_passt_tip'))}">${t('sc_passt')}</button>` : hand ? `<button type="button" class="ghost small nk-del" title="${esc(t('entfernen'))}" aria-label="${esc(t('sc_entfernen_von', it.name || nkKindName(it.kind)))}">✕</button>` : '';
     return `<tr class="nk-item${it.kind ? '' : ' muted'}" data-item="${esc(it.id)}" data-path="${esc(it.path || '')}"><td>${name}</td><td class="num" style="white-space:nowrap">${amount}</td><td>${kindSel(it, 'nk-kind')}</td><td>${it.kind ? keySel(it) : ''}</td><td><div class="row tight">${more(it)}</div></td><td style="white-space:nowrap">${act}</td></tr>` + values(it);
@@ -10114,7 +10159,7 @@ function nkCosts(im, st) {
       <button type="button" class="small nk-add-go">${t('hinzufuegen')}</button><button type="button" class="small secondary nk-add-toggle">${t('abbrechen')}</button></div>`
     : `<div class="row tight" style="margin-top:8px"><button type="button" class="small secondary nk-add-toggle" title="${esc(t('sc_eintragen_tip'))}">${t('sc_kosten_eintragen')}</button></div>`;
   if (st.bookings.length) h += `<details class="nk-books" data-keep="nk-books"${keepOpen('nk-books')}><summary>${tn('sc_buchungen_umgelegt', st.bookings.length)}</summary><table class="plain"><thead><tr><th>${t('datum')}</th><th>${t('sc_buchung')}</th><th>${t('kategorie')}</th><th class="num">${t('betrag')}</th><th>${t('sc_umlegen')}</th></tr></thead><tbody>`
-    + st.bookings.map(b => `<tr class="${b.skipped ? 'muted' : ''}"><td>${FD(b.date)}</td><td>${esc(b.text)}${b.receipts ? ' 📎' : ''}</td><td>${esc(b.path.split(' / ').pop())}</td><td class="num">${F(b.amount)}</td><td><label class="switch"><input type="checkbox" class="nk-skip" data-id="${b.id}" ${b.skipped ? '' : 'checked'} aria-label="${esc(t('sc_umlegen_von', b.text || FD(b.date)))}"><i></i></label></td></tr>`).join('') + '</tbody></table></details>';
+    + st.bookings.map(b => `<tr class="${b.skipped ? 'muted' : ''}"><td>${FD(b.date)}</td><td>${esc(b.text)}${b.receipts ? ' 📎' : ''}</td><td>${katHTML(b.path)}</td><td class="num">${F(b.amount)}</td><td><label class="switch"><input type="checkbox" class="nk-skip" data-id="${b.id}" ${b.skipped ? '' : 'checked'} aria-label="${esc(t('sc_umlegen_von', b.text || FD(b.date)))}"><i></i></label></td></tr>`).join('') + '</tbody></table></details>';
   return h + '</div>';
 }
 // a lease's statement: its lines, costs, VAT, advances, the balance; a new advance; the letter
@@ -10606,22 +10651,27 @@ function umsExportCols() {
 }
 const FDs = d => (d && d.length >= 10) ? [d.slice(8, 10), d.slice(5, 7), d.slice(2, 4)].join(LANG === 'en' ? '/' : '.') : (d || '');          // the date with the year in two digits
 const umsDate = d => d ? `<span class="d-l">${FD(d)}</span><span class="d-s">${FDs(d)}</span>` : '';
-// a category's path in a column too narrow for it: its parents go, from the front ("… › Parkweg › Hausgeld", "… › Hausgeld", at
-// last "Hausgeld" alone), its last name stays -- by data-cut (app.css: the parents left out take no room), so that what is copied,
-// printed or read aloud is the whole path. umsCut says how many go in a room: by the widths of what would stand there, kept
-// per path (UMSC.paths: emptied with the lock)
-function umsCut(path, px, room) {
-  const key = px + path, kept = UMSC.paths; let ws = kept.get(key);
-  if (!ws) {
-    const ps = CP(path).split(' › '), dots = textW('… › ', px);
-    ws = ps.map((_, i) => (i ? dots : 0) + textW(ps.slice(i).join(' › '), px)); if (kept.size > 4000) kept.clear(); kept.set(key, ws);
+// a category in its column: as many of its parents as there is room for (katLevels; small, before its name), at least those that
+// say which one it is -- with no room even for these, they end in "…", its name stays (app.css: .cp). On a narrow screen they
+// stand on a line of their own below its name, over the columns beside it (empty there). umsCut says which: by the widths of what
+// would stand there, kept per path (UMSC.paths: emptied with the lock)
+const UMS_AT = px => px - 2;          // (the parents' size: app.css, .cp-at)
+function umsPathW(path, px) {
+  const key = px + path, kept = UMSC.paths; let w = kept.get(key);
+  if (!w) {
+    w = {end: textW(String(path || '').split(' / ').pop(), px), at: katLevels(path).map(k => textW(katAt(path, k).map(x => x + ' › ').join(''), UMS_AT(px)))};
+    if (kept.size > 4000) kept.clear();
+    kept.set(key, w);
   }
-  const i = ws.findIndex(w => w <= room); return i >= 0 ? String(i) : ws.length > 1 ? 'end' : '0';
+  return w;
 }
-const umsCutRoom = col => { const g = UMSC.geo, i = g ? g.keys.indexOf(col) : -1; return i < 0 ? 1e6 : g.px[i] - g.pad; };          // (not measured yet: umsFit sets it once it is)
+const umsCut = (path, px, room, own) => { const w = umsPathW(path, px), i = w.at.findIndex(x => Math.ceil(x + (own ? w.end : 0)) <= room); return i < 0 ? w.at.length - 1 : i; };
+const umsCutRoom = col => { const g = UMSC.geo, i = g ? g.keys.indexOf(col) : -1;          // (not measured yet: umsFit sets it once it is)
+  return !g ? 1e6 : i >= 0 ? g.px[i] - g.pad : g.px.reduce((a, b) => a + b, 0) - g.pad; };
+const umsCutOf = d => umsCut(d.path, +d.px, umsCutRoom(d.col) - +d.less, d.col === 'category');
 function umsPath(path, px, col, less) {
-  const ps = CP(path).split(' › '), end = ps.pop();
-  return `<span class="cp" data-cut="${umsCut(path, px, umsCutRoom(col) - less)}" data-px="${px}" data-col="${col}" data-less="${less}" data-path="${esc(path)}">${ps.map(p => `<i>${esc(p)} › </i>`).join('')}${esc(end)}</span>`;
+  const cut = umsCutOf({path, px, col: col === 'category' ? col : '', less});
+  return katHTML(path, ` data-cut="${cut}" data-px="${px}" data-col="${col === 'category' ? col : ''}" data-less="${less}" data-path="${esc(path)}"`, cut);
 }
 const umsCat = (u, px, col) => u.category ? umsPath(u.category, px, col, u.source === 'waiting' ? 20 : 0) + (u.source === 'waiting' ? ' <span class="muted">⏳</span>' : '') : u.needs === false || u.transfer ? '<span class="muted">–</span>' : `<span class="pill warn">${t('ohne')}</span>`;
 const umsCatTip = u => esc([u.category ? CP(u.category) : '', QUELLE_TIP[u.source] || ''].filter(Boolean).join('\n'));          // the path whole, and where it is from
@@ -10681,19 +10731,24 @@ function umsFitWidths(room, w, mins, fixed = []) {
 // path whole --, what the room has beyond them the purpose's (without it: the texts' in proportion). Between two steps all go together, so
 // a window drawn wider widens every column evenly, none jumps. usual: the longest texts a column usually has (the service: tx_usual,
 // of all the account's bookings, not of the matches -- the columns stand still while a search is typed; offline: of the rows here)
-const UMS_CAP = {name: 240, account: 230, entity: 180, end: 200, path: 330};          // (no text column wider for its own sake)
+const UMS_CAP = {name: 240, account: 230, entity: 180, end: 200, least: 290, path: 360};          // (no text column wider for its own sake)
 function umsLevels(cols, tbl, mins) {
   const pad = umsPad(tbl), n = umsNarrow(), us = UMS.usual || {}, rows = UMS.transactions || [], below = UV.below;
   const own = {account: u => u.account_name, name: u => u.name, entity: u => u.entity, category: u => u.category, end: u => (u.category || '').split(' / ').pop()};
   const wide = (k, key, px, w = 400, say = x => x) => Math.min(UMS_CAP[k] || 240, Math.max(0, ...(us[key] || rows.map(own[k]).filter(Boolean)).map(x => textW(say(x), px, w)))) ;
-  const acc = px => wide('account', 'account_name', px), end = px => Math.max(wide('end', 'category_end', px) + ((us.category || []).some(c => c.includes(' / ')) ? textW('… › ', px) : 0), textW(t('ohne'), px) + 16);
-  const path = px => Math.max(end(px), wide('path', 'category', px, 400, CP));
+  const acc = px => wide('account', 'account_name', px), end = px => Math.max(wide('end', 'category_end', px), textW(t('ohne'), px) + 16);
+  // a category with what says which one it is: as any of the tree needs it, up to a limit (one endless name does not widen the column)
+  // (... and any shown: one no longer in MoneyMoney's tree too)
+  const shown = us.category || rows.map(own.category).filter(Boolean);
+  const least = px => Math.max(end(px), ...(S.KATS || []).filter(k => !k.group && !k.default).map(k => k.path).concat(shown).map(p => { const w = umsPathW(p, px); return Math.min(UMS_CAP.least, w.end + w.at[w.at.length - 1]); }));
+  const path = px => Math.max(least(px), ...shown.map(c => { const w = umsPathW(c, px); return Math.min(UMS_CAP.path, w.end + w.at[0]); }));
   const good = cols.map((c, i) => Math.ceil(Math.max(mins[i], c.k === 'account' ? acc(13) + pad + 2 : c.k === 'entity' ? wide('entity', 'entity', 13, 400, BN) + pad + 2
     : c.k === 'name' ? Math.max(wide('name', 'name', 13, 600), below.name.includes('account') ? acc(12) : 0) + pad + 2 : 0)));
   const step = f => (a => a.map((x, i) => Math.ceil(Math.max(x, f(cols[i], x) || 0)))), text = (w, c) => ({purpose: w, comment: w * 0.7, e2e: w * 0.6, counter_iban: w * 1.1, booking_text: w * 0.6})[c.k];
-  const cat = f => c => c.k === 'category' ? f(13) + pad + 2 : n && c.k === 'amount' && below.amount.includes('category') ? f(12) + pad + 2 : 0;
+  const cat = f => c => c.k === 'category' ? f(13) + pad + 3 : n && c.k === 'amount' && below.amount.includes('category') ? f(12) + pad + 2 : 0;
+  // (after the names: where a category lies, before any free text gets more than its least -- in a row too narrow for it, it ends in "…")
   const long = Math.ceil(textW(UMS_ZERO(FD('2026-12-31')), 13) + pad + 5), out = [mins, good];
-  for (const f of [c => cat(end)(c) || text(70, c), c => text(120, c), c => c.min === 'date' ? long : 0, c => cat(path)(c) || text(180, c)]) out.push(step(f)(out[out.length - 1]));
+  for (const f of [...(n ? [c => cat(end)(c) || text(70, c)] : [cat(least), c => text(70, c)]), c => text(120, c), c => c.min === 'date' ? long : 0, c => cat(n ? end : path)(c) || text(180, c)]) out.push(step(f)(out[out.length - 1]));
   return out;
 }
 function umsFitContent(room, cols, levels) {
@@ -10739,7 +10794,7 @@ function umsSetWidths(tbl, cols, px, mins) {
   const long = Math.ceil(textW(UMS_ZERO(FD('2026-12-31')), base) + umsPad(tbl) + 4);
   cols.forEach((c, i) => { if (c.min === 'date') tbl.classList.toggle('ds-' + c.k, px[i] < long); });          // too narrow for the long date: the short one
   UMSC.geo = {keys: cols.map(c => c.k), px, mins, pad: umsPad(tbl)};
-  $$('.cp', tbl).forEach(e => { const cut = umsCut(e.dataset.path, +e.dataset.px, umsCutRoom(e.dataset.col) - +e.dataset.less); if (e.dataset.cut !== cut) e.dataset.cut = cut; });
+  $$('.cp', tbl).forEach(e => { const d = e.dataset; if (+d.cut !== umsCutOf(d)) e.outerHTML = umsPath(d.path, +d.px, d.col, +d.less); });
 }
 // dragging the edge of a heading: the column wider or narrower, as far as dragged. Wider: while the table is as wide as its room,
 // the columns to its right give way (from the next on, none below its least width) -- beyond what they can give, the table grows
@@ -11202,9 +11257,8 @@ const ufPresets = () => { const now = String(new Date().getFullYear()); return [
 const ufPeriodValue = (from, to) => from && !to && from === ufTwelve() ? t('letzte_12_monate') : kzPeriodValue({from, to});
 // one category on its button: its path from the end, as much as about 30 characters hold, "… ›" for the parents left out -- its
 // own name, not the area it is in (the button cuts off at its edge)
-const katTail = p => { const parts = CP(p).split(' › '); let s = parts.pop(); while (parts.length && (parts[parts.length - 1] + ' › ' + s).length <= 30) s = parts.pop() + ' › ' + s; return parts.length ? '… › ' + s : s; };
 function ufKatValue(f) {
-  const n = (f.kats || []).length, kats = !n ? '' : f.katsLabel ? t('uf_alle_kats', f.katsLabel, n) : n === 1 ? katTail(f.kats[0]) : tn('uf_n_kats', n);
+  const n = (f.kats || []).length, kats = !n ? '' : f.katsLabel ? t('uf_alle_kats', f.katsLabel, n) : n === 1 ? katShort(f.kats[0]) : tn('uf_n_kats', n);
   return f.uncategorized_flag ? (kats ? kats + ' · ' + t('ohne_kategorie_2') : t('uf_nur_ohne_kat')) : kats || t('uf_alle_kats_k');
 }
 // accounts combined (Konten & Regeln → Konten) as the balance sheet shows them (bilAccs: its name), of the area chosen or of
@@ -12395,9 +12449,22 @@ function loanForm(l, i) {
 // "\u203a", as look-alikes -- a rule set before (its name as MoneyMoney writes it) still finds its category, and takes it over at the next save
 const mmEdge = c => c === undefined || c === '\\' || /\s/.test(c);
 const mmRead = s => String(s || '').replace(/\//g, (m, i, all) => mmEdge(all[i - 1]) && mmEdge(all[i + 1]) ? '\u2215' : m).replace(/\u203a/g, '\u02c3');
+// the category a rule holds ("A\\B"; a name alone, set before), read as the service reads it (mm_categories.booking_category: a
+// name first, then a path): {path, many: how many it could be} -- one of several of a name is never shown as the one (MoneyMoney
+// takes any of them for a name alone), a folder takes no booking
+function catFind(set) {
+  const ks = (S.KATS || []).filter(k => !k.default && !k.group), own = String(set || ''), read = mmRead(own);
+  const by = ks.filter(k => k.name === own || k.name === read);
+  if (by.length) return {path: by.length === 1 ? by[0].path : '', many: by.length};
+  const path = own.split(/\\| \/ | › /).map(x => x.trim()).filter(Boolean).join(' / '), hit = ks.find(k => k.raw === own) || ks.find(k => k.path === path || mmRead(k.raw) === read);
+  return {path: hit ? hit.path : '', many: hit ? 1 : 0};
+}
+const catSet = set => { const f = catFind(set); return f.path ? katHTML(f.path) : esc(f.many > 1 ? t('0_mehrfach', set) : CP(String(set || '').split('\\').join(' / '))); };          // (as shown)
 function catOptions(selected) {
-  const leaves = S.KATS.filter(k => !k.group), is = k => k.name === selected || k.name === mmRead(selected);
-  return `<option value="">${t('keine_2')}</option>` + leaves.map(k => `<option value="${esc(k.name)}" ${is(k) ? 'selected' : ''}>${esc(CP(k.path))}</option>`).join('') + (selected && !leaves.some(is) ? `<option value="${esc(selected)}" selected>${t('0_nicht_in_moneymoney', esc(selected))}</option>` : '');
+  const leaves = S.KATS.filter(k => !k.group), f = selected ? catFind(selected) : {path: '', many: 0};
+  // (the one it holds keeps the value as stored: a rule saved untouched stays as it was -- a name alone becomes a path only by choosing)
+  return `<option value="">${t('keine_2')}</option>` + leaves.map(k => f.path && k.path === f.path ? `<option value="${esc(selected)}" selected>${esc(katShort(k.path))}</option>` : `<option value="${esc(k.raw)}" >${esc(katShort(k.path))}</option>`).join('')
+    + (selected && !leaves.some(k => k.path === f.path) ? `<option value="${esc(selected)}" selected>${esc(t(f.many > 1 ? '0_mehrfach' : '0_nicht_in_moneymoney', selected))}</option>` : '');
 }
 // one interest rate as typed: "2026-01-01: 3,3", "01.01.2026: 3,3" (also without the colon, with %) or a rate alone ("3,3": from
 // the start) -- anything else is not read (saving stops with a message instead of booking another rate)
@@ -12866,7 +12933,7 @@ async function vPositionen() {
   d.categories.forEach((r, i) => {
     const parent = (d.categories[i + 1] || {}).depth > r.depth, own = r.own || '', uns = !own ? UNS[npath(r.path)] : null;
     const ok = kpOk(r.forms), unfit = !!own && !!ok && !r.property_name && !ok.has(posBase(own)) && !['transfer', 'ignore'].includes(own);
-    h += `<tr${isNew(r) ? ' class="neu"' : ''} data-p="${esc(r.path)}" data-ids="${esc((r.ids || []).join(','))}" data-v="${esc(r.proposal)}" data-v2="${esc((r.proposal_also || []).join(','))}" data-init="${esc(own)}" data-konto="${esc(r.account)}" data-own="${r.count || (!parent && !r.group) ? 1 : 0}" data-firma="${r.company ? 1 : ''}" data-buy="${r.purchase ? 1 : ''}" data-forms="${esc((r.forms || []).join(','))}" data-buyk="${esc(r.buy || '')}" data-inv="${esc(r.investment || '')}" data-root="${r.investment_root ? 1 : ''}" data-branch="${esc(r.branch || '')}" data-levels="${r.branch_levels || 0}" data-group="${parent || r.group ? 1 : ''}" data-reads="${esc(r.reads || '')}" data-deep="${esc(Object.entries(r.deep || {}).map(x => x.join(':')).join(','))}" data-side="${esc(r.side || '')}"><td style="padding-left:${10 + 18 * r.depth}px">${parent ? `<b>${esc(r.name)}</b>` : esc(r.name)}${isNew(r) ? ` <span class="tag warn">${t('neu')}</span>` : ''}${uns != null ? ` <span class="tag warn tipped kp-uns" tabindex="0" data-tip="${esc(t('kp_unsicher_tip', F0(Math.abs(uns))))}">${t('kp_unsicher')}</span>` : ''}${kpMixed(r)}<span class="tag warn tipped kp-unfit${unfit ? '' : ' hidden'}" tabindex="0" data-ex="accounts.positions.forms" data-tip="${esc(t('kp_unpassend_tip'))}">${t('kp_unpassend')}</span></td>
+    h += `<tr${isNew(r) ? ' class="neu"' : ''} data-p="${esc(r.path)}" data-ids="${esc((r.ids || []).join(','))}" data-v="${esc(r.proposal)}" data-v2="${esc((r.proposal_also || []).join(','))}" data-init="${esc(own)}" data-konto="${esc(r.account)}" data-own="${r.count || (!parent && !r.group) ? 1 : 0}" data-firma="${r.company ? 1 : ''}" data-buy="${r.purchase ? 1 : ''}" data-forms="${esc((r.forms || []).join(','))}" data-buyk="${esc(r.buy || '')}" data-inv="${esc(r.investment || '')}" data-root="${r.investment_root ? 1 : ''}" data-branch="${esc(r.branch || '')}" data-levels="${r.branch_levels || 0}" data-group="${parent || r.group ? 1 : ''}" data-reads="${esc(r.reads || '')}" data-deep="${esc(Object.entries(r.deep || {}).map(x => x.join(':')).join(','))}" data-side="${esc(r.side || '')}"><td style="padding-left:${10 + 18 * r.depth}px">${parent ? `<b>${esc(r.name)}</b>` : esc(r.name)}${isNew(r) ? ` <span class="tag warn">${t('neu')}</span>` : ''}${uns != null ? ` <span class="tag warn tipped kp-uns" tabindex="0" data-tip="${esc(t('kp_unsicher_tip', F0(Math.abs(uns))))}">${t('kp_unsicher')}</span>` : ''}${kpMixed(r)}<span class="tag warn tipped kp-unfit${unfit ? '' : ' hidden'}" tabindex="0" data-ex="accounts.positions.forms" data-tip="${esc(t('kp_unpassend_tip'))}">${t('kp_unpassend')}</span>${r.depth && katTwice(r.path) ? `<div class="small muted kp-wo" title="${esc(CP(r.path))}">${esc(katPlace(r.path))}</div>` : ''}</td>
       <td class="num small kp-n">${r.count_all ? `<a href="#" class="kp-tx" data-tx="all">${r.count_all}</a>` : ''}</td><td class="num small kp-n kp-12">${kp12(r)}</td><td class="kp-arrow" aria-hidden="true">→</td>
       <td><div class="kp-pz"${r.property_name || r.investment ? ' data-ex="accounts.positions.purpose"' : parent || r.group ? ' data-ex="accounts.positions.groups"' : ''}><select class="kp-pos" aria-label="${esc(t('cashflow_position') + ', ' + r.name)}"${r.property_name ? ` data-obj="${esc(r.property_name)}"` : ''}${kpKind(r) ? ` data-kind="${kpKind(r)}"` : ''}>${kpKind(r) ? invOpts(own, kpKind(r), r.company, ok, whole(r, parent || r.group)) : opts(own, r.company, ok)}</select>
       ${(() => { const at = autoTarget(r.path), ext = r.account === 'external', mine = ext ? '' : acctId(r.account), gone = dead(r.path, mine);
@@ -15255,7 +15322,7 @@ function bind(main) {
   // a category's figure: the transactions behind it (that column's closed months), as from the heat map
   $$('.cf-tbl:not(.ptable) tr.det[data-kat] td:not(:first-child)', main).forEach(td => td.addEventListener('click', () => {
     const c = (CF.tblCols || [])[td.cellIndex - 1], kat = td.parentNode.dataset.kat; if (!c || !c.months.length || !kat) return;
-    cfOpenTx({kats: [kat], months: c.months, title: CP(kat).split(' › ').slice(-1)[0] + ' · ' + c.label}); }));
+    cfOpenTx({kats: [kat], months: c.months, title: katShort(kat) + ' · ' + c.label}); }));
   // a figure double-clicked or held: its row opens or closes, as on its name (the side panel of the first click closes again)
   $$('.cf-tbl:not(.ptable):not(.cf-names)', main).forEach(tbl => rowByFigure(tbl,
     e => { const td = e.target.closest('td'); return td && td !== td.parentNode.firstElementChild && td.parentNode.matches('tr[data-tog]') ? td : null; },

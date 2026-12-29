@@ -450,7 +450,7 @@ Alle Zahlen sind dieselben wie auf den Seiten. Ist ein Stand unbekannt – etwa 
 <a id="categories"></a>
 ## Kategorisieren
 
-**MoneyMoney ist die einzige Wahrheit.** Kontor hat keine eigenen Kategorien: Es zeigt die aus MoneyMoney und hilft, die Lücken zu füllen. Unterkategorien stehen mit „›“ hinter der übergeordneten (Wohnen › Miete); ein „/“ oder „›“ im Namen gehört zum Namen, auch mit Leerzeichen („Steuern / Abgaben“ bleibt eine Kategorie wie in MoneyMoney).
+**MoneyMoney ist die einzige Wahrheit.** Kontor hat keine eigenen Kategorien: Es zeigt die aus MoneyMoney und hilft, die Lücken zu füllen. Unterkategorien stehen mit „›“ hinter der übergeordneten (Wohnen › Miete); heißen mehrere gleich (etwa „Miete“ bei jeder Immobilie), steht überall klein davor – in Listen am iPhone darunter –, wo sie liegt: „Parkweg › … › Miete“ ist die Miete unter Parkweg („…“ steht für ausgelassene Ebenen; der Mauszeiger zeigt den ganzen Pfad); ein „/“ oder „›“ im Namen gehört zum Namen, auch mit Leerzeichen („Steuern / Abgaben“ bleibt eine Kategorie wie in MoneyMoney).
 
 | In MoneyMoney | In Kontor |
 |---|---|
@@ -1193,6 +1193,8 @@ Buchungsregeln legen fest, was Kontor automatisch in deine Offline-Konten in Mon
 ![Buchungsregeln](img/de/rules.png)
 
 Jedes Darlehen, jede Gesellschaft und jede Gegenbuchungsregel ist eine Zeile (Name bzw. Konto → Darlehens-, Beteiligungs- bzw. Zielkonto, rechts was offen ist); ein Klick klappt die Einzelheiten auf. Neben jedem Feld erklärt ein **?** kurz, was es bewirkt (Klick: dieser Abschnitt). Neben jeder Regel stehen **Soll** und **Ist** und ob sie aktuell ist oder wie viele Buchungen offen sind – schon während du änderst. Davor steht, wie viele sie schon gebucht hat („12 gebucht“, beim Kontenspiegel „gespiegelt“, bei Gegenbuchungsregeln „gegengebucht“); ein Klick darauf zeigt diese Buchungen in der Seitenansicht, die neuesten zuerst – auch die von Hand eingetragenen, die die Regel mitzählt („von Hand“). Oben darin öffnet „In Umsätze & Belege öffnen“ genau diese Buchungen unter „Umsätze & Belege“ (als Filter, mit ✕ wieder weg). **„Speichern und prüfen“** (⌘S) unten gilt für alle Änderungen der Seite und prüft sie gegen MoneyMoney. Haben sich die Regeln inzwischen geändert (etwa durch den Assistenten), speichert Kontor nichts und bittet, die Seite neu zu laden. Eine Regel, die der Assistent angelegt oder geändert hat, trägt den Hinweis „Noch nicht bestätigt – Buchungen erst nach Freigabe“: Ihre Buchungen warten auf deine Freigabe – auch vollautomatisch –, bis du sie mit **Bestätigen** abnimmst und speicherst.
+
+**Kategorie einer Regel**: Die Auswahl zeigt jede Kategorie mit dem Ordner, in dem sie liegt – „Zinsen“ gibt es vielleicht unter jeder Immobilie –, und die Regel merkt sich genau diese eine. Steht in einer älteren Regel nur ein Name, den mehrere Kategorien tragen, zeigt das Feld „(mehrfach – bitte wählen)“: Wähle dann die gemeinte aus, sonst nimmt MoneyMoney irgendeine davon.
 
 <a id="auto-bookings"></a>
 ### Auto-Buchungen

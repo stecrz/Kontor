@@ -25,7 +25,7 @@ booked by Kontor on its own, also in "Vollautomatisch": it always waits here. Be
 negative; struck through when "entfällt". Last column: pencil (change) and ✕ (do not book – moves it to "Nicht gebucht").
 Many of one loan or participation stand in one row that unfolds: bookings.list.group.
 On the iPhone two lines instead of columns: text and amount; below day, account (its area only when another area has an account of
-that name), kind and – while waiting – the category's last name. In an unfolded row the day and kind lead, the text stands below.
+that name), kind and – while waiting – the category and where it lies. In an unfolded row the day and kind lead, the text stands below.
 Leaving out or changing a booking moves every later balance of that account, so Kontor recalculates the list at once (nothing is
 booked by that) and books exactly the amounts shown; if MoneyMoney changed meanwhile, it books nothing and shows the new ones.
 

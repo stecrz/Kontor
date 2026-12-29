@@ -3632,6 +3632,7 @@ const I18N = {
 "kategorie_tilgung":["Kategorie Tilgung", "Category repayment"],
 "kategorie_zinsen":["Kategorie Zinsen", "Category interest"],
 "0_nicht_in_moneymoney":["{0} (nicht in MoneyMoney)", "{0} (not in MoneyMoney)"],
+"0_mehrfach":["{0} (mehrfach – bitte wählen)", "{0} (more than one – please choose)"],
 "gespeichert_2":["Gespeichert.", "Saved."],
 "noch_nicht_gegen_moneymoney_geprueft":[" (Noch nicht gegen MoneyMoney geprüft.)", " (Not checked against MoneyMoney yet.)"],
 "nicht_gespeichert_fehler_beheben_oder":["Nicht gespeichert – Fehler beheben oder „trotzdem speichern“.", "Not saved – fix the errors or “save anyway”."],

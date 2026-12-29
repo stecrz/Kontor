@@ -80,6 +80,12 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   (die Regel unter `main` in app.css), keine Zeile Text als Fußnote am Ende. Eine Liste, die das Fenster füllt, endet ebenso
   (`fillWin`); Raum, den `routeKeeping` unten lässt, geht, sobald er nicht mehr zu sehen ist. Eine Scrollleiste nur, wo es
   wirklich etwas zu scrollen gibt. `test_tour` (`END_ROOM`) prüft jede Seite, der Nachtlauf jeden Zustand beim Scrollen.
+- Eine Kategorie steht nie nur mit ihrem Namen da (viele heißen gleich: „Miete“ jeder Immobilie): auf der Seite `katHTML(pfad)` –
+  klein und grau davor die Eltern, die sie von den anderen unterscheiden („Parkweg › … › Miete“; „…“ = ausgelassene Ebenen; der
+  ganze Pfad bleibt im Dokument und steht im Tooltip) –, als reiner Text `katShort(pfad)`, in einer eigenen Zeile unter dem Namen
+  `katPlace(pfad)` (in einem Baum, der es selbst zeigt, nur bei mehrfach vorkommenden Namen: `katTwice`), die gespeicherte Kategorie einer Regel `catSet(...)`; in einer Auswahl der ganze Pfad (`CP`) oder der Baum. Nie
+  `split(' / ').pop()` oder die letzten zwei Ebenen. Welche Eltern bleiben, sagt allein der Baum (`katLevels`), kein Name ist im Code
+  bekannt. Tests: `test_categories.WhereItLies`, `test_e2e.WhereACategoryLiesBrowserTest`, im Nachtlauf `CAT_AT`.
 - Namen für VoiceOver und Sprachsteuerung: Text, `<label>`, `aria-label` oder `title`. Felder und Menüs in Tabellen und Formularen
   benennt `nameControls` (app.js) von selbst nach Spalte und Zeile bzw. dem Label daneben; ein Knopf nur aus einem Icon oder ein
   fokussierbares Diagrammteil braucht `aria-label`. `test_tour` (`NAMED`) prüft jede Seite.

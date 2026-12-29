@@ -1,7 +1,12 @@
 """Categories: MoneyMoney is the only truth; Kontor's assignments only wait to be written there, learned patterns are only
 suggestions, and rules are proposed in MoneyMoney's syntax. All names and amounts are made up."""
+import html
+import json
 import os
 import random
+import re
+import shutil
+import subprocess
 import sys
 import unittest
 from collections import Counter
@@ -1506,3 +1511,156 @@ class SeparatorsInNames(unittest.TestCase):
                              input=json.dumps(names), capture_output=True, text=True, timeout=60)
         self.assertEqual(got.returncode, 0, got.stderr[-400:])
         self.assertEqual(json.loads(got.stdout), [mm_bridge.as_read(n) for n in names])
+
+
+class WhereItLies(unittest.TestCase):
+    """Many categories have the same name ("Miete" of every property), so on the page a name never stands alone: before it, small,
+    the parents that tell it from the others (web/app.js: katLevels, katShort, katHTML -- run in node). Whatever the tree: what is
+    shown reads like no other category than with all its parents (one that reads like another even then shows them all), a category
+    below another one shows at least one of them, none could go without that, and the whole path stays in the document."""
+    SEP = "\x1f"
+
+    def run_js(self, trees):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "app.js"), encoding="utf-8").read()
+        a, b = src.index("const CP = p => String(p || '').split(' / ').join(' › ');"), src.index("const DEC = (fmt.formatToParts(1.5)")
+        js = ("const esc = s => String(s == null ? '' : s).replace(/[&<>\"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;'}[c]));\nconst S = {KATS: []};\n"
+              + src[a:b] + "\nconsole.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0, 'utf8')).map(tree => { S.KATS = tree.map(path => ({path}));"
+              "\n  return tree.map(p => ({levels: katLevels(p), short: katShort(p), place: katPlace(p), html: katHTML(p)})); })));")
+        got = subprocess.run([node, "-e", js], input=json.dumps(trees), capture_output=True, text=True, timeout=300)
+        self.assertEqual(got.returncode, 0, got.stderr[-800:])
+        return json.loads(got.stdout)
+
+    def reads_like(self, ps, keep, tree):
+        """The categories of the tree that what is shown of ps (its parents `keep`, its name) could be: "…" stands for one name or
+        more, nothing stands for what is left out in front."""
+        at, e = list(keep) + [len(ps) - 1], re.escape
+        pat = "(?:.*%s)?" % self.SEP + "".join(e(ps[i]) + ("" if j == len(at) - 1 else self.SEP if at[j + 1] == i + 1 else "%s(?:[^%s]+%s)+" % (self.SEP, self.SEP, self.SEP))
+                                              for j, i in enumerate(at))
+        return {o for o in tree if re.fullmatch(pat, self.SEP.join(o.split(" / ")), re.S)}
+
+    def check(self, tree, got):
+        for path, g in zip(tree, got):
+            ps, levels = path.split(" / "), g["levels"]
+            every = list(range(len(ps) - 1))
+            self.assertEqual(levels[0], every, path)
+            with_all = self.reads_like(ps, every, tree)
+            self.assertIn(path, with_all)
+            for before, keep in zip(levels, levels[1:]):
+                self.assertTrue(set(keep) < set(before) and len(keep) == len(before) - 1 and keep == sorted(keep), (path, levels))
+            for keep in levels:
+                self.assertEqual(self.reads_like(ps, keep, tree), with_all, "%s shown with %s reads like another one" % (path, keep))
+            least = levels[-1]
+            self.assertEqual(len(least) >= 1, len(ps) > 1, "below another one: never its name alone -- %s" % path)
+            if with_all != {path}:                    # (below another one of the same names: nothing tells them apart but what stands in front)
+                self.assertEqual(levels, [every], "%s reads like another one whatever is shown: all of it is" % path)
+            for i in least if len(least) > 1 and with_all == {path} else []:
+                self.assertNotEqual(self.reads_like(ps, [x for x in least if x != i], tree), with_all, "%s: %s could go" % (path, ps[i]))
+            shown = [ps[i] for i in least] + [ps[-1]]
+            self.assertEqual([x for x in g["short"].split(" › ") if x != "…"], shown, path)
+            self.assertEqual(g["short"].count("…"), sum(1 for a, b in zip(least + [len(ps) - 1], (least + [len(ps) - 1])[1:]) if b > a + 1), path)
+            self.assertEqual(g["place"] + (" › " if g["place"] else "") + ps[-1], g["short"])
+            self.assertEqual(html.unescape(re.sub(r"<[^>]+>", "", g["html"])), " › ".join(ps), "the whole path stays in the document")
+
+    @staticmethod
+    def rule_values(tree):
+        """What a booking rule could hold for this tree: every category by its whole path (as stored, and as typed), every name
+        alone, and what is not there."""
+        deep = [p for p in tree if " / " in p][:6]
+        return ([p.replace(" / ", "\\") for p in tree] + sorted({p.split(" / ")[-1] for p in tree}) + deep + [p.replace(" / ", " › ") for p in deep]
+                + ["Gibt es nicht", "Muster GbR\\Gibt es nicht", ""])
+
+    def run_rule_js(self, trees):
+        """catFind, catSet and catOptions (web/app.js) in node: per [tree, values] what each value is found as and the choice it makes."""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "app.js"), encoding="utf-8").read()
+        a, b = src.index("const CP = p => String(p || '').split(' / ').join(' › ');"), src.index("const DEC = (fmt.formatToParts(1.5)")
+        c, d = src.index("const mmEdge = c =>"), src.index("// one interest rate as typed")
+        js = ("const esc = s => String(s == null ? '' : s).replace(/[&<>\"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;'}[c]));\nconst S = {KATS: []};\n"
+              "const t = (k, ...a) => k + '(' + a.join('|') + ')';\n" + src[a:b] + "\n" + src[c:d]
+              + "\nconsole.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0, 'utf8')).map(([tree, values]) => {"
+              "\n  S.KATS = tree.map(path => ({path, name: path.split(' / ').pop(), raw: path.split(' / ').join('\\\\'), group: tree.some(o => o.startsWith(path + ' / ')), default: false}));"
+              "\n  return {short: tree.map(p => katShort(p)), rules: values.map(v => ({find: catFind(v), set: catSet(v), options: catOptions(v)}))}; })));")
+        got = subprocess.run([node, "-e", js], input=json.dumps(trees), capture_output=True, text=True, timeout=300)
+        self.assertEqual(got.returncode, 0, got.stderr[-800:])
+        return json.loads(got.stdout)
+
+    def check_rule(self, tree, values, got):
+        """The category a booking rule holds, as its field shows it: a whole path is that category, a name alone the one category
+        that has it -- never one of several of the name, never a folder --, each entry of the choice reads like no other and holds
+        the whole path, and what is stored stays as it is until another one is chosen (what cannot be told: an entry of its own)."""
+        leaves = [p for p in tree if not any(o.startswith(p + " / ") for o in tree)]
+        short, raw = dict(zip(tree, got["short"])), lambda p: p.replace(" / ", "\\")
+        self.assertEqual(len({short[p] for p in leaves}), len(leaves), "two entries of the choice read the same")
+        for v, g in zip(values, got["rules"]):
+            named = [p for p in leaves if p.split(" / ")[-1] == v]
+            want = (named[0] if len(named) == 1 else "") if named else next((p for p in leaves if v in (raw(p), p, p.replace(" / ", " › "))), "")
+            self.assertEqual((g["find"]["path"], g["find"]["many"]), (want, len(named) or (1 if want else 0)), (v, tree))
+            opts = [(html.unescape(x), bool(sel), html.unescape(label)) for x, sel, label in re.findall(r'<option value="([^"]*)" ?(selected)?>([^<]*)</option>', g["options"])]
+            self.assertEqual(opts[0], ("", False, "keine_2()"))
+            # (the one it holds keeps what is stored as its value: saved untouched, the rule stays as it was)
+            self.assertEqual([(x, label) for x, _, label in opts[1:1 + len(leaves)]], [(v if p == want else raw(p), short[p]) for p in leaves], v)
+            chosen = [(x, label) for x, sel, label in opts if sel]
+            if not v:
+                self.assertEqual((chosen, len(opts)), ([], 1 + len(leaves)))
+            elif want:
+                self.assertEqual((chosen, len(opts)), ([(v, short[want])], 1 + len(leaves)), v)
+            else:
+                self.assertEqual((chosen, len(opts)), ([(v, "%s(%s)" % ("0_mehrfach" if len(named) > 1 else "0_nicht_in_moneymoney", v))], 2 + len(leaves)), v)
+            self.assertEqual("0_mehrfach(" in g["set"], len(named) > 1, v)
+
+    def test_a_name_never_stands_alone(self):
+        tree = ["Muster GbR", "Muster GbR / Einnahmen", "Muster GbR / Ausgaben", "Muster GbR / Ausgaben / Zinsen",
+                "Muster GbR / Objekt A", "Muster GbR / Objekt A / Einnahmen", "Muster GbR / Objekt A / Einnahmen / Miete", "Muster GbR / Objekt A / Ausgaben",
+                "Muster GbR / Objekt A / Ausgaben / Zinsen", "Muster GbR / Objekt B", "Muster GbR / Objekt B / Einnahmen", "Muster GbR / Objekt B / Einnahmen / Miete",
+                "Privat", "Privat / Einnahmen", "Privat / Einnahmen / Gehalt", "Privat / Objekt C", "Privat / Objekt C / Einnahmen", "Privat / Objekt C / Einnahmen / Miete",
+                "Privat / Objekt C / Ausgaben / Zinsen", "Umbuchung"]
+        got, = self.run_js([tree])
+        self.check(tree, got)
+        short = dict(zip(tree, (g["short"] for g in got)))
+        # the property says it, not "Einnahmen" (which every branch has); what is unique needs one parent only
+        self.assertEqual(short["Muster GbR / Objekt A / Einnahmen / Miete"], "Objekt A › … › Miete")
+        self.assertEqual(short["Privat / Objekt C / Einnahmen / Miete"], "Objekt C › … › Miete")
+        self.assertEqual(short["Muster GbR / Ausgaben / Zinsen"], "Muster GbR › Ausgaben › Zinsen")       # (else it read like Objekt A's)
+        self.assertEqual(short["Muster GbR / Objekt A / Ausgaben / Zinsen"], "Objekt A › … › Zinsen")
+        self.assertEqual(short["Privat / Einnahmen / Gehalt"], "Privat › … › Gehalt")
+        self.assertEqual((short["Umbuchung"], short["Privat"]), ("Umbuchung", "Privat"))
+        self.assertEqual(len(set(short.values())), len(tree), "no two read the same")
+        # what a booking rule holds: "Zinsen" alone is none of the three -- the whole path is the one, a name only one has too
+        values = self.rule_values(tree)
+        rules, = self.run_rule_js([[tree, values]])
+        self.check_rule(tree, values, rules)
+        found = {v: g["find"]["path"] for v, g in zip(values, rules["rules"])}
+        self.assertEqual((found["Zinsen"], found["Miete"], found["Gehalt"], found["Muster GbR\\Objekt A\\Ausgaben\\Zinsen"], found["Umbuchung"], found["Objekt A"], found["Gibt es nicht"]),
+                         ("", "", "Privat / Einnahmen / Gehalt", "Muster GbR / Objekt A / Ausgaben / Zinsen", "Umbuchung", "", ""))
+        said = {v: g["set"] for v, g in zip(values, rules["rules"])}
+        self.assertEqual((said["Zinsen"], said["Gibt es nicht"]), ("0_mehrfach(Zinsen)", "Gibt es nicht"))
+        self.assertIn('<span class="cp-n">Gehalt</span>', said["Gehalt"])
+
+    def test_names_with_signs_and_the_same_tree_in_any_order(self):
+        tree = ["A & B", "A & B / <i>", "A & B / <i> / \"x\"", "C / <i> / \"x\"", "C / <i>", "C", "Ä/Ö", "Ä/Ö / Kauf/Verkauf", "C / Kauf/Verkauf"]
+        got, back = self.run_js([tree, tree[::-1]])
+        self.check(tree, got)
+        self.assertEqual({p: g["short"] for p, g in zip(tree, got)}, {p: g["short"] for p, g in zip(tree[::-1], back)}, "the order of the tree says nothing")
+
+    def test_random_trees_say_where(self):
+        trees = []
+        for seed in F.fuzz_seeds("Wo eine Kategorie liegt"):
+            rnd = random.Random(seed)
+            names = rnd.sample(["Einnahmen", "Ausgaben", "Miete", "Zinsen", "Kauf/Verkauf", "Objekt A", "Objekt B", "Muster GbR", "Privat", "Tilgung", "Steuer", "A & B", "x"], rnd.randint(2, 9))
+            tree = set()
+            for _ in range(rnd.randint(1, 40)):
+                path = [rnd.choice(names) for _ in range(rnd.randint(1, rnd.choice((2, 3, 4, 6))))]
+                tree.update(" / ".join(path[:i]) for i in range(1, len(path) + 1))      # (every parent is a category too)
+            tree = sorted(tree)
+            rnd.shuffle(tree)
+            trees.append((seed, tree))
+        ruled = self.run_rule_js([[t, self.rule_values(t)] for _, t in trees])
+        for (seed, tree), got, rules in zip(trees, self.run_js([t for _, t in trees]), ruled):
+            with self.subTest(seed=seed), F.case(seed):
+                self.check(tree, got)
+                self.check_rule(tree, self.rule_values(tree), rules)
