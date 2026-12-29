@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.468 (2026-12-29 01:52)
+- Assistent: Bei kleinem Kontext bleibt vor der Antwort wieder Platz zum Nachdenken – die Beschreibung von Kontor, die er bei jeder Frage mitliest, ist kürzer
+
 ## 3.18.467 (2026-12-29 01:42)
 - Gesamtprüfung vor 3.19.0: Kauf, Verkauf und Tilgung einer Beteiligung zählen in der Steuer nicht mehr als Werbungskosten der Vermietung oder als Kapitalertrag, wenn du für ihren Ordner Einnahmen oder Ausgaben gewählt hast
 - Gesamtprüfung vor 3.19.0: Dasselbe gilt für Zahlungen an deine eigene Gesellschaft – sie bleiben Einlage und Entnahme, passend auf beiden Seiten
