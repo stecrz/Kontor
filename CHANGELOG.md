@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.472 (2026-12-29 05:59)
+- Buchhaltungsdateien: Fragt Kontor nach den Spalten einer Saldenliste und nennen Dateiname und Überschrift verschiedene Monate, zeigt es keinen Monat mehr, bis die Spalten geklärt sind
+
 ## 3.18.471 (2026-12-29 04:59)
 - Gesamtprüfung vor 3.19.0: Abschreibung: Kaufpreis und Nebenkosten zählen auch dann ganz, wenn ein Darlehen sie direkt bezahlt hat, nur die Gegenbuchung die Kategorie trägt oder die Überweisung an die IBAN des Objektkontos ging – ob das Konto gewählt ist oder nicht; bisher fehlte dieser Teil
 - Gesamtprüfung vor 3.19.0: Offene Posten: Kunden wie „Gesamtschule …“ oder „Total …“ gelten nicht mehr als Summenzeile; eine Seite, die sich zweifach lesen lässt, bestimmt nicht mehr, wie die anderen gelesen werden

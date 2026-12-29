@@ -1283,6 +1283,8 @@ def _susa(sheets: List[_Sheet], name: str, out: dict, fixes: _Fixes, pages: bool
     else:
         _agree(parts, fixes, out)
         when = _when(parts, title + [p["s"].name for p in parts[:1]], name)
+    if out.get("which_columns") and when["to"] and not any(p[1] == when["to"] for t in title for p in periods(t)) and any(p[1] > when["to"] and p[2] != "year" for p in _named(name)):
+        when = {"from": "", "to": "", "by": "", "assumed": False}          # ("Saldo Sep 2026" beside what was booked, in a file called October: that of the month before, maybe -- its month waits for the columns)
     out.update(_since(when, parts, title), title=_said(title))
     lines: List[dict] = []
     count = {"proven": 0, "fixed": 0, "left_out": 0}

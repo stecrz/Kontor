@@ -1291,7 +1291,11 @@ class Random(unittest.TestCase):
             self.assertIn(r["to"], ("2026-10", ""), say)
             counts += not r["unsure"]
             for c in r.get("which_columns", []):         # any answer: only what that way says, and nothing else asked about the columns
-                self.assertIsNone(A.read(book, name, fixes={"columns": c["id"]}).get("which_columns"), say)
+                x = A.read(book, name, seen="2026-11", fixes={"columns": c["id"]})
+                self.assertIsNone(x.get("which_columns"), say)
+                named = [m for m, texts in {"2026-09": ("Sep", "30.09.2026"), "2025-12": ("Dez", "31.12.2025"), "2025-10": ("Okt 2025", "Oktober 2025", "31.10.2025")}.items()
+                         if any(n in what for n in texts)]
+                self.assertIn(x["to"], ("2026-10", "", *named), (say, c["label"]))          # (another month's only where a heading names it)
         self.assertGreater(counts, 0)
 
     def test_the_month_alone_beside_a_half_of_its_balance(self):
@@ -1310,14 +1314,16 @@ class Random(unittest.TestCase):
         """"Saldo Sep 2026", then debit and credit, in a file that names no month: September's end, or what October began with? Asked -- also
         where one of the two has no figure on any line and is no column. Without them it is September's."""
         t = lambda *v: [("t", x) for x in v]
-        def made(sides):
+        def made(sides, name="Liste.csv"):
             rows = [t("Beispiel GmbH"), t("Summen- und Saldenliste"), t("Konto", "Bezeichnung", "Saldo Sep 2026", "Soll", "Haben")]
             for no, name, b, x in (("0420", "Büroeinrichtung", 6377, 77), ("0800", "Gezeichnetes Kapital", -17500, 0), ("1200", "Bank", 60666, 18666), ("4120", "Gehälter", 17500, 0)):
                 rows.append([("a", no), ("t", name), ("c", b)] + [("c", x) if x and s else None for s in sides])
-            return A.read(as_file(rows, random.Random(1))[1], "Liste.csv", seen="2026-11")
+            return A.read(as_file(rows, random.Random(1))[1], name, seen="2026-11")
         for sides in ((0, 1), (1, 0), (1, 1)):
             r = made(sides)
             self.assertEqual((r["lines"], bool(r.get("which_columns"))), ([], True), sides)
+            r = made(sides, "SuSa 10-2026.csv")          # (the file is called October: no month is shown before the columns are told)
+            self.assertEqual((r["lines"], bool(r.get("which_columns")), r["from"], r["to"]), ([], True, "", ""), sides)
         self.assertEqual([(e["no"], e["b"]) for e in made((0, 0))["lines"]], [("0420", 6377), ("0800", -17500), ("1200", 60666), ("4120", 17500)])
 
     def test_random_headings(self):
