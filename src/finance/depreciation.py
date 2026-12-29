@@ -444,8 +444,9 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
     by_hand = [it for it in s["items"] if it["kind"] in ("price", "acq", "building")]
     # (the price stands on its own: in the calculation, by hand, in a category for it -- then "Investitionen" is what came later)
     priced_apart = bool(calc and calc.get("price")) or any(it["kind"] == "price" for it in by_hand) or any(r["amount"] < 0 and r.get("purchase") == "price" for r in rows)
-    known = priced_apart or any(r["amount"] < 0 and (r.get("purchase") == "price" or (
+    paid = any(it["kind"] == "price" for it in by_hand) or any(r["amount"] < 0 and (r.get("purchase") == "price" or (
         r.get("purchase") in OPEN and (said(r.get("text") or "") == "price" or (r.get("first") and not said(r.get("text") or ""))))) for r in rows)
+    known = priced_apart or paid
     # what it cost as far as Kontor knows: what was paid by then (put_in) beside what stands by hand, or the calculation's price
     put_in = sum((money(it["amount"]) for it in by_hand), Fraction(0))
     planned = money(calc["price"]) if calc and calc.get("price") else Fraction(0)
@@ -471,7 +472,8 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
             if amount > 0 and not back and not sold and kind != "price" and (insured or any(w in text for w in GRANT_WORDS)):
                 unclear, kind = insured or not kind, kind or "building"      # (given for building work or a damage: it cost less)
             elif amount > 0 and not back and sold and kind != "price":       # (sold -- the property, or an old heating out of it?)
-                kind, unclear = ("sale", not most) if 10 * amount >= cost else (kind or "acq", True)
+                # (a price paid counts before a calculation's: one far off makes no sale an old heating -- it is asked about)
+                kind, unclear = ("sale", not most) if 10 * amount >= (put_in if paid else cost) else (kind or "acq", True)
             elif amount > 0 and not back and kind in ("acq", "building") and known and most:
                 kind, unclear = "sale", True           # (its price, through a notary or from a buyer called like a craft)
             elif amount > 0 and not kind:                # (it brought money back: sold, where it is most of what was put in -- else a refund)

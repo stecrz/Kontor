@@ -181,7 +181,7 @@ class Reading(unittest.TestCase):
                 shown = {w: [-t[5] if plain else t[5] for t in truth if t[0] == w] for w in O.WHO}
                 way = {w: (sum(1 if v > 0 else -1 for v in vs), sum(vs)) for w, vs in shown.items() if vs}
                 tells = {w: not (n < 0 and total < 0) if w == "customers" else n < 0 and total < 0 or n > 0 and total > 0 and not what.startswith("both") for w, (n, total) in way.items()}
-                if fmt != "pdf":
+                if fmt != "pdf" and not (", running" in what and self.could_be_left(truth)):          # (there some are asked for themselves: the others alone may tell)
                     self.assertEqual(bool(r.get("which_side")), not all(tells.values()), say)
                 if r.get("which_side"):
                     r = A.read(book, "OPOS.x", fixes={"side": -1 if plain else 1})
@@ -191,8 +191,10 @@ class Reading(unittest.TestCase):
             for x in r["lines"]:                         # (the page of a PDF may run two headings into one: a day, a number is then missing, never wrong)
                 same = [t for t in truth if (t[0], t[5]) == (x["who"], x["v"]) and x["no"] in (t[1], "") and (x["ref"] == t[2] or fmt == "pdf") and x["date"] in (t[3], "") and x["due"] in (t[4], "")]
                 self.assertTrue(same, "%s: %s" % (say, x))
-            if ", running" in what and ", sums" not in what and self.could_be_left(truth) and not r["lines"]:          # (each sum so far might as well be what is left of its line, and no total says: asked)
-                self.assertEqual({u["why"] for u in r["unsure"]}, {"figure"}, say)
+            if ", running" in what and self.could_be_left(truth) and r["unsure"]:          # (each sum so far might as well be what is left of its line, and no total of the balance says: asked, where the two differ)
+                self.assertEqual({u["why"] for u in r["unsure"]} - {"side"}, {"figure"}, say)
+                self.assertEqual(len(r["lines"]) + len(r["unsure"]), len(truth), say)
+                self.assertEqual({abs(x["v"]) for x in r["lines"]} - {abs(x[5]) for x in truth}, set(), say)
             elif fmt != "pdf":
                 self.assertEqual((sorted(rows_of(r)), r["unsure"], r["checks"]["sums_wrong"]), (sorted(truth), [], []), say)
             elif r["lines"]:
@@ -202,6 +204,7 @@ class Reading(unittest.TestCase):
             self.so_far(random.Random("so far %d" % seed), say)
             self.beside_a_balance(random.Random("beside %d" % seed), say)
             self.what_is_left(random.Random("left %d" % seed), say)
+            self.pages_of_what_is_left(random.Random("pages %d" % seed), say)
 
     def run_together(self, rnd, say, words=None, cut=None):
         """A page that writes the amount into one column with what stands beside it (the heading and the figures of a line: "Fälligkeitsdatum
@@ -237,19 +240,45 @@ class Reading(unittest.TestCase):
     def so_far(self, rnd, say):
         """A balance that is the sum so far of each customer, oldest or newest first, whatever it is called: every item with its own amount."""
         de = lambda c: "%d,%02d" % divmod(c, 100)
-        newest, by_account = rnd.random() < 0.5, []
+        newest, by_account, off, named = rnd.random() < 0.5, [], rnd.random() < 0.3, rnd.choice(["Muster", "Gesamtschule Musterstadt", "Total Bau GmbH", "Zwischenraum GmbH", "Summerer KG"])
         for k in range(rnd.randint(1, 4)):
             total, mine = 0, []
             for i in range(rnd.randint(2, 6)):
                 v = rnd.randint(100, 900000)
-                total += v
-                mine.append(("%d" % (10000 + k), "R%d-%d" % (k, i), v, total))
+                part = rnd.randint(1, v - 1) if off and rnd.random() < 0.4 else 0          # (paid, in a column of its own: no part of the sum any more)
+                total += v - part
+                mine.append(("%d" % (10000 + k), "%s%d-%d" % (rnd.choice(["R", "Gesamtrechnung "]), k, i), v, total, part))
             by_account.append(mine[::-1] if newest else mine)
         rows = [x for mine in by_account for x in mine]
-        text = "Konto;Rechnung;Datum;Fällig;%s;%s\n" % (rnd.choice(["Betrag", "Rechnungsbetrag"]), rnd.choice(["Saldo", "Offener Saldo", "Saldo EUR"]))
-        text += "".join("%s;%s;01.10.2026;05.11.2026;%s;%s\n" % (no, ref, de(v), de(s)) for no, ref, v, s in rows)
+        head = "Konto;Name;Rechnung;Datum;Fällig;%s;%s%s\n" % (rnd.choice(["Betrag", "Rechnungsbetrag"]), "Gezahlt;" if off else "", rnd.choice(["Saldo", "Offener Saldo", "Saldo EUR"]))
+        lines = ["%s;%s;%s;01.10.2026;05.11.2026;%s;%s%s\n" % (no, named, ref, de(v), "%s;" % (de(part) if part else "") if off else "", de(s)) for no, ref, v, s, part in rows]
+        r = A.read(csv(TOP + head + "".join(lines)), "x.csv")
+        self.assertEqual([(x["no"], x["ref"], x["v"]) for x in r["lines"]], [x[:3] for x in rows if not x[4]], (say, head, lines))
+        self.assertEqual(len(r["unsure"]), sum(1 for x in rows if x[4]), (say, head, lines))
+
+    def pages_of_what_is_left(self, rnd, say):
+        """What is left of each invoice, the heading once more on every page: one page alone may look like a sum so far -- no other page is
+        read by it, and nothing wrongly without asking."""
+        de, head = lambda c: ("-" if c < 0 else "") + "%d,%02d" % divmod(abs(c), 100), "Konto;Rechnung;Datum;Fällig;Betrag;Saldo\n"
+        text, left, sheets = "", {}, []
+        for page in range(rnd.randint(2, 3)):
+            mine = []
+            for i in range(rnd.randint(1, 3)):
+                v = rnd.randint(1, 20) * 1000
+                credit = rnd.random() < 0.25
+                rest = -v if credit else rnd.choice([v, rnd.randint(1, v // 1000) * 1000])
+                left["%d-%d" % (page, i)] = rest
+                mine.append(["%d" % (10000 + 10 * page + i), "%d-%d" % (page, i), "01.10.2026", "05.11.2026", -v if credit else v, rest])
+            sheets.append(mine)
+        # a list that adds up wherever it is read is not told from a sum so far by anybody
+        rows = [x for mine in sheets for x in mine]
+        if any(all(a[5] + b[4] == b[5] for a, b in zip(way, way[1:])) and len(way) > 1 and not all(abs(x[5]) <= abs(x[4]) and (x[4] > 0) == (x[5] > 0) for x in way) for mine in sheets for way in (mine, mine[::-1])):
+            return
+        text = "".join(head + "".join(";".join((*x[:4], de(x[4]), de(x[5]))) + "\n" for x in mine) for mine in sheets)
         r = A.read(csv(TOP + text), "x.csv")
-        self.assertEqual(([(x["no"], x["ref"], x["v"]) for x in r["lines"]], r["unsure"]), ([x[:3] for x in rows], []), (say, text))
+        for x in r["lines"]:
+            self.assertEqual(x["v"], left[x["ref"]], (say, text))
+        self.assertEqual(len(r["lines"]) + len(r["unsure"]), len(rows), (say, text))
 
     @staticmethod
     def could_be_left(truth):
@@ -274,7 +303,8 @@ class Reading(unittest.TestCase):
         r = A.read(csv(TOP + text), "x.csv")
         want = [(no, ref, left) for no, ref, _, left in rows]
         got = [(x["no"], x["ref"], x["v"]) for x in r["lines"]]
-        self.assertTrue(got == want and not r["unsure"] or not got and len(r["unsure"]) == len(rows), (say, text, got))
+        sure = [(no, ref, left) for no, ref, v, left in rows if v == left]          # (either way the same: not asked)
+        self.assertTrue(got == want and not r["unsure"] or not got and len(r["unsure"]) == len(rows) or got == sure and len(r["unsure"]) == len(rows) - len(sure), (say, text, got))
 
     def test_left_or_so_far(self):
         """The third invoice says each balance is the line's own; where both could be, it is asked."""
@@ -283,7 +313,15 @@ class Reading(unittest.TestCase):
         r = A.read(csv(head + g + r1 + r2), "x.csv")
         self.assertEqual(([x["v"] for x in r["lines"]], r["unsure"]), ([-2000, 8000, 3000], []))
         r = A.read(csv(head + g + r1), "x.csv")
-        self.assertEqual((r["lines"], [u["why"] for u in r["unsure"]]), ([], ["figure", "figure"]))
+        self.assertEqual(([x["v"] for x in r["lines"]], [u["why"] for u in r["unsure"]]), ([-2000], ["figure"]))
+        for total, lines in ((";Gesamt;;;80,00;\n", [-2000]), (";Gesamt;;;80,00;60,00\n", [-2000, 8000]), (";Gesamt;;;80,00;80,00\n", [-2000, 10000])):          # (only a total of the balance says it)
+            self.assertEqual([x["v"] for x in A.read(csv(head + g + r1 + total), "x.csv")["lines"]], lines, total)
+
+    def test_a_page_that_could_be_either_says_nothing_of_another(self):
+        head = "Konto;Rechnung;Datum;Fällig;Betrag;Saldo\n"
+        page = lambda *rows: head + "".join("%d;%s;01.10.2026;05.11.2026;%d,00;%d,00\n" % x for x in rows)
+        r = A.read(csv(TOP + page((10001, "A1", 50, 50), (10002, "G1", -20, -20), (10003, "A2", 100, 80)) + page((10004, "B1", 70, 30), (10005, "B2", 60, 20), (10006, "B3", 90, 90))), "x.csv")
+        self.assertEqual(([(x["ref"], x["v"]) for x in r["lines"]], [u["no"] for u in r["unsure"]]), ([("A1", 5000), ("G1", -2000), ("B1", 3000), ("B2", 2000), ("B3", 9000)], ["10003"]))
 
     def beside_a_balance(self, rnd, say):
         """Each item's own balance beside a figure that is not its amount (a discount, a reminder's fee, another currency): the balance is

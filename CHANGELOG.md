@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.471 (2026-12-29 04:59)
+- Gesamtprüfung vor 3.19.0: Abschreibung: Kaufpreis und Nebenkosten zählen auch dann ganz, wenn ein Darlehen sie direkt bezahlt hat, nur die Gegenbuchung die Kategorie trägt oder die Überweisung an die IBAN des Objektkontos ging – ob das Konto gewählt ist oder nicht; bisher fehlte dieser Teil
+- Gesamtprüfung vor 3.19.0: Offene Posten: Kunden wie „Gesamtschule …“ oder „Total …“ gelten nicht mehr als Summenzeile; eine Seite, die sich zweifach lesen lässt, bestimmt nicht mehr, wie die anderen gelesen werden
+- Gesamtprüfung vor 3.19.0: Offene Posten: Kontor fragt nur noch nach Zeilen, bei denen es einen Unterschied macht, und rechnet Gezahltes beim laufenden Saldo mit
+- Immobilien: Verkauf unter derselben Kategorie wie der Kauf gilt wieder als Verkauf, auch wenn der Kaufpreis der Kalkulation weit daneben liegt
+- Umsatzsteuer und Mieter: Zahlt ein Mieter mit zwei Verträgen im Voraus, gilt das Geld zuerst dem laufenden Monat beider Verträge, dann dem nächsten – auf beiden Seiten gleich
+
 ## 3.18.470 (2026-12-29 04:44)
 - Buchungsregeln: Bei gleichen Kategorienamen nie die falsche – mehrdeutig wird gemeldet statt geraten
 - Buchungsregeln: Kategorie folgt beim Umbenennen oder Verschieben in MoneyMoney; gelöscht nie eine gleichnamige

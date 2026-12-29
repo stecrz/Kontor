@@ -148,7 +148,7 @@ class _Page:
         self.s, self.roles, self.lines, self.runs = s, roles, lines, runs          # (runs: another page of the list shows that its balance is the sum so far)
         self.pair: Optional[Tuple[_Column, Optional[_Column]]] = None
         self.beside: Optional[_Column] = None
-        self.way, self.open = 1, False
+        self.way, self.open, self.alone = 1, False, False
         if "saldo" in roles and not {"amount", "open", "soll", "haben"} & set(roles):          # (a page may run "Fällig" and "Betrag" into one: the balance may still be the sum so far of the figures there)
             c = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values()) | {roles[k] for k in ("beside", "aside") if k in roles}) if self._runs(c, roles["saldo"])), None)
             self.roles = roles = {**roles, **({} if c is None else {"amount": c})}
@@ -168,7 +168,8 @@ class _Page:
             if "open" not in roles and "saldo" in roles and "amount" in roles:
                 way, own = self._way(roles["amount"], roles["saldo"])
                 self.runs = runs or way == "runs"
-                self.open = not runs and (way == "mixed" or way == "runs") and (own if way == "runs" else not own)      # (the sum so far or each its own: both could be, or neither is)
+                self.open = not runs and (way == "mixed" or way == "runs" and own)          # (the sum so far or each its own: both could be, or neither is)
+                self.alone = way == "off" and own           # (the balance is no sum so far, and can be each line's own)
                 c = roles["amount"] if self.runs else c
                 self.beside = None if self.runs else self._column(roles["amount"])
             elif "open" not in roles and "saldo" in roles and "beside" in roles:          # (Fälligkeitsdatum Betrag: "08.07.2026 30.904,21" -- the line's amount is there, the balance may be the sum so far)
@@ -186,13 +187,15 @@ class _Page:
 
     def _way(self, amount: int, saldo: int) -> Tuple[str, bool]:
         """What the balance beside the amounts is: "runs" (the sum so far, from the first line down or -- the newest first -- from the last
-        one up), "mixed" (it adds up for one customer here and not there), "" (each line's own); second: could each be what is left of its amount?"""
+        one up), "mixed" (it adds up for one customer here and not there), "off" (nowhere), "" (nothing says); second: could each be what is left
+        of its amount? What was paid of a line, in a column of its own, is no part of the sum any more."""
+        paid = self._column(self.roles["paid"]) if "paid" in self.roles else None
         a, b, figures, block, total = self._column(amount), self._column(saldo), [], 0, None
         for r in self.lines:
             texts = [_text(v) for v in self.s.rows[r].values() if v[0] == "t"]
-            if any(_SUM.search(fold(t)) for t in texts):
+            if any(_SUM.search(fold(t)) for t in texts) and not self.told(r):          # (a customer may be called "Gesamtschule")
                 try:
-                    total = b.at(r), a.at(r)                # (the last one: of the whole list)
+                    total = b.at(r)                         # (the last one: of the whole list)
                 except Bad:
                     total = None
                 continue
@@ -200,6 +203,8 @@ class _Page:
             try:
                 y = b.at(r)
                 x = a.at(r)
+                off = paid.at(r) if paid and x is not None else None
+                x = x if not off or x is None else x - abs(off) * (1 if x > 0 else -1)
             except Bad:                      # (a page may run the day and the amount into one: the sum goes on from the balance there)
                 figures.append((who or block, None, y))
                 continue
@@ -210,11 +215,11 @@ class _Page:
         own = all(x is None or y is None or (x > 0) == (y > 0) and abs(y) <= abs(x) for _, x, y in figures)
         if own and total is not None and all(x is not None and y is not None for _, x, y in figures):          # (both could be: the list's own total says which figures it adds up)
             whole, left = sum(x for _, x, _ in figures), sum(y for _, _, y in figures)
-            if total[0] == left != whole:
-                return "", own
-            own = whole not in ((total[0],) if total[0] is not None else (total[1],))          # (a list of what is left adds up what is left; one that adds up the amounts alone is no such list)
+            if total == left != whole:
+                return "off", own
+            own = total != whole                         # (a list of what is left adds up what is left)
         said = [self._so_far(f) for f in (figures, figures[::-1])]
-        return "runs" if "runs" in said else "mixed" if "mixed" in said else "", own
+        return next((w for w in ("runs", "mixed", "") if w in said), "off"), own
 
     @staticmethod
     def _so_far(figures: List[Tuple[Any, Optional[int], Optional[int]]]) -> str:
@@ -228,7 +233,13 @@ class _Page:
                 else:
                     on, off = on + (adds and x != y), off + (not adds and x != y)
             before, last = y, who
-        return "runs" if not fails and (fits or on and not off) else "mixed" if fits else ""
+        return "runs" if not fails and (fits or on and not off) else "mixed" if fits else "off" if fails or off else ""
+
+    def told(self, r: int) -> bool:
+        """Whether a line is an item: it has a day, or a customer and an invoice."""
+        ref = _text(self.cell(r, "ref"))
+        return any(day(self.cell(r, k)) for k in ("date", "due", "either")) or \
+            bool(ref) and bool(files._account(self.cell(r, "account"))[0] or self.roles.get("name") != self.roles.get("account") and _text(self.cell(r, "name")))
 
     def has(self, r: int) -> bool:
         return any(not files._NOTHING.match(v[1]) for c in self.cols for v in [self.s.rows[r].get(c)] if v is not None)
@@ -237,8 +248,11 @@ class _Page:
         return files._pair_at(self.pair, r) if self.pair else self._one_at(r)
 
     def _one_at(self, r: int) -> Optional[int]:
-        if self.open and self.has(r):
-            raise Bad
+        if self.open and self.has(r):                    # (either way the same figure: nothing to ask)
+            whole = self._column(self.roles["amount"]).at(r) if "amount" in self.roles else None
+            if whole is None or self._column(self.roles["saldo"]).at(r) != whole or self.cell(r, "paid") is not None and not files._NOTHING.match(self.cell(r, "paid")[1]):
+                raise Bad
+            return whole * self.way
         if self.beside is not None:                      # (an amount that cannot be read beside a balance: whether that is the line's own or the sum so far, nobody can tell -- Bad)
             whole = self.beside.at(r)
             open_ = self.one.at(r)
@@ -306,10 +320,15 @@ def _pages(sheets: List[_Sheet]) -> Tuple[List[_Page], List[Tuple[_Sheet, List[i
             if lines:
                 out.append(_Page(s, said, lines))
     # (a last page of one line cannot show it itself: its balance was taken for what is open of that line)
-    running = [p.roles for p in out if p.runs]
+    running, unclear = [p.roles for p in out if p.runs and not p.open], [p.roles for p in out if p.runs and p.open]
     for i, p in enumerate(out):
-        like = None if p.runs else next((q for q in running if set(q) == set(p.roles) or set(q) == {*p.roles, "amount"} and q["saldo"] == p.roles["saldo"]), None)
-        if like:
+        like = lambda those: next((q for q in those if set(q) == set(p.roles) or set(q) == {*p.roles, "amount"} and q["saldo"] == p.roles["saldo"]), None)
+        if p.runs and not p.open:
+            continue
+        if like(running) and p.alone or not like(running) and like(unclear) and not p.alone:          # (the pages contradict each other; or the other one could be either, and so could this: asked)
+            p.open = True
+        elif like(running):
+            like = like(running)
             out[i] = _Page(p.s, {"amount": like["amount"], **p.roles}, p.lines, True)
     return out, astray
 

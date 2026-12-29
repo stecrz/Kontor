@@ -2449,14 +2449,19 @@ class CoarseIsEnough(C.Reconciles):
                     want[line] -= v
                     want["drawdown"] += v if lent else 0.0
                 for linked in (True, False):
-                    home = dict({"id": "h", "name": "Objekt A", "area": "m", "category": "Muster GbR\\Objekt A"}, **({"property_account": "Objekt A"} if linked else {}))
+                    home = dict({"id": "h", "name": "Objekt A", "area": "m", "category": "Muster GbR\\Objekt A", "depreciation": {"completed": 1980, "share": 80}}, **({"property_account": "Objekt A"} if linked else {}))
                     cfg = core._shape(core.merged_config({"balance": {"roles": {k: v[2] for k, v in C.ACCOUNTS.items()}}, "areas": C.LegalForms.areas("asset_partnership"), "real_estate": [home]}))
                     led = C.make_ledger(txs)
                     roles, areas = report.account_roles(led, cfg), core.bereiche_for(led, cfg)
                     dss = {str(b["id"]): report.build_dataset(led, cfg, {}, self.TODAY, b, roles) for b in areas}
                     self.assertAddsUp({b["name"]: dss[str(b["id"])] for b in areas})
-                    page = investments.build(led, cfg, dss, areas, roles, tax.build_tax(led, cfg, self.TODAY, areas, roles))[0]
+                    regs = {}
+                    page = investments.build(led, cfg, dss, areas, roles, tax.build_tax(led, cfg, self.TODAY, areas, roles, registers=regs))[0]
                     self.assertEqual({k: x["total"] for k, x in page["lines"].items() if x["total"]}, {k: v for k, v in want.items() if v}, "account chosen: %s, %s" % (linked, txs))
+                    # the register of its depreciation knows the very same payments, each as what it was
+                    whole = -want["price"] - want["purchase_costs"]
+                    self.assertAlmostEqual(-sum(b["amount"] for b in regs["h"]["bookings"]), whole, 2, "account chosen: %s, %s" % (linked, txs))
+                    self.assertAlmostEqual(regs["h"]["building"]["cost"] + regs["h"]["land"], whole, 1, "account chosen: %s, %s" % (linked, txs))
 
     def test_a_folders_choice_leaves_the_loan_alone(self):
         """... each of the three by itself, and the VAT proposed follows the choice that counts, not one kept without effect below it."""

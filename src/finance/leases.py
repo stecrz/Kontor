@@ -913,8 +913,8 @@ def account_many(group: List[dict], txs: Iterable, frm: str, to: str, today: dat
                     leave(t, who[0], "older", left)
                 continue
         rest = sorted(((i, s["month"]) for i in now for s in sched[i] if month_key(s["month"]) >= start[i] and (i, s["month"]) not in named),
-                      key=lambda x: (x[1] > t.booking_date.isoformat()[:7], next(s["due"] for s in sched[x[0]] if s["month"] == x[1]), x[0]))
-        # (a month begun by then before one to come, whichever lease is due first: else a month seen paid was open again once the next began)
+                      key=lambda x: (max(x[1], t.booking_date.isoformat()[:7]), next(s["due"] for s in sched[x[0]] if s["month"] == x[1]), x[0]))
+        # (a month begun by then before one to come, and that before the next, whichever lease is due first: else a month seen paid was open again once the next began)
         if len(who) > 1 and left > 0:
             i = names[t.id] if names[t.id] is not None else _meant(left, [x for x in named if want(*x) > 0] or [x for x in rest if want(*x) > 0], want, [j for j in who if j not in called] if called & set(who) else ())
             if i is not None:

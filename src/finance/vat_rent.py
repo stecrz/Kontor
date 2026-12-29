@@ -501,7 +501,7 @@ class Book:
         by_itself = lambda: (self.by_day.add(t.id), came.append({"tx": t, "amount": cent(t.amount), "who": who, "parts": [], "credit": 0, "lease": who[0],
                                                                  "alone": True, "kind": kind, "back": False, "n": len(came)}))
         meant: Optional[int] = None
-        order = lambda c: (c.lease not in first, meant is not None and c.lease != meant, c.due, c.lease)
+        order = lambda c: (c.lease not in first, meant is not None and c.lease != meant, max(c.m, k), c.due, c.lease)          # (month by month, whichever lease is due first)
 
         def fill(cs: List[Claim]) -> None:
             nonlocal left
@@ -528,7 +528,7 @@ class Book:
         if len(who) > 1:
             this = [c for i in who for m in range(k, max(k, self.now) + 1) for c in (self._at(i, m),)            # (this month's, however late it is due, and in advance)
                     if c is not None and c.open > 0 and c not in near and not c.unknown]
-            meant = told if told is not None else self._meant(left, [c for c in hit or sorted((c for c in near + this if not gone(c)), key=lambda c: (c.m > k, c.due, c.lease)) if c.lease in first])
+            meant = told if told is not None else self._meant(left, [c for c in hit or sorted((c for c in near + this if not gone(c)), key=lambda c: (max(c.m, k), c.due, c.lease)) if c.lease in first])
             hit.sort(key=lambda c: order(c)[:2])
         deposit = any(w in text for w in DEPOSIT)
         if deposit and not rent and not hit and not beside:
@@ -570,7 +570,7 @@ class Book:
         fill(sorted((c for c in near if gone(c)), key=order) + [c for c in owed if gone(c)])
         for group in (who, [i for i in whose if i not in who]):        # in advance: its own months to come, then those of a lease that follows
             if left > 0:
-                fill(sorted((c for i in group for c in self.claims[i][self._first[i]:] if c.open > 0 and not c.unknown), key=lambda c: (c.due, c.lease)))
+                fill(sorted((c for i in group for c in self.claims[i][self._first[i]:] if c.open > 0 and not c.unknown), key=lambda c: (max(c.m, k), c.due, c.lease)))
         left += rest
         if kind == "bare":                                             # (no category: it pays what is owed; whatever else it is, is not known)
             if left > 0 or any(c.m > k or not c.soll for c, _ in parts):

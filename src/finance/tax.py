@@ -477,10 +477,12 @@ def _mixed(path: str, im: dict) -> bool:
 
 
 def _into(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str], props: List[dict], prop_of: Callable[[str], Optional[int]],
-          paths: Dict[str, Tuple[int, str, str]]) -> dict:
+          paths: Dict[str, Tuple[int, str, str]], there: Set[int], settled: Set[int], rental_rel: Callable) -> dict:
     """What was paid for the properties of an area by way of the account that holds their worth (report.asset_payments): booked there
     as the other side of a payment that says no more than "transfer" (or nothing), or paid by a loan directly to the seller. The
-    register had none of it -- the building was written off from a part of its price. {"rows": booking -> (payment, "cat", its
+    register had none of it -- the building was written off from a part of its price. An account nobody chose for a property counts by
+    the category of the payment, or of the booking there (as on the property's page: investments.account, "its"). there: the bookings
+    entity_rows read in a property's branch; one it left out as a transfer (it names the IBAN of the property's account) counts in its own category here. settled: those that only give somebody his money back. {"rows": booking -> (payment, "cat", its
     path)}, each under a path of its own below the property's branch (paths gets it: "… / → ‹account›"); "first": the bookings the
     account began with (every payment, also one with a category of the branch); "ask": payments into an account several properties
     share that name none of them. Not what is no payment for it: into the association's reserve, a deposit; moved there from an
@@ -506,18 +508,33 @@ def _into(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str], props
                     continue
                 if i not in at[u]:
                     at[u].append(i)
-    if not at:
+    if not any(str(im.get("area") or "") in ("", bid) for im in props):
         return out
+    taken: Set[str] = set()                              # (the accounts of what else you hold: none of them a property's)
+    for x in config.get("investments") or []:
+        for ref in ([x.get("account")] + [r for r in x.get("accounts") or [] if isinstance(r, str)]) if isinstance(x, dict) else []:
+            try:
+                taken.add(ledger.resolve(str(ref)).uuid if ref else "")
+            except KeyError:
+                pass
     said_for = lambda t: prop_of(norm_cat(t.category_path)) if t.category_path else None
     all_paid = asset_payments(ledger, config, area, roles)
     paid_on = {(v, i): sum(-t.amount for t, _, _ in lst if said_for(t) == i) for v, lst in all_paid.items() for i in {said_for(t) for t, _, _ in lst} - {None}}
     for u, lst in all_paid.items():
-        if u not in at:
+        if u not in at and (u in taken or roles.get(u) not in ASSET_ROLES):          # ("other": a partner's account, mostly)
             continue
         name = ledger.accounts[u].name
         for t, o, began in lst:
-            i = at[u][0]
-            if len(at[u]) > 1:                           # (whose? the one its category, or its text, names)
+            if u in at:
+                i = at[u][0]
+            else:
+                if {t.id, o.id if o is not None else t.id} & (there | settled):
+                    continue                             # (read in its branch already: what somebody else paid for you, too)
+                whose = {said_for(b) for b in (t, o) if b is not None and b.category_path and rental_rel(norm_cat(b.category_path))[1]} - {None}          # (its purchase: a cost goes through a partner's account, too)
+                if len(whose) != 1 or str(props[min(whose)].get("area") or "") not in ("", bid):
+                    continue
+                i = min(whose)
+            if len(at.get(u, ())) > 1:                           # (whose? the one its category, or its text, names)
                 text = fold_text(" ".join(x for b in (t, o) if b is not None for x in (b.name, b.purpose, b.category_path) if x))
                 named = list(dict.fromkeys(x for x in (said_for(b) for b in (t, o) if b is not None) if x in at[u])) or \
                     [x for x in at[u] if props[x].get("name") and fold_text(str(props[x]["name"])) in text]
@@ -538,10 +555,15 @@ def _into(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str], props
                 out["first"].add(t.id)
             if t.category_path and prop_of(norm_cat(t.category_path)) is not None:
                 if o is None or roles.get(t.account_uuid) == "cash":
-                    continue                             # (it stands in a property's branch: read there)
+                    own_path = norm_cat(t.category_path)
+                    if t.id in there or t.id in settled or aside(said(own_path)):
+                        continue                         # (it stands in a property's branch: read there)
+                    if rental_rel(own_path)[1] or _mixed(said(own_path), im):
+                        out["rows"][t.id] = (t, "cat", own_path)
+                        continue
             path = "%s / → %s" % (top, name)
             paths[path] = (i, top.split(" / ")[-1], "→ " + name)
-            if o is not None and roles.get(t.account_uuid) != "cash":      # (paid by the loan: what either booking says)
+            if o is not None:                            # (what either booking says)
                 own = [said(norm_cat(x.category_path)).split(" / ")[-1] for x in (t, o)]
                 own = [c for c in own if purchase_kind(c, True) and not purchase_mixed(c, True)]
                 t = replace(t, name=t.name or o.name, purpose=" · ".join(dict.fromkeys(x for x in (t.purpose, o.purpose, *own) if x)))
@@ -856,7 +878,8 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         leaves = [a for a in e["leaves"] if roles.get(a.uuid) not in ("ignore", "contingent")]
         e["marked"] = partners.marked(e["of"])
         ent = {"name": e["name"], "uuid": e["id"], "kind": e["kind"], "share": e["share"], "marked": e["marked"], "years": {}}
-        rows, fx = entity_rows(ledger, leaves, roles, transfer_cat, cost_words, beside_the_bank(ledger, config, e["area"], roles))
+        beside = beside_the_bank(ledger, config, e["area"], roles)
+        rows, fx = entity_rows(ledger, leaves, roles, transfer_cat, cost_words, beside)
         if fx:
             ent["not_converted"] = [{"account": a.name, "currency": (a.currency or "").upper()} for a in fx]
         # early repayment charges: booked in the loan's account, or by a category of a property
@@ -873,7 +896,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
         if e["kind"] in TURN_FORMS:
             ent["turn"] = turn
         by_year: Dict[int, List[Tuple[Tx, str, str]]] = defaultdict(list)
-        taken = _into(ledger, config, e["area"], roles, props, prop_of, into_path)
+        taken = _into(ledger, config, e["area"], roles, props, prop_of, into_path, {t.id for t, w, p in rows if w == "cat" and prop_of(p) is not None}, set(beside[1]), rental_rel)
         for r in rows:
             if r[0].id not in taken["rows"]:
                 by_year[tax_year.get(r[0].id, r[0].booking_date.year)].append(r)

@@ -106,6 +106,8 @@ FOUND += [604730385]                                 # night of 3.18.453 (paid f
 FOUND += [702606963]                                 # night of 3.18.443 (transfers of known truth): money that never came, a credit of the amount on the payee's other account -- counts as its money, by design; the test's world allowed it
 FOUND += [709201675]                                 # night of 3.18.445 (input tax, mixed): two payments of one day for two leases, one naming its month -- the tab took them by number, the return the named one first
 FOUND += [843340355, 152366827, 649126997]                                 # night of 3.18.446 (paid rents never reminded): a tenant called Jan taken for January
+FOUND += [318314048, 317970167]                      # night of 3.18.465 (input tax, mixed): two leases of one payer, one due later in the month or the next -- what was paid ahead went to the other's month to come, the tab says this month's
+FOUND += [998570428, 466664216]                      # ... (a property's life): sold under the category it was bought in, its calculation's price many times what was paid -- its sale taken for a refund
 FOUND_ACCOUNTING: List[int] = [206367464, 286358337, 467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them
                                460591140,             # ... debit and credit under one heading, the credits empty, beside a balance of the month before
                                29858025,              # ... a short list with several figures misread: its lines no longer held against each other
