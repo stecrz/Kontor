@@ -248,7 +248,7 @@ class InTheApp(OnMac):
                   {"key": "r", "mods": "⇧⌘"}, self.seen("window.__n.sync > 0 && !SYNC.busy", "window.__n.sync"),
                   # find on the page: the bar, what is typed marked, ⌘G and ⇧⌘G on and back, Esc closes it
                   self.at("cashflow"), {"key": "f", "mods": "⌘"}, self.seen("document.activeElement.id === 'find-q'"), {"key": "e"}, {"key": "n"},
-                  self.seen("FIND.hits.length > 2", "FIND.i"), {"key": "g", "mods": "⌘"}, {"js": "return [FIND.i, FIND.hits.length];"}, {"key": "g", "mods": "⇧⌘"}, {"js": "return [FIND.i, FIND.hits.length];"},
+                  self.seen("FIND.hits.length > 2 && document.querySelectorAll('#find-marks i').length > 2 && document.querySelector('#find-marks i.now')", "FIND.i"), {"key": "g", "mods": "⌘"}, {"js": "return [FIND.i, FIND.hits.length];"}, {"key": "g", "mods": "⇧⌘"}, {"js": "return [FIND.i, FIND.hits.length];"},
                   {"key": "esc"}, self.seen("!document.querySelector('#find')"),
                   {"key": "-", "mods": "⌘"}, {"key": "0", "mods": "⌘"}, {"key": "plus", "mods": "⌘"}, {"key": "0", "mods": "⌘"},
                   {"key": ",", "mods": "⌘"}, self.seen("location.hash.startsWith('#settings')"),

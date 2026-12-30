@@ -3324,16 +3324,31 @@ def classify(ledger: Ledger, leaves: List[Account], roles: Dict[str, str], confi
     for _gap, t_id, o_id in sorted(wants):
         if t_id not in paid and o_id not in kept:
             paid.add(t_id); kept.add(o_id)
-    home_of: Dict[str, Set[str]] = defaultdict(set)      # an account you chose for a property -> that property's category
+    # an account you chose for a property or another investment -> the categories you chose for it; every one so chosen
+    home_of: Dict[str, Set[str]] = defaultdict(set)
     for branch, u in obj_konto.items():
         home_of[u].add(branch)
+    for x, held in [(x, [x.get("property_account")]) for x in config.get("real_estate") or [] if isinstance(x, dict)] \
+            + [(x, list(x.get("accounts") or [])) for x in config.get("investments") or [] if isinstance(x, dict)]:
+        if str(x.get("area") or area_id) != str(area_id):
+            continue
+        named = {norm_cat(c) for c in [x.get("category"), *(x.get("categories") or [])] if isinstance(c, str) and norm_cat(c)}
+        for ref in held:
+            try:
+                u = ledger.resolve(ref).uuid if isinstance(ref, str) and ref else ""
+            except KeyError:
+                continue
+            if u in root_leaves:
+                home_of[u] |= named
+    chosen_for = set(objekte) | {c for homes in home_of.values() for c in homes} | inv_branches | set(side_by_side)
 
     def apart(t: Tx, o: Tx) -> bool:
-        """A payment whose category names one property and a booking in the account of another: never each other's other side --
-        the price of one home and the worth of the next, as high and entered in the same days (night of 3.18.465)."""
+        """A payment whose category names one property or investment and a booking in the account of another: never each other's
+        other side -- the price of one home and the worth of the next, as high and entered in the same days (night of 3.18.465);
+        the notary's bill of one and the costs added to the other's worth (13364268: it counted as what both had cost)."""
         for pay, there in ((t, o), (o, t)):
             homes = home_of.get(there.account_uuid)
-            of = property_branch(norm_cat(pay.category_path), objekte) if homes and pay.category_path else ""
+            of = property_branch(norm_cat(pay.category_path), chosen_for) if homes and pay.category_path else ""
             if of and not any(of == h or of.startswith(h + " / ") or h.startswith(of + " / ") for h in homes):
                 return True
         return False

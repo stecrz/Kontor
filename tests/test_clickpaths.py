@@ -166,6 +166,7 @@ FOUND_CLICKS += [930296334, 473405181]     # (473405181 the walk's own: the quic
 FOUND_CLICKS += [368673769, 79781449, 600970731]     # the night of 3.18.475: a right click on a field's label (WebKit) -- the field took the focus from the menu; the chat moved up and to its
 #                                  end again within half a second: a word drawn meanwhile, and it followed the answer no more (under load: test_assistant)
 FOUND_CLICKS += [6583851, 464927068, 788014451, 428438233, 964772604, 12350643, 229543736, 600970731, 257058409, 355530845]          # a slice thinner than a pixel; Tab on the link of a download; a table drawn anew; a tap lost; thoughts at the edge of the chat
+FOUND_CLICKS += [854767259]     # the night of 3.18.477, the walk's own: the rows drawn about the view taken for the length of the list (SNAP)
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -663,7 +664,10 @@ SNAP = r"""(root => {
   // (a count in brackets is the data's, not the view's: it moves with what was entered meanwhile -- "Offen (1)" once a hold or
   // MoneyMoney's answer took it: night of 3.18.261)
   const on = [...box.querySelectorAll('button.on, [aria-pressed="true"], [aria-selected="true"], input[type="checkbox"]:checked, input[type="radio"]:checked')].filter(vis).filter(page).map(el => who(el).replace(/\s*\(\d+\)/g, ''));
-  const rows = [...box.querySelectorAll('tr')].filter(vis).filter(page).length;
+  // (Umsätze & Belege draws only the rows about the view, more or fewer as it was scrolled before -- umsVirt; the list is as long as
+  // all it holds: 854767259 found 55 drawn where 35 had been, the same list at the same place)
+  const list = box.querySelector('#ums-table');
+  const rows = [...box.querySelectorAll('tr')].filter(r => !r.closest('#ums-rows')).filter(vis).filter(page).length + (list ? +list.getAttribute('aria-rowcount') || 0 : 0);
   const open = root === '#drawer' ? [...box.querySelectorAll('details[open]')].map(who) : [];
   // what stands in the middle of the window (the same view, also when pictures above it got their height a moment later)
   const m = box.getBoundingClientRect(), mid = document.elementFromPoint(m.left + m.width / 2, innerHeight / 2);
@@ -4530,6 +4534,8 @@ class Walk:
             return True
         k = rnd.randrange(n)
         self.js("(() => { if (window.__taps === undefined) window.addEventListener('click', () => { window.__taps++; }, true); window.__taps = 0; })()")
+        self.js("() => { if (window.__pv === undefined) window.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.pv-booked'), p = b && RPV.list[+b.dataset.pv];"
+                " if (p) window.__pv = {ids: p.booked_ids || [], label: p.label || ''}; }, true); window.__pv = null; }")
         self.pg.locator(".pv-booked").nth(k).click()
         opened = "!!document.querySelector('#drawer.open [data-ex=\"drawer.booked\"]')"
         if not self.until(opened, 3) and not self.js("window.__taps"):          # (a busy machine: the preview drawn anew before the button was up -- no click comes of it, one clicks again)
@@ -4538,7 +4544,9 @@ class Walk:
         if not self.until(opened, 3):
             self.problem("ein Klick auf „… gebucht“ öffnet keine Seitenansicht (Klicks angekommen: %s, Fenster: %s)" % (self.js("window.__taps"), self.js("document.querySelector('#drawer').className + ' ' + (DRW.key || '')")))
             return True
-        pv = self.js("i => { const p = RPV.list[+document.querySelectorAll('.pv-booked')[i].dataset.pv] || {}; return {ids: p.booked_ids || [], label: p.label || ''}; }", k)
+        # (as it was when clicked: drawn anew since -- a sync, the report --, another rule may stand at that place: 229543736
+        # held the six bookings of one rule against the two of another)
+        pv = self.js("window.__pv")
         ids, link = pv["ids"], self.js("!!document.querySelector('#drawer #pvb-page')")
         if bool(ids) != link:
             self.problem("Seitenansicht „gebucht“: %s, aber %d Buchungen in MoneyMoney" % ("Weg zu Umsätze & Belege" if link else "kein Weg", len(ids)))

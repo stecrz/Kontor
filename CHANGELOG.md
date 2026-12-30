@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.480 (2026-12-30 18:31)
+- Suche auf der Seite (⌘F): Jeder Treffer ist jetzt gelb markiert – auch was in Feldern und Auswahlfeldern steht, etwa die Position eines Kontos; bisher blieben manche ohne Markierung
+- Investitionen: Was eine gekostet hat, zählt nur noch bei ihr – auch wenn bei einer anderen in denselben Tagen derselbe Betrag als Wert gebucht ist; bisher konnte es bei der falschen stehen
+- Entwicklung: Klickpfade – die Länge von Umsätze & Belege statt der gerade gezeichneten Zeilen, „gebucht“ mit der angeklickten Regel verglichen
+
 ## 3.18.479 (2026-12-30 12:48)
 - Entwicklung: Tests – ein Abgleich neben einer offenen Seite wartet auf den, den die Seite selbst gerade macht, statt abgewiesen zu werden (gelegentlich rot)
 

@@ -1400,7 +1400,7 @@ const WIPE_KEEP = {
     'steuerJahr', 'vonJahr', 'logMin', 'bchBtn', 'bchLen', 'bchLink', 'bchModus', 'bchPlan', 'bchRange', 'bchYr', 'lcLen', 'lcModus', 'lcOrder', 'lcPos', 'lcPosModes', 'lcRange', 'lcSel', 'lcYr',
     'bilW', 'blocks', 'posOpen', 'depOpen', 'mrgOpen'],
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
-  SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'hl', 'hn'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run'], WALK: ['on']};
+  SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'fr'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run'], WALK: ['on']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
 const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, BU, DWH, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, LRR, AF, NK, HW, DL, STEPS, WALK, INVS});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
@@ -1782,7 +1782,7 @@ function keysShow() {
   const tip = (el, base, id) => { if (el) el.title = base + hint(id); };
   tip($('#lock-btn'), t('sperren_tip'), 'lock');
   tip($('#assist-btn'), t('ki_tip'), 'assistant');
-  tip($('#seek-btn'), t('seek_tip'), 'seek'); { const c = list.find(x => x.id === 'seek'); $('#seek-key').textContent = c && keyShown(c) ? keyText(c) : ''; }
+  tip($('#seek-btn'), t('seek_tip'), 'seek'); { const c = list.find(x => x.id === 'seek'); const k = $('#seek-key'), s = c && keyShown(c) ? keyText(c) : ''; if (k.textContent !== s) k.textContent = s; }          // (untouched while it stays: the find bar has hits in it)
   tip($('#hist-back'), t('nav_zurueck_tip'), ''); tip($('#hist-fwd'), t('nav_vorwaerts_tip'), '');          // (the key not named: macOS sets it by the keyboard -- the menu "Gehe zu" shows it)
   $$('#nav a[href^="#"]').forEach(a => { const c = list.find(x => x.href === a.getAttribute('href')); a.title = c && keyShown(c) ? `${c.t} (${keyText(c)})` : ''; });
   $$('#main [data-cmd-s]').forEach(b => { if (b.dataset.tip == null) b.dataset.tip = b.title || b.textContent.trim(); b.title = b.dataset.tip + hint('save'); });
@@ -1794,8 +1794,8 @@ const ASTYPED = 'autocomplete="off" autocorrect="off" autocapitalize="off" spell
 // Find on the page (⌘F): the page's own search where it has one (the help, transactions: marked data-find) -- else, in the
 // Mac app (it has no find of its own), a find bar: every hit marked, the current one stronger, ⌘G / ⇧⌘G or ↩ / ⇧↩ go on;
 // gone with esc, ⌘F again or a click anywhere else.
-// Marks without touching the page (CSS highlights); what the page draws anew is searched again, the place kept.
-const FIND = {open: false, q: '', hits: [], i: -1, tm: 0, mt: 0, mo: null};
+// Marks without touching the page (findMarks); what the page draws anew is searched again, the place kept.
+const FIND = {open: false, q: '', hits: [], i: -1, tm: 0, mt: 0, mo: null, fr: 0};
 function findOpen() {
   const own = $$('[data-find]').find(el => el.getClientRects().length && !el.disabled);
   if (own) { own.focus(); own.select(); return true; }
@@ -1833,13 +1833,19 @@ function findBar(open) {
     $('#find-prev', bar).addEventListener('click', () => findStep(-1));
     $('#find-next', bar).addEventListener('click', () => findStep(1));
     $('#find-done', bar).addEventListener('click', () => findBar(false));
-    FIND.mo = new MutationObserver(() => { clearTimeout(FIND.mt); FIND.mt = setTimeout(() => findRun(FIND.q, true), 250); });          // (its own timer: typing is never undone)
-    FIND.mo.observe($('#main') || document.body, {childList: true, subtree: true, characterData: true});
+    FIND.mo = new MutationObserver(ms => { if (ms.every(x => x.target.nodeType === 1 && x.target.closest('#find, #find-marks'))) return; findSoon(); clearTimeout(FIND.mt); FIND.mt = setTimeout(() => findRun(FIND.q, true), 250); });          // (its own timer: typing is never undone)
+    FIND.mo.observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open']});
   }
   FIND.open = true;
   const m = $('main'); if (m) bar.style.right = Math.max(16, innerWidth - m.getBoundingClientRect().right + 16) + 'px';          // over the page, not the assistant beside it
   const q = $('#find-q', bar); q.focus(); q.select();
   if (q.value.trim()) findRun(q.value);
+}
+// what a field shows: the entry chosen, the text typed -- read on the page like any other word (never a password's)
+function findField(el) {
+  if (!/^(SELECT|INPUT|TEXTAREA)$/.test(el.tagName) || !el.getClientRects().length || (el.checkVisibility && !el.checkVisibility({visibilityProperty: true, opacityProperty: true}))) return '';
+  if (el.tagName === 'SELECT') return [...el.selectedOptions].map(o => o.label).join(' ');
+  return el.tagName === 'INPUT' && !/^(text|search|number|tel|email|url)$/.test(el.type) ? '' : el.value;
 }
 function findRun(q, keep) {
   const was = FIND.i;
@@ -1847,13 +1853,19 @@ function findRun(q, keep) {
   const same = s => s.toLowerCase().replace(/−/g, '-');          // (a minus: typed with the hyphen, shown as "−" -- one letter each)
   const needle = same(q.trim()), bar = $('#find');
   if (needle) {
-    const skip = /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|OPTION|SELECT)$/;
-    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {acceptNode: n => {
+    const skip = /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|OPTION|OPTGROUP|SELECT)$/;
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {acceptNode: n => {
+      if (n.nodeType === 1) return !(bar && bar.contains(n)) && findField(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
       const p = n.parentElement;
-      if (!p || skip.test(p.tagName) || (bar && bar.contains(p)) || !n.data.trim() || !p.getClientRects().length) return NodeFilter.FILTER_REJECT;
+      if (!p || skip.test(p.tagName) || (bar && bar.contains(p)) || !n.data.trim() || !p.getClientRects().length
+        || (p.checkVisibility && !p.checkVisibility({visibilityProperty: true, opacityProperty: true}))) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     }});
     for (let n = walk.nextNode(); n && FIND.hits.length < 2000; n = walk.nextNode()) {
+      if (n.nodeType === 1) {          // (what a field shows: the field is the hit, once)
+        if (same(findField(n)).includes(needle)) { const r = document.createRange(); r.selectNode(n); r.field = n; FIND.hits.push(r); }
+        continue;
+      }
       const hay = same(n.data);
       if (hay.length !== n.data.length) continue;          // (a letter whose small form is longer: no exact place)
       for (let k = hay.indexOf(needle); k >= 0 && FIND.hits.length < 2000; k = hay.indexOf(needle, k + needle.length)) {
@@ -1861,35 +1873,59 @@ function findRun(q, keep) {
       }
     }
   }
+  const on = r => findAt(r).closest('#main, #drawer') ? 0 : 1; FIND.hits = [0, 1].flatMap(k => FIND.hits.filter(r => on(r) === k));          // (what the page itself shows first, then the sidebar beside it)
   if (keep && FIND.hits.length) { FIND.i = Math.min(Math.max(was, 0), FIND.hits.length - 1); findPaint(); }
   else if (FIND.hits.length) findStep(1);
   else findPaint();
   keysShow();
 }
+const findAt = r => r.field || (r.startContainer.nodeType === 3 ? r.startContainer.parentElement : r.startContainer);          // the element a hit stands in
 function findPaint() {
   const n = $('#find-n');
   if (n) n.textContent = !FIND.q.trim() ? '' : FIND.hits.length ? t('find_n', FIND.i + 1, FIND.hits.length) : t('find_keine');
   const bar = $('#find'); if (bar) bar.classList.toggle('none', !!FIND.q.trim() && !FIND.hits.length);
   findMarks();
 }
-// the marks: the same two highlights, emptied and filled anew -- replaced or removed, WebKit kept painting the old ones
+// the marks: boxes of Kontor's own over what is found, drawn from where it stands now -- not the browser's own marks
+// (CSS highlights): Safari's engine leaves them out in parts of a page (text in a flexible line, text that cannot be selected,
+// WebKit 307455 and 278455): counted, and nothing yellow to be seen. Scrolled, moved, folded: drawn anew with the next frame
 function findMarks() {
-  try {
-    if (!window.Highlight || !CSS.highlights) return;
-    if (!FIND.hl) { FIND.hl = new Highlight(); FIND.hn = new Highlight(); }
-    CSS.highlights.set('kontor-find', FIND.hl); CSS.highlights.set('kontor-find-now', FIND.hn);
-    FIND.hl.clear(); FIND.hn.clear();
-    if (!FIND.open) return;
-    FIND.hits.forEach(r => FIND.hl.add(r));
-    if (FIND.hits[FIND.i]) FIND.hn.add(FIND.hits[FIND.i]);
-  } catch (e) {}
+  let box = $('#find-marks');
+  if (!FIND.open || !FIND.hits.length) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement('div'); box.id = 'find-marks'; box.setAttribute('aria-hidden', 'true'); document.body.appendChild(box); }
+  const out = [], bar = $('#find'), clips = new Map();
+  // what of a place its frames leave to be seen (a list that scrolls, a card cut off): the part of the window it can be drawn in
+  const clip = el => {
+    if (!el || el === document.documentElement) return [0, 0, innerWidth, innerHeight];
+    if (clips.has(el)) return clips.get(el);
+    const g = getComputedStyle(el); let c = g.position === 'fixed' ? [0, 0, innerWidth, innerHeight] : clip(el.parentElement);
+    if (el !== document.body && !(el instanceof SVGElement) && (g.overflowX !== 'visible' || g.overflowY !== 'visible') && g.display !== 'inline') {
+      const b = el.getBoundingClientRect(); c = [Math.max(c[0], b.left), Math.max(c[1], b.top), Math.min(c[2], b.right), Math.min(c[3], b.bottom)];
+    }
+    clips.set(el, c); return c;
+  };
+  FIND.hits.forEach((r, i) => {
+    const p = findAt(r); if (!p || !p.isConnected || r.collapsed) return;          // (drawn anew: found again in a moment)
+    for (const b of r.getClientRects()) {
+      if (b.bottom <= 0 || b.top >= innerHeight || b.right <= 0 || b.left >= innerWidth || !b.width) continue;
+      const c = clip(p), x0 = Math.max(b.left, c[0]), y0 = Math.max(b.top, c[1]), x1 = Math.min(b.right, c[2]), y1 = Math.min(b.bottom, c[3]);
+      if (x1 - x0 < 1 || y1 - y0 < 1) continue;
+      const at = document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2);          // (under a heading that stays, a window over the page: not to be seen there)
+      if (at && at !== p && !p.contains(at) && !at.contains(p) && !(bar && bar.contains(at)) && getComputedStyle(p).pointerEvents !== 'none') continue;
+      out.push(`<i class="${r.field ? 'f' : ''}${i === FIND.i ? ' now' : ''}" style="left:${x0.toFixed(1)}px;top:${y0.toFixed(1)}px;width:${(x1 - x0).toFixed(1)}px;height:${(y1 - y0).toFixed(1)}px"></i>`);
+    }
+  });
+  const html = out.join(''); if (box.__html !== html) { box.innerHTML = html; box.__html = html; }
 }
+function findSoon() { if (FIND.open && !FIND.fr) FIND.fr = requestAnimationFrame(() => { FIND.fr = 0; findMarks(); }); }
+for (const e of ['scroll', 'resize', 'transitionend', 'toggle', 'load']) window.addEventListener(e, findSoon, {capture: true, passive: true});
+window.addEventListener('change', e => { if (FIND.open && !(e.target.closest && e.target.closest('#find'))) { clearTimeout(FIND.mt); FIND.mt = setTimeout(() => findRun(FIND.q, true), 250); } }, true);          // (another entry chosen: no change the page's tree tells)
 function findStep(d) {
   if (!FIND.open || !FIND.hits.length) return;
   const n = FIND.hits.length;
   FIND.i = FIND.i < 0 ? (d > 0 ? 0 : n - 1) : (FIND.i + d + n) % n;
   findPaint();
-  const el = FIND.hits[FIND.i].startContainer.parentElement;
+  const el = findAt(FIND.hits[FIND.i]);
   if (el) el.scrollIntoView({block: 'center', inline: 'nearest'});
 }
 

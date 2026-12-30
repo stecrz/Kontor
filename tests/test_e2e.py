@@ -15711,18 +15711,38 @@ class KeysFindBrowserTest(unittest.TestCase):
                 if n > 1:
                     pg3.press("#find-q", "Enter"); until(pg3, "FIND.i === 1")
                     pg3.evaluate("kontorCmd('findPrev')"); until(pg3, "FIND.i === 0")
-                self.assertTrue(pg3.evaluate("!window.Highlight || (CSS.highlights.get('kontor-find').size === %d && CSS.highlights.get('kontor-find-now').size === 1)" % n))
+                self.assertTrue(pg3.evaluate("FIND.hits.length === %d && document.querySelectorAll('#find-marks i.now').length === 1" % n))
                 self.assertTrue(pg3.evaluate("window.__shell.filter(m => m.commands).pop().commands.find(c => c.id === 'findNext').on"))
                 pg3.fill("#find-q", "zzzz-nirgends"); until(pg3, "document.querySelector('#find').classList.contains('none')")
                 self.assertEqual(pg3.inner_text("#find-n"), "Nicht gefunden")
-                pg3.fill("#find-q", ""); until(pg3, "!window.Highlight || CSS.highlights.get('kontor-find').size === 0")          # the text gone: the marks too
+                pg3.fill("#find-q", ""); until(pg3, "!document.querySelector('#find-marks i')")          # the text gone: the marks too
                 pg3.fill("#find-q", word); until(pg3, "FIND.hits.length > 0")
                 pg3.press("#find-q", "Escape"); until(pg3, "!document.querySelector('#find')")
-                self.assertTrue(pg3.evaluate("!window.Highlight || [...CSS.highlights.values()].every(h => h.size === 0)"))          # closed: nothing marked
+                self.assertTrue(pg3.evaluate("!document.querySelector('#find-marks')"))          # closed: nothing marked
                 # ⌘F again closes it, so does a click anywhere else -- a click in the bar does not
                 pg3.evaluate("kontorCmd('find')"); pg3.wait_for_selector("#find"); pg3.evaluate("kontorCmd('find')"); until(pg3, "!document.querySelector('#find') && !FIND.open")
                 pg3.evaluate("kontorCmd('find')"); pg3.wait_for_selector("#find"); pg3.click("#find-n"); self.assertTrue(pg3.evaluate("FIND.open"))
                 pg3.click("#main"); until(pg3, "!document.querySelector('#find') && !FIND.open")
+                # what a field shows is found and marked like any word: the entry chosen (Konten & Regeln → Konten: the position of an
+                # account), once per field, another one as soon as it is chosen; the page's own hits come before the sidebar's; nothing
+                # is searched again while nothing changes; the marks go with the page when it scrolls
+                pg3.evaluate("go('#accounts/accounts')"); until(pg3, "document.querySelectorAll('.acct-table select.k-rolle').length > 5 && !document.querySelector('#main .loading')")
+                pg3.evaluate("kontorCmd('find')"); pg3.wait_for_selector("#find")
+                pg3.fill("#find-q", "Verbindlichkeiten (Vor"); until(pg3, "FIND.hits.length > 1 && FIND.hits.every(r => r.field && r.field.matches('select'))")
+                fields = "[...document.querySelectorAll('.acct-table select.k-rolle')].filter(s => s.selectedOptions[0].label.includes('Verbindlichkeiten (Vor'))"
+                self.assertEqual(pg3.evaluate("(f => [f.length > 1, FIND.hits.length - f.length, f.every((x, i) => FIND.hits[i].field === x)])(%s)" % fields), [True, 0, True])
+                box = "(() => { const m = document.querySelector('#find-marks i.now'), f = FIND.hits[FIND.i].field; if (!m) return null; const a = m.getBoundingClientRect(), b = f.getBoundingClientRect(); return Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.right - b.right), Math.abs(a.bottom - b.bottom)); })()"
+                until(pg3, "(d => d !== null && d < 1)(%s)" % box)
+                pg3.evaluate("scrollBy(0, -60)"); until(pg3, "(d => d !== null && d < 1)(%s)" % box)
+                n = pg3.evaluate("FIND.hits.length")
+                pg3.evaluate("(f => { f.selectedIndex = [...f.options].findIndex(o => !o.label.includes('Verbindlichkeiten') && !o.disabled); f.dispatchEvent(new Event('change', {bubbles: true})); })(%s[0])" % fields)
+                until(pg3, "FIND.hits.length === %d" % (n - 1))
+                pg3.fill("#find-q", "konto"); until(pg3, "FIND.q === 'konto' && FIND.hits.length > 3")
+                # (the search answers a moment after the typing: q set at the key, the hits with the timer)
+                until(pg3, "FIND.hits.some(r => !r.field && r.toString().toLowerCase() === 'konto')")
+                self.assertTrue(pg3.evaluate("!!findAt(FIND.hits[0]).closest('#main') && !findAt(FIND.hits[FIND.hits.length - 1]).closest('#main')"))
+                pg3.wait_for_timeout(700); pg3.evaluate("window.__hits = FIND.hits"); pg3.wait_for_timeout(900); self.assertTrue(pg3.evaluate("window.__hits === FIND.hits"))
+                pg3.reload(); pg3.wait_for_selector("#shell:not(.hidden)", timeout=30000); until(pg3, "!!S.DATA && !document.querySelector('#main .loading')")          # (the entry chosen above: not kept)
                 # on the help page Find is the help's own search, also in the app
                 pg3.evaluate("kontorCmd('find')"); pg3.wait_for_selector("#find"); pg3.press("#find-q", "Escape")
                 pg3.evaluate("location.replace('#help')"); pg3.wait_for_selector("#help-q")
@@ -21889,7 +21909,7 @@ class LockEmptiesTest(unittest.TestCase):
                   "cfHeatMode", "steuerJahr", "vonJahr", "logMin", "bchBtn", "bchLen", "bchLink", "bchModus", "bchPlan", "bchRange", "bchYr", "lcLen", "lcModus", "lcOrder", "lcPos", "lcPosModes",
                   "lcRange", "lcSel", "lcYr", "bilW", "blocks", "posOpen", "depOpen", "mrgOpen"],
             "AS": ["open", "prev", "effort", "save", "gen", "cw", "taW", "ptr", "loadVis", "openSeq"],
-            "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "hl", "hn"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"], "UC": ["ro"], "UMSC": ["ro"],
+            "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "fr"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"], "UC": ["ro"], "UMSC": ["ro"],
             "SEEK": ["run"],          # (the quick search: its count of jumps, so that one on its way ends)
             "NAV": ["n", "run"]}          # (back and forward: the steps go -- they hold filters --, the ids stay unique)
     KEEP["PLO"] = ["ro"]          # (the outlook of the planning)

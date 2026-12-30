@@ -1157,6 +1157,40 @@ class PaidForYou(Notations):
                 self.check(case)
 
 
+class CostsOfOneBesideAnother(unittest.TestCase):
+    """What buying one investment cost, and the costs somebody paid for another added to that one's worth, of the same amount within
+    days: each counts where its category puts it -- whatever holds the worth, a participation or a property, under any category
+    (13364268, a night: the notary's bill of the property counted at the participation as well)."""
+
+    def test_each_its_own(self):
+        account = {"gbet": "Beteiligung Beta", "ghaus": "Haus GbR"}
+        for first, second in (("investments", "real_estate"), ("investments", "investments"), ("real_estate", "investments"), ("real_estate", "real_estate")):
+            for payer in ("kk", "kap"):
+                for gap in (0, 2):
+                    for tree in (False, True):
+                        cats = [("Alpha\\Kaufnebenkosten", "Bahnweg\\Kaufnebenkosten") if tree else ("Topf 1", "Topf 2")][0]
+                        home = lambda kind, n, name, own, cat: dict({"id": "x%d" % n, "name": name, "area": "m"}, **(
+                            {"category": name if tree else "%s eigen" % name, "categories": [cat], "property_account": account[own]} if kind == "real_estate"
+                            else {"kind": "participation", "accounts": [account[own]], "loans": [], "categories": [name if tree else cat]}))
+                        homes = {"real_estate": [], "investments": []}
+                        homes[first].append(home(first, 1, "Alpha", "gbet", cats[0])); homes[second].append(home(second, 2, "Bahnweg", "ghaus", cats[1]))
+                        day = date(2025, 2, 26)
+                        txs = [(1, "kk", date(2025, 1, 5), 900000.0, {"cat": "Gesellschafter\\Einlagen"}),
+                               (2, "kk", day, -4886.65, {"cat": cats[1], "name": "Notarin Beispiel", "purpose": "Kaufvertrag"}),
+                               (3, payer, day + timedelta(days=gap), -4886.65, {"cat": cats[0], "name": "Kanzlei Muster", "purpose": "Beratung Kauf"}),
+                               (4, "gbet", day + timedelta(days=gap), 4886.65, {"cat": "Wertanpassung"})]
+                        with self.subTest(first=first, second=second, payer=payer, gap=gap, tree=tree), mock.patch.dict(C.ACCOUNTS, MORE):
+                            led, roles = C.make_ledger(txs), {k: v[2] for k, v in C.ACCOUNTS.items()}
+                            config = core.merged_config(dict({"balance": {"roles": {C.ACCOUNTS[k][0]: r for k, r in roles.items()}}, "areas": C.LegalForms.areas("asset_partnership"),
+                                                               "cashflow": {} if tree else {"positions": {c: "purchase_costs" for c in cats}}}, **homes))
+                            areas = core.bereiche_for(led, config)
+                            dss = {str(b["id"]): report.build_dataset(led, config, {}, TODAY, b, roles) for b in areas}
+                            overview = tax.build_tax(led, config, TODAY, areas, roles, registers={})
+                            got = {i["name"]: round(sum(i["lines"][k]["total"] for k in ("price", "purchase_costs")), 2) for i in investments.build(led, config, dss, areas, roles, overview)
+                                   if i["name"] in ("Alpha", "Bahnweg")}
+                            self.assertEqual(got, {"Alpha": -4886.65, "Bahnweg": -4886.65})
+
+
 class OutOfAProperty(unittest.TestCase):
     """What leaves a property's own account -- its price sold for, or moved on -- is never a price paid for it, whichever account holds it
     next: the register counted a sale paid out to a partner as building work of that amount."""
