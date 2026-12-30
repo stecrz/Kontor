@@ -90,6 +90,18 @@ def stored(pg, check, seconds=15.0):
         pg.wait_for_timeout(50)
 
 
+def synced(app, *args, seconds=60.0, **kw):
+    """app.do_run beside an open page: the page starts syncs of its own (opened, saved), and one asked for meanwhile is refused
+    ("already_running") -- then once more as soon as that one is through, so that what the test just changed is read
+    (tests of 3.18.478: refused, the category added in MoneyMoney was not there)."""
+    t0 = time.time()
+    while True:
+        res = app.do_run(*args, **kw)
+        if (res or {}).get("status") != "already_running" or time.time() - t0 > seconds:
+            return res
+        time.sleep(0.05)
+
+
 def quiet(pg, seconds=60.0):
     """Waits until the page has nothing on its way from the service (every request answered, the page drawn from it) and no
     report is being rebuilt -- e.g. before typing into a page the next reload would draw anew."""
@@ -2039,7 +2051,7 @@ class AppTests(_AppBase):
         """The status says what a run does; the report is built afterwards in the background (the bookings are there at once)."""
         self.login()
         code, st = self.call("/api/status"); self.assertIn("step", st["service"]); self.assertIsNone(st["service"]["step"])
-        res = self.app.do_run(False, True)
+        res = synced(self.app, False, True)
         self.assertEqual(res["status"], "ok"); self.assertIsNone(self.app.run_step)
         self.wait_report()
         self.assertTrue(self.app.dataset().get("areas"))
@@ -2059,7 +2071,7 @@ class AppTests(_AppBase):
         """The approval list for your selection, from the last state read (nothing written); dropping one plans the rest again."""
         self.login()
         self.app.config["dry_run"] = True
-        self.app.do_run(True, True)
+        synced(self.app, True, True)
         props = self.store.load("state.json")["last_run"]["proposals"]
         # the status (asked every second while a sync runs) carries only their number -- the bookings come with /api/runs
         st = self.call("/api/status")[1]
@@ -2103,7 +2115,7 @@ class AppTests(_AppBase):
         for c in self.app.config["companies"]:
             c.update(retroactive_from="2026-09-01", cycle="monthly")
         self.app.save_config(self.app.config)
-        self.app.do_run(True, True)                                       # MoneyMoney read, nothing written (approval)
+        synced(self.app, True, True)                                       # MoneyMoney read, nothing written (approval)
         area, other = (c["area"] for c in self.app.config["companies"])
         bet = F.uid("priv.bet.ga")
         company = {a.uuid for a in self.app.ledger.descendants(F.uid("ga"))}
@@ -2135,7 +2147,7 @@ class AppTests(_AppBase):
         self.app.config["companies"][0]["review"] = True
         rows = self.store.load("state.json")["last_run"]["proposals"]
         t0 = self.app.last_run_at
-        self.app.do_run(False, True, approve={x["key"]: {"shown": x["amount"]} for x in rows if x["account_id"] in company})
+        synced(self.app, False, True, approve={x["key"]: {"shown": x["amount"]} for x in rows if x["account_id"] in company})
         self.assertNotEqual(self.app.last_run_at, t0)
         self.assertTrue(adds()); self.assertFalse({w[1] for w in adds()} - company)          # (approved under Auto-Buchungen)
         before = len(adds())
@@ -2181,7 +2193,7 @@ class AppTests(_AppBase):
         self.login()
         self.app.config["dry_run"] = True
         self.app.config["companies"][0].update(retroactive_from="2026-03-01", cycle="monthly", threshold=3000)
-        self.app.do_run(True, True)
+        synced(self.app, True, True)
         props = self.store.load("state.json")["last_run"]["proposals"]
         held = next(p["key"] for p in props if "#kontor-wert-20260831-" in p["key"])
         code, r = self.call("/api/bookings/plan", {"hold": [held], "changes": {}})
@@ -2223,7 +2235,7 @@ class AppTests(_AppBase):
         """"Aktualisieren" under Auto bookings: only the accounts the rules read or book are read again, the approval list
         planned again; nothing is written, and the next sync still sees what changed in MoneyMoney."""
         self.login()
-        self.app.do_run(False, True)                                        # all booked
+        synced(self.app, False, True)                                        # all booked
         self.app.config["dry_run"] = True
         fp = self.store.load("state.json")["fingerprint"]
         txs = MockBridge.state["txs"]; wert = next(t for t in txs if "#kontor-wert-" in (t.get("purpose") or ""))
@@ -2255,7 +2267,7 @@ class AppTests(_AppBase):
         self.login(); self.run_and_wait()
         self.assertFalse(self.app.full_read_due())   # own bookings need no full read: the ledger keeps them until the next one
         led, t0 = self.app.ledger, self.app.ledger_time
-        self.app.do_run(True, False)                 # after own bookings: a quick read is enough
+        synced(self.app, True, False)                 # after own bookings: a quick read is enough
         led = self.app.ledger
         self.assertFalse(self.app.full_read_due()); self.assertTrue(led.incremental)
         # the accounts of the rules are read in full at every quick read: the bookings written back to January are there as
@@ -2263,20 +2275,20 @@ class AppTests(_AppBase):
         jan = [t for t in led.txs if "#kontor-zins-2026-01" in t.purpose]
         self.assertEqual(len(jan), 1); self.assertGreater(jan[0].id, 0)
         self.assertIn(F.uid("ga.vd"), set(MockBridge.reads)); self.assertNotIn(F.uid("priv.giro"), set(MockBridge.reads))
-        again = self.app.do_run(True, True); self.assertEqual(again["proposals"], []); self.assertTrue(self.app.ledger.incremental)
+        again = synced(self.app, True, True); self.assertEqual(again["proposals"], []); self.assertTrue(self.app.ledger.incremental)
         led = self.app.ledger
         time.sleep(0.01)
-        self.assertEqual(self.app.do_run(None, False)["status"], "unchanged")
+        self.assertEqual(synced(self.app, None, False)["status"], "unchanged")
         self.assertIs(self.app.ledger, led); self.assertGreater(self.app.ledger_time, t0)
         self.app.refresh_ledger(); self.assertIs(self.app.ledger, led)
         # Bankabruf ohne neue Daten: keine Neuberechnung, aber die Abrufzeit ist aktuell
         giro = next(a for a in MockBridge.state["accounts"] if a["uuid"] == F.uid("priv.giro"))
         vorher = led.accounts[F.uid("priv.giro")].refresh
         giro["refreshTimestamp"] = F._dt(date(2026, 11, 3))
-        self.assertEqual(self.app.do_run(None, False)["status"], "unchanged")
+        self.assertEqual(synced(self.app, None, False)["status"], "unchanged")
         self.assertIs(self.app.ledger, led); self.assertNotEqual(led.accounts[F.uid("priv.giro")].refresh, vorher)
         MockBridge.state["accounts"][-1]["name"] += " neu"     # Kontoname geaendert -> neuer Stand
-        self.assertNotEqual(self.app.do_run(None, False)["status"], "unchanged")
+        self.assertNotEqual(synced(self.app, None, False)["status"], "unchanged")
         self.assertIsNot(self.app.ledger, led)
 
     def test_two_windows_keep_each_others_settings(self):
@@ -2551,7 +2563,7 @@ class AppTests(_AppBase):
                                     F.tx("priv.giro", date(2026, 10, 27), -35.0, "Bauhaus", "Schrauben"),
                                     F.tx("priv.giro", date(2026, 10, 28), -900.0, "Alpha GbR", "Einlage Oktober", "", "DE02701500000000594937")]
         MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeug", 1, False, {}), ("Garten", 1, False, {})]
-        self.app.do_run(True, False, full=True)
+        synced(self.app, True, False, full=True)
         ids = [t.id for t in self.app.ledger.txs if t.name == "Bauhaus"]
         code, off = self.call("/api/categories/unassigned")
         self.assertIn("Bauhaus", [g["name"] for g in off["groups"]]); self.assertEqual(off["written"], 0)          # no switch: assigning is the release
@@ -2599,7 +2611,7 @@ class AppTests(_AppBase):
         # von unterwegs: gemerkt (zaehlt schon), beim naechsten Abgleich am Mac eingetragen
         raw["amount"] = -35.0
         MockBridge.state["txs"].append(F.tx("priv.giro", date(2026, 10, 29), -12.0, "Bauhaus", "Duebel"))
-        self.app.do_run(True, False, full=True)
+        synced(self.app, True, False, full=True)
         new_id = next(t.id for t in self.app.ledger.txs if t.name == "Bauhaus" and abs(t.amount + 12.0) < 0.01)
         orig = self.app.mm_write_allowed
         self.app.mm_write_allowed = lambda local: False
@@ -2612,18 +2624,18 @@ class AppTests(_AppBase):
             self.assertEqual((u["category"], u["source"]), ("Haushalt / Werkzeug", "waiting"))
         finally:
             self.app.mm_write_allowed = orig
-        self.app.do_run(True, False)
+        synced(self.app, True, False)
         self.assertIn(new_id, [w[1] for w in sets()]); self.assertFalse(categorize.load(self.store)["assignment"])
         # MoneyMoneys Standardkategorie zaehlt als ohne -- und laesst sich ersetzen, ohne als fremd zu gelten
         MockBridge.state["txs"].append(dict(F.tx("priv.giro", date(2026, 10, 31), -9.0, "Eisenwaren", "Nägel"), categoryPath="Unkategorisiert", category="Unkategorisiert"))
-        self.app.do_run(True, False, full=True)
+        synced(self.app, True, False, full=True)
         eid = next(t.id for t in self.app.ledger.txs if t.name == "Eisenwaren")
         self.assertIn(eid, [i for g in self.call("/api/categories/unassigned")[1]["groups"] for i in g["ids"]])
         code, r = self.call("/api/categories/assign", {"ids": [eid], "category": "Haushalt / Werkzeug", "wait": True})
         self.assertEqual((r["mm"]["written"], r["mm"]["foreign"]), (1, []))
         # Kontors Stand veraltet (leer), in MoneyMoney inzwischen "Garten": Rueckfrage zeigt "Garten", Ersetzen mit genau diesem Wert
         MockBridge.state["txs"].append(F.tx("priv.giro", date(2026, 10, 31), -4.0, "Samenhandel", "Samen"))
-        self.app.do_run(True, False, full=True)
+        synced(self.app, True, False, full=True)
         sid = next(t.id for t in self.app.ledger.txs if t.name == "Samenhandel")
         raw = next(t for t in MockBridge.state["txs"] if t["id"] == sid); raw["categoryPath"] = raw["category"] = "Haushalt\\Garten"
         code, r = self.call("/api/categories/assign", {"ids": [sid], "category": "Haushalt / Werkzeug", "wait": True})
@@ -2697,7 +2709,7 @@ class AppTests(_AppBase):
                                     F.tx("priv.giro", date(2026, 10, 25), -5.0, "Blumenladen", "Tulpen"),
                                     F.tx("priv.giro", date(2026, 10, 26), -15.0, "Holzhandel", "Bretter")]
         MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeug", 1, False, {}), ("Garten", 1, False, {}), ("Pflanzen", 1, False, {})]
-        self.app.do_run(True, False, full=True)
+        synced(self.app, True, False, full=True)
         tid = {t.name: t.id for t in self.app.ledger.txs if t.name in ("Samenhandel", "Gartenmarkt", "Eisenwaren", "Blumenladen", "Holzhandel")}
         a, b = sorted(t.id for t in self.app.ledger.txs if t.name == "Bauhaus")
         c, d, e, f = tid["Samenhandel"], tid["Gartenmarkt"], tid["Eisenwaren"], tid["Blumenladen"]
@@ -2716,7 +2728,7 @@ class AppTests(_AppBase):
         # meanwhile by hand in MoneyMoney: a the same, b, d, e and f another one; c none
         cat(a, "Haushalt\\Werkzeug"); cat(b, "Haushalt\\Garten"); cat(d, "Haushalt\\Garten"); cat(e, "Haushalt\\Garten"); cat(f, "Haushalt\\Pflanzen")
         n = len(sets())
-        self.app.do_run(True, False, full=True)
+        synced(self.app, True, False, full=True)
         self.assertEqual([w[1] for w in sets()[n:]], [c])                  # only where MoneyMoney shows none -- nothing over yours by hand
         self.assertFalse(categorize.load(self.store)["assignment"])
         code, k = self.call("/api/categories/conflicts")
@@ -2766,7 +2778,7 @@ class AppTests(_AppBase):
             kat = categorize.load(self.store)
             categorize.note_conflict(kat, d, "Haushalt / Werkzeug", "Haushalt / Garten", next(t for t in self.app.ledger.txs if t.id == d)); categorize.save(self.store, kat)
         self.assertEqual(self.call("/api/categories/conflicts")[1]["total"], 1)
-        self.app.do_run(True, False, full=True)
+        synced(self.app, True, False, full=True)
         self.assertEqual(categorize.load(self.store)["conflicts"], {})
         # set in MoneyMoney between Kontor's read and the writing (what Kontor read shows none): the fresh read finds it -- a conflict too
         g = tid["Holzhandel"]
@@ -2800,7 +2812,7 @@ class AppTests(_AppBase):
         self.login(); self.run_and_wait()
         MockBridge.state["txs"] += txs
         MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeug", 1, False, {}), ("Garten", 1, False, {})]
-        self.app.do_run(True, False, full=True)
+        synced(self.app, True, False, full=True)
         names = {t["name"] for t in txs}
         return ({t.name: t.id for t in self.app.ledger.txs if t.name in names}, {t["id"]: t for t in MockBridge.state["txs"]},
                 lambda: [w for b in MockBridge.instances for w in b.written if w[0] == "set" and w[2] is not None])
@@ -3753,7 +3765,7 @@ class AppTests(_AppBase):
             depot["balance"][0][0] += 1000; self.app.capture(); self.assertIsNotNone(self.app.mm_retry_at)
             import time as _t
             self.assertGreater(self.app.mm_retry_at, _t.time() + 20)            # erst wenn MoneyMoney fertig abgerufen hat
-            self.app.do_run(True, force=False); self.assertIsNone(self.app.mm_retry_at)   # Lauf (Testmodus) hat den Stand gelesen
+            synced(self.app, True, force=False); self.assertIsNone(self.app.mm_retry_at)   # Lauf (Testmodus) hat den Stand gelesen
             self.app.capture(); self.assertIsNone(self.app.mm_retry_at)          # -> kein zweiter Lauf hinterher
             # Mac schlief (kein Abruf seit dem letzten Lauf) -> keine Meldung
             self.app.prev_seen = dt(2026, 11, 6, 12, 0); self.app._check_gaps(accounts_from_export(MockBridge.state["accounts"]))
@@ -4514,7 +4526,7 @@ class AppTests(_AppBase):
                                                  counter_iban="DE02300209000106531065", booking_text="Lastschrift", comment="Termin im März"),
                                             bankCode="DUSSDEDDXXX", endToEndReference="NOTPROVIDED", mandateReference="MAND-0815",
                                             creditorId=creditor))
-        self.app.do_run(True, False, full=True); self.wait_report()
+        synced(self.app, True, False, full=True); self.wait_report()
         tid = next(t.id for t in self.app.ledger.txs if t.name == "Heizungsbau Kühn")
         found = lambda q: [x["id"] for x in self.call("/api/transactions?limit=5000&q=" + urllib.parse.quote(q))[1]["transactions"]]
         for q in ("heizungsbau", "1.234,50", "1234,5", "-1234,50", "1234.50 kühn", ">1000 heizung", "endewort", "lastschrift", "märz",
@@ -4557,7 +4569,7 @@ class AppTests(_AppBase):
         giro = F.uid("priv.giro")
         MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 11, 20), -19.99, "Kiosk", "Zeitung", booked=False),
                                     F.tx("priv.giro", date(2026, 11, 16), 0.01, "Bank", "Rundungsdifferenz")]
-        self.app.do_run(True, False, full=True); self.wait_report()
+        synced(self.app, True, False, full=True); self.wait_report()
         rows = lambda q: self.call("/api/transactions?limit=5000&" + q)[1]
         r = rows("account=" + giro)
         txs = r["transactions"]
@@ -4602,7 +4614,7 @@ class AppTests(_AppBase):
         MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 11, 16), -250.0, "Broker", "Übertrag"),
                                     F.tx("priv.tr", date(2026, 11, 16), 250.0, "Hausbank", "Übertrag"),
                                     F.tx("priv.tr", date(2026, 11, 20), -4.99, "Kiosk", "Zeitung", booked=False)]
-        self.app.do_run(True, False, full=True); self.wait_report()
+        synced(self.app, True, False, full=True); self.wait_report()
         rows = lambda q: self.call("/api/transactions?limit=5000&" + q)[1]
         ids = lambda q: sorted(x["id"] for x in rows(q)["transactions"])
         both = rows("account=m:%s,%s" % (giro, tr))
@@ -4645,7 +4657,7 @@ class AppTests(_AppBase):
                                     F.tx("priv.giro", date(2026, 11, 18), -40.0, "Tankstelle", "Karte"),
                                     F.tx("priv.giro", date(2026, 11, 18), 12.0, "Erstattung", "Gutschrift"),
                                     F.tx("priv.giro", date(2026, 11, 18), -3.2, "Kiosk", "Karte", booked=False)]
-        self.app.do_run(True, False, full=True); self.wait_report()
+        synced(self.app, True, False, full=True); self.wait_report()
         rows = lambda q: self.call("/api/transactions?limit=5000&" + q)[1]["transactions"]
         that = lambda xs: [(x["name"], x["booked_count"]) for x in xs if x["date"] == "2026-11-18"]
         ids = {x["name"]: x["id"] for x in rows("account=" + giro) if x["date"] == "2026-11-18"}
@@ -4683,7 +4695,7 @@ class AppTests(_AppBase):
         MockBridge.state["txs"] += [F.tx("priv.giro", date(2026, 11, 20), -19.99, "Kiosk", "Zeitung", booked=False),
                                     F.tx("priv.giro", date(2026, 11, 16), 0.01, "Bank", "Rundungsdifferenz"),
                                     F.tx("priv.tr", date(2026, 11, 16), 250.0, "Bank", "Zinsen")]
-        self.app.do_run(True, False, full=True); self.wait_report()
+        synced(self.app, True, False, full=True); self.wait_report()
         led = self.app.ledger
         curve = lambda ids, frm="", to="": self.call("/api/transactions/balance?" + urllib.parse.urlencode({"accounts": ",".join(ids), "from": frm, "to": to}))[1]
         closing = {}
@@ -4814,7 +4826,7 @@ class AppTests(_AppBase):
                  comment="Rechnung 4711\nbezahlt", booking_text="Lastschrift")
         x["valueDate"] = "2026-11-16T00:00:00"; x["endToEndReference"] = "RE-2026-4711"          # (the column Referenz, as MoneyMoney's)
         MockBridge.state["txs"] += [x, F.tx("priv.giro", date(2026, 11, 13), 10.0, "Bank", "Gutschrift")]
-        self.app.do_run(True, False, full=True); self.wait_report()
+        synced(self.app, True, False, full=True); self.wait_report()
         rows = lambda q: self.call("/api/transactions?limit=50&account=%s&%s" % (F.uid("priv.giro"), q))[1]["transactions"]
         plain, got = rows(""), rows("extra=value_date,booking_text,e2e,counter_iban,comment,purpose,secret")
         self.assertEqual([r["id"] for r in got], [r["id"] for r in plain])                          # the same rows, in the same order
@@ -5070,7 +5082,7 @@ class AppTests(_AppBase):
             MockBridge.add_transaction = real_add
             go(); self.assertEqual((len(adds()), states()), (n0 + 10, {"m": "unclear"}))
             MockBridge.state["txs"].append(F.tx(key, day, -94.0, "Handwerker", "Reparatur Dach"))
-            self.app.do_run(True, False, full=True); self.assertEqual(waiting(), [])
+            synced(self.app, True, False, full=True); self.assertEqual(waiting(), [])
             # Kontor stopped while one was sent: unclear, not sent again
             closed(mm_bridge.MoneyMoneyNotRunning); send("o", amount=-96.0); self.app.hand.start("o" * 20)
             self.assertEqual(drop("o")[1]["busy"], 1)                                # (being sent right now: not withdrawn)
@@ -5258,7 +5270,7 @@ class AppTests(_AppBase):
             # ... a sync found it before it is typed in again, also with MoneyMoney closed and after a restart: said once all the same;
             # another amount or the form itself sent again: nothing of that
             for k, amount, shut in (("n", -60.0, False), ("p", -61.0, True)):
-                direct(k, amount, silent); closed(False); self.app.do_run(True, False, full=True); self.assertEqual((states(), there(amount)), ({}, 1))
+                direct(k, amount, silent); closed(False); synced(self.app, True, False, full=True); self.assertEqual((states(), there(amount)), ({}, 1))
                 self.app.hand = hand_queue.HandQueue(self.store); closed(shut)
                 self.assertTrue(send(k, amount)[1]["ok"]); self.assertEqual(send(k.upper(), amount - 100)[0], 200)
                 code, r = send(chr(ord(k) + 1), amount); self.assertEqual((code, there(amount)), (409, 1), r); self.assertIn("doch in MoneyMoney (Handwerker)", r["error"])
@@ -5267,7 +5279,7 @@ class AppTests(_AppBase):
             typed(-52.0); self.assertTrue(direct("e", -52.0, refuses(mm_bridge.MoneyMoneyLocked))[1]["waits"])
             self.assertEqual((states(), there(-52.0)), ({"e": "waits"}, 1)); go(); self.assertEqual((states(), there(-52.0)), ({}, 2))
             typed(-53.0); self.assertTrue(direct("f", -53.0, refuses(mm_bridge.MoneyMoneyTimeout))[1]["unknown"])
-            go(); self.app.do_run(True, False, full=True); self.assertEqual((states(), there(-53.0)), ({"f": "unclear"}, 1))
+            go(); synced(self.app, True, False, full=True); self.assertEqual((states(), there(-53.0)), ({"f": "unclear"}, 1))
             # the day not read right before: nothing is sent, the same form may come again
             why["read"] = mm_bridge.MoneyMoneyTimeout; closed(False); self.assertEqual((send("g", -54.0)[0], there(-54.0)), (503, 0))
             why["read"] = None; self.assertEqual((send("g", -54.0)[1]["ok"], there(-54.0)), (True, 1))
@@ -5276,7 +5288,7 @@ class AppTests(_AppBase):
                 direct(k, -55.0, refuses(mm_bridge.MoneyMoneyTimeout))
             typed(-55.0)
             for _ in range(3):
-                self.app.do_run(True, False, full=True)
+                synced(self.app, True, False, full=True)
                 self.assertEqual(states(), {"f": "unclear", "i": "unclear"})
             # a data folder brought back, and a sync settles an unclear one before anybody asks for what waits: still not booked again
             closed(); send("j", -56.0); self.assertTrue(self.app.hand.start("j" * 20)); self.app.hand.mark("j" * 20, hand_queue.UNCLEAR); send("k", -57.0)
@@ -5288,7 +5300,7 @@ class AppTests(_AppBase):
             for f in files:
                 os.replace(f + ".old", f)
             self.app.hand = hand_queue.HandQueue(self.store); self.app.by_hand = {}
-            self.app.do_run(True, False, full=True); go()
+            synced(self.app, True, False, full=True); go()
             self.assertEqual((there(-56.0), there(-57.0), states()), (1, 0, {"f": "unclear", "i": "unclear", "k": "unclear"}))
             # a damaged file holds up no new key (it is set aside once it is read for the page)
             path = self.store.path(hand_queue.FILE)
@@ -10497,7 +10509,7 @@ class FeatureTests(_AppBase):
         for u in online:
             accs[u]["refreshTimestamp"] = new + timedelta(hours=1)
         time.sleep(0.01)
-        res = self.app.do_run(None, True); self.assertEqual(res.get("status"), "ok", res)
+        res = synced(self.app, None, True); self.assertEqual(res.get("status"), "ok", res)
         b2 = self.app.bankabruf()["newest"]; self.assertGreater(b2, b1)
         time.sleep(0.3); self.assertEqual(self.store.stamp("moneymoney-ledger.bin"), stamp)
         app2 = restarted()
@@ -13138,7 +13150,7 @@ class CompanyValueBrowserTest(unittest.TestCase):
                 self.assertIn("Umsätze ansehen", pg.inner_text("#drawer"))
                 # (assigned meanwhile)
                 next(t for t in MockBridge.state["txs"] if t["id"] == loose["id"]).update(category="Hausgeld", categoryPath="Vermietung\\Parkweg\\Hausgeld")
-                pg.click("#drawer .close"); app.do_run(True, True)
+                pg.click("#drawer .close"); synced(app, True, True)
                 pg.click(card + ".fw-add[data-add=adjustments]")
                 pg.fill(card + ".a-reason", "Übliches Geschäftsführergehalt"); pg.fill(card + ".a-amount", "−12.000"); pg.select_option(card + ".a-per", "year")
                 pg.fill(card + ".a-from", "2025-01")
@@ -13182,7 +13194,7 @@ class CompanyValueBrowserTest(unittest.TestCase):
                 pg.goto("http://127.0.0.1:%d/#log" % port); pg.goto("http://127.0.0.1:%d/#accounts/rules" % port); pg.wait_for_selector(".co-card .fw-open", state="attached")
                 self.assertEqual((pg.input_value(card + ".fw-x"), pg.input_value(card + ".a-amount"), pg.is_disabled("#save-rules")), ("14; 2026-07-01: 15,5", "\u221212.000", True))
                 # booked: only the difference, with how the value came about in its text
-                app.do_run(False, True)
+                synced(app, False, True)
                 mine = [t for t in MockBridge.state["txs"] if t["accountUuid"] == F.uid("priv.bet.ga") and "#kontor-wert" in t["purpose"]]
                 bal = next(a for a in MockBridge.state["accounts"] if a["uuid"] == F.uid("priv.bet.ga"))["balance"][0][0]
                 self.assertAlmostEqual(bal, round(value * 0.4, 2), 2)
@@ -13745,7 +13757,7 @@ class WhereACategoryLiesBrowserTest(unittest.TestCase):
         self.assertEqual(pg.text_content("#rules-state").strip() != "", True)
         # another "Zinsen" in MoneyMoney, read by a sync; the same page saves again
         MockBridge.extra_cats = MockBridge.extra_cats[:6] + [("Zinsen", 3, False, {"uuid": F.uid("cat:new:Zinsen")})] + MockBridge.extra_cats[6:]
-        self.app.do_run(False, True)
+        synced(self.app, False, True)
         self.assertEqual(mm_categories.meant(cats(), "Zinsen"), (None, 2))
         pg.fill("#loans .item .f-name", "Darlehen Zwei"); pg.click("#save-rules")
         stored(pg, lambda: self.store.load("config.json")["loans"][0]["name"] == "Darlehen Zwei")
@@ -13770,7 +13782,7 @@ class WhereACategoryLiesBrowserTest(unittest.TestCase):
         # is, with its id -- the service reads the very one (before: its neighbour's text, the id dropped)
         odd_id = F.uid("cat:odd")
         MockBridge.extra_cats = MockBridge.extra_cats + [("Omegakosten\ufeff", 3, False, {"uuid": odd_id})]
-        self.app.do_run(False, True)
+        synced(self.app, False, True)
         odd = next(c["path"] for c in cats() if c["uuid"] == odd_id)
         self.assertTrue(odd.endswith("\\Omegakosten\ufeff") and any(c["path"] == odd[:-1] for c in cats()), odd)
         pg.evaluate("location.hash = '#overview'"); quiet(pg)
@@ -13858,7 +13870,7 @@ class WhereACategoryLiesBrowserTest(unittest.TestCase):
         was_a, was_b = uid(a_cost), uid("Muster GbR\\Objekt B\\Ausgaben\\Omegakosten")
         to = {uid("Muster GbR\\Objekt A"): "Haus Eins", was_a: "Sigmakosten", uid("Muster GbR\\Objekt B"): "Objekt A"}
         MockBridge.extra_cats = [(to.get(x["uuid"], n), d, g, x) for n, d, g, x in MockBridge.extra_cats]
-        self.app.do_run(False, True)
+        synced(self.app, False, True)
         new_cost = "Muster GbR\\Haus Eins\\Ausgaben\\Sigmakosten"
         self.assertEqual((rule()["category_interest"], kept("category_interest"), uid(new_cost)), (new_cost, was_a, was_a))
         self.assertEqual(uid(a_cost), was_b)                      # (what the rule held as text names the other property's by now)
@@ -13870,7 +13882,7 @@ class WhereACategoryLiesBrowserTest(unittest.TestCase):
         pg2 = ctx.new_page(); pg2.goto("http://127.0.0.1:%d/#accounts/rules" % self.port); wait_shell(pg2); pg2.wait_for_selector("#save-rules", state="attached"); quiet(pg2)
         to2 = {was_a: "Taukosten"}
         MockBridge.extra_cats = [(to2.get(x["uuid"], n), d, g, x) for n, d, g, x in MockBridge.extra_cats]
-        self.app.do_run(False, True)
+        synced(self.app, False, True)
         newer = "Muster GbR\\Haus Eins\\Ausgaben\\Taukosten"
         self.assertEqual((rule()["category_interest"], kept("category_interest")), (newer, was_a))
         pg2.evaluate("document.querySelector('#loans .item').open = true")
@@ -14313,12 +14325,12 @@ class BookedWhileLookedAt(unittest.TestCase):
                 errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
                 pg.goto("http://127.0.0.1:%d/" % port)
                 pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn"); wait_shell(pg)
-                app.do_run(False, True)          # nothing new: checked, nothing booked
+                synced(app, False, True)          # nothing new: checked, nothing booked
                 pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector(".mode-chip.auto"); quiet(pg)
                 self.assertNotIn("gebucht", pg.evaluate(head)); made = pg.evaluate("document.querySelectorAll('.bk-made tbody tr').length"); self.assertGreater(made, 0)
                 # a sync books while its report is still being calculated: shown at the next look, which comes by itself (every 10 s here)
                 with mock.patch.object(app, "_rebuild_now", later):
-                    paid(3, 777.0); res = app.do_run(False, True)
+                    paid(3, 777.0); res = synced(app, False, True)
                     self.assertEqual((res["status"], store.load("state.json")["last_run"]["written"] > 0), ("ok", True), res)
                     until(pg, head + ".includes('gebucht')", 20)
                     self.assertTrue(app.bericht_status()["running"])
@@ -14330,12 +14342,12 @@ class BookedWhileLookedAt(unittest.TestCase):
                     gate.set(); quiet(pg)
                 # the side panel open, then a field typed in: put off, not lost
                 pg.evaluate("id => openDrawer(id)", next(t.id for t in app.ledger.txs if t.id > 0)); pg.wait_for_selector("#drawer.open")
-                paid(2, 888.0); app.do_run(False, True); quiet(pg)
+                paid(2, 888.0); synced(app, False, True); quiet(pg)
                 self.assertNotIn("888,00", pg.inner_text("#main")); self.assertTrue(pg.evaluate("BER.redraw"))
                 pg.evaluate("closeDrawer()"); pg.evaluate("pollStatus()"); until(pg, "document.querySelector('#main').textContent.includes('888,00')")
                 self.assertFalse(pg.evaluate("BER.redraw"))
                 pg.evaluate("""() => { const i = document.createElement('input'); i.type = 'number'; i.id = 'typed-here'; document.querySelector('#main').appendChild(i); i.focus(); }""")
-                pg.keyboard.type("12"); paid(1, 999.0); app.do_run(False, True); quiet(pg)
+                pg.keyboard.type("12"); paid(1, 999.0); synced(app, False, True); quiet(pg)
                 self.assertEqual(pg.evaluate("(document.querySelector('#typed-here') || {}).value"), "12"); self.assertNotIn("999,00", pg.inner_text("#main"))
                 pg.keyboard.press("Tab"); pg.evaluate("pollStatus()"); until(pg, "document.querySelector('#main').textContent.includes('999,00')")
                 self.assertEqual(errors, [])
@@ -17160,7 +17172,7 @@ class PlanningBrowserTest(unittest.TestCase):
                 one = pg.evaluate("(d => [d.months[0], d.ist, d.cash[0], d.now.cash, Number.isFinite(d.now.at)])(ploData(Object.assign({}, B(), {months: [B().actual_until]})))")
                 self.assertEqual(one, [cur, 1, end, now, True])
                 # the payments come in: the column follows by itself, the end of the month and all after it stay
-                booked(True); app.do_run(False, True); app.rebuild_report(wait=True, grund="Zahlungen"); pg.evaluate("loadAll().then(() => route())")
+                booked(True); synced(app, False, True); app.rebuild_report(wait=True, grund="Zahlungen"); pg.evaluate("loadAll().then(() => route())")
                 until(pg, "B().cashflow.sums['%s'].bank !== %r" % (cur, now))
                 self.assertEqual((num(pg.inner_text(td(row, cur))), num(pg.inner_text(td(row, run)))), (-320.0, -320.0))
                 self.assertIn("gebucht: −320,00 · noch offen: 0,00", pg.get_attribute(td(row, run), "data-tip"))
@@ -18664,7 +18676,7 @@ class PageLogicBrowserTest(unittest.TestCase):
                 self.assertEqual((len(app.letters_issued()), files()), (2, [e["file"]]))
                 # paid: gone by itself, from the card and from Offen
                 add(date(2026, 11, 4), 550.0, payer, "Rest Oktober")
-                app.do_run(False, True)
+                synced(app, False, True)
                 until(pg, "loadAll().then(() => %s === null)" % state, seconds=30)
                 pg.goto(url + "#overview"); pg.wait_for_selector("#main", timeout=10000)
                 self.assertNotIn("Erika Beispiel", pg.inner_text("#main"))
@@ -24331,7 +24343,7 @@ class CategoryRulesBrowserTest(unittest.TestCase):
                 # off: a new booking is not entered -- shown is what it would enter once it is on again; held, it does; then away
                 pg.click(".kr-off"); pg.wait_for_selector(".kr.off .kr-on"); self.assertFalse(category_rules.listed(service.categorize.load(store))[0]["on"])
                 new = F.tx("priv.giro", TODAY, -33.5, "Baumarkt", "Farbe", ""); MockBridge.state["txs"].append(new)
-                app.do_run(False, True); settle()
+                synced(app, False, True); settle()
                 pg.evaluate("loadAll().then(() => route())"); pg.wait_for_selector(".kr.off .kr-more"); pg.click(".kr .kr-more")
                 pg.wait_for_selector(".kr .kz-tx tbody tr"); self.assertEqual((len(pg.query_selector_all(".kr .kz-tx tbody tr")), shown()[new["id"]]), (1, ""))
                 pg.click(".kr-on", delay=HELD); pg.wait_for_selector(".kr:not(.off)"); settle(); self.assertTrue(category_rules.listed(service.categorize.load(store))[0]["on"])

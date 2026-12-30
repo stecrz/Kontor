@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.479 (2026-12-30 12:48)
+- Entwicklung: Tests – ein Abgleich neben einer offenen Seite wartet auf den, den die Seite selbst gerade macht, statt abgewiesen zu werden (gelegentlich rot)
+
 ## 3.18.478 (2026-12-30 11:22)
 - Buchhaltungsdateien: Ein Konto, dem Excel die führende Null genommen hat, zählt auch dann, wenn ein anderes Konto zufällig denselben Betrag zeigt; bisher konnte es als Zwischensumme still wegfallen
 - Kontenspiegel: Bei gleich hohen Einlagen wartet Kontor mit dem Buchen, solange sich der Tag noch ändern kann, weil Geld unterwegs ist; bisher konnte eine Einlage im falschen Monat landen
