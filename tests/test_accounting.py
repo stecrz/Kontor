@@ -489,6 +489,14 @@ class TrialBalance(unittest.TestCase):
                          ({"042000": 1000, "080000": -6000, "120000": 4000, "120010": 1000, "410000": 2000, "412000": 3000, "840000": -5000}, [], 0, 6))
         r = A.read(csv(head + "420;Büroeinrichtung;1.000,00\n800;Gezeichnetes Kapital;-6.000,00\n840;Kapitalrücklage;-500,00\n1200;Bank;10.500,00\n8400;Erlöse 19 % USt;-5.000,00\n"), "x.csv")
         self.assertEqual((len(r["lines"]), r["unsure"], r["checks"]["diff"]), (5, [], 0))          # (0840, its nought lost: an account)
+        # 0640 and 6400 of one amount, the noughts lost: both accounts, for the list comes to nought with both (a night of 3.18.477:
+        # 640 was taken for the sum of 6400 and dropped, 520 asked about) -- with sums that do come to nought by themselves they stay sums
+        lost = "640;Ladeneinrichtung;1.000,00\n520;Pkw;700,00\n1200;Bank;300,00\n2900;Kapital;-3.000,00\n5200;Wareneingang;500,00\n6400;Versicherungen;1.000,00\n4400;Erlöse;-500,00\n"
+        for more in ("", "10001;Kunde Muster;250,00\n"):          # (a customer's account beside them, part of another one)
+            r = A.read(csv(head + lost + more), "x.csv")
+            self.assertEqual((sorted(e["no"] for e in r["lines"] if len(e["no"]) < 5), r["unsure"]), (["1200", "2900", "4400", "520", "5200", "640", "6400"], []), more)
+        r = A.read(csv(head + "".join("%s;%s;%d,00\n" % x for x in [(n, name, v) for n, name, v in base if n[0] != "0"] + [("1000", "Kasse", -5000), ("120", "Bank", 5000), ("100", "Kasse", -5000), ("412", "Gehälter", 3000), ("421", "Miete", 2000), ("840", "Erlöse", -4000), ("830", "Erlöse", -1000)])), "x.csv")
+        self.assertEqual(({e["no"] for e in r["lines"]}, r["unsure"]), ({"1000", "1200", "4120", "4210", "8300", "8400"}, []))
 
     def test_other_money(self):
         """Thousands are rounded, dollars are no euros: nothing counts, and the file says why."""

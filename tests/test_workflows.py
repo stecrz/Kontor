@@ -329,6 +329,24 @@ class NightJobs(unittest.TestCase):
         self.assertEqual({r for r in rows if 'cores: "1"' in r}, {r for r in rows if "browsers: true" in r or "tests/test_attacks.py" in r})
         self.assertEqual({x for r in rows for x in re.findall(r'cores: "(\d+)"', r)}, {"1"})
 
+    def test_parts_of_a_test_leave_nothing_out(self):
+        """A test divided among several jobs (part: "1/3"): every part is there once, and on one core -- on several, all_cores.py divides
+        by itself and would forget the job's share. The data worlds' pages are divided: each of three jobs walked all of the cases ever
+        found, two were cancelled after five hours (nights of 3.18.476 and 3.18.477)."""
+        with open(os.path.join(ROOT, ".github", "workflows", "nightly.yml"), encoding="utf-8") as f:
+            night = f.read()
+        self.assertRegex(night, r"(?m)^          KONTOR_FUZZ_PART: \$\{\{ matrix\.part \|\| '1/1' \}\}")
+        parts = {}
+        for row in re.findall(r"(?m)^          - \{name: .*\}", night):
+            m = re.search(r'part: "(\d+)/(\d+)"', row)
+            if m:
+                self.assertIn('cores: "1"', row)
+                parts.setdefault((re.search(r"tests/\w+\.py", row).group(0), int(m.group(2))), []).append(int(m.group(1)))
+        self.assertEqual(parts, {("tests/test_data_worlds.py", 3): [1, 2, 3]})
+        pages = [r for r in re.findall(r"(?m)^          - \{name: .*\}", night) if "Seiten in Chrome" in r]
+        self.assertEqual(len(pages), 3)
+        self.assertTrue(all("part:" in r for r in pages))
+
     def test_finds_two_in_one_job(self):
         d = tempfile.mkdtemp(prefix="kontor-night-"); self.addCleanup(shutil.rmtree, d, True)
         os.mkdir(os.path.join(d, "tests"))

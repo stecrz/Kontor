@@ -165,7 +165,7 @@ FOUND_CLICKS += [930296334, 473405181]     # (473405181 the walk's own: the quic
 #                                  (by hand) the Mac app, a low window: the "?" of a window over the page lay in the strip that moves the window -- a click moved it
 FOUND_CLICKS += [368673769, 79781449, 600970731]     # the night of 3.18.475: a right click on a field's label (WebKit) -- the field took the focus from the menu; the chat moved up and to its
 #                                  end again within half a second: a word drawn meanwhile, and it followed the answer no more (under load: test_assistant)
-FOUND_CLICKS += [6583851, 464927068, 788014451, 428438233, 964772604, 12350643, 229543736, 600970731]          # a slice thinner than a pixel; Tab on the link of a download; a table drawn anew; a tap lost; thoughts at the edge of the chat
+FOUND_CLICKS += [6583851, 464927068, 788014451, 428438233, 964772604, 12350643, 229543736, 600970731, 257058409, 355530845]          # a slice thinner than a pixel; Tab on the link of a download; a table drawn anew; a tap lost; thoughts at the edge of the chat
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -5678,6 +5678,42 @@ class KeyboardTest(_Kontor, unittest.TestCase):
                 app.assistant_stop(); app.stop.set()
                 shutil.rmtree(d, ignore_errors=True)
 
+    def test_a_setting_is_found_with_dozens_of_areas(self):
+        """The quick search leads to "Firma", a field of every area's letterhead, folded away in each of the 35: the part it belongs to is
+        marked, soon (before 3.18.478 each look at the page took two seconds, twelve of them, the page stood still meanwhile). A name on
+        the page reads as it did: all of its text but what only stands beside it."""
+        from playwright.sync_api import sync_playwright
+        c = Case(0, False)
+        c.kind, c.world_seed, c.assistant, c.lang = "random", 99365664, False, "de"
+        d = tempfile.mkdtemp(prefix="kontor-areas-")
+        app, store, day = self.world(c, d)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                ctx = b.new_context(viewport={"width": 1440, "height": 900}); ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
+                pg = ctx.new_page(); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                self.sign_in(pg, base, c)
+                pg.evaluate("location.hash = '#accounts/areas'"); T.until(pg, "location.hash === '#accounts/areas' && document.querySelectorAll('#main label').length > 300"); TT.settle(pg)
+                wrong, n, copied = pg.evaluate("""() => { const all = [...document.querySelectorAll('#main :is(label, h2, h3, h4, legend, summary, th, b, td, button)')];
+                    const old = el => { const c = el.cloneNode(true); c.querySelectorAll('.hq, .cnt, .cf-abbr, .tag, .pill, .caret, .disc, svg, small, select, input, textarea, .d-s').forEach(x => x.remove()); return asNorm(c.textContent); };
+                    window.__copied = 0; const o = Node.prototype.cloneNode; Node.prototype.cloneNode = function (...a) { window.__copied++; return o.apply(this, a); };
+                    seekPlace('lh_name', 'briefkopf_0', false); Node.prototype.cloneNode = o;
+                    return [all.filter(el => old(el) !== asLabel(el)).length, all.length, window.__copied]; }""")
+                self.assertGreater(n, 300); self.assertEqual((wrong, copied), (0, 0))
+                pg.evaluate("location.hash = '#cashflow'"); T.until(pg, "S.tab === 'cashflow' && !!document.querySelector('#main .cf-pair')"); TT.settle(pg)
+                pg.evaluate("() => { seekGo(seekItems().find(x => x.id === 's:accounts/areas:lh_name')); return 0; }")
+                T.until(pg, "location.hash === '#accounts/areas' && [...document.querySelectorAll('.seek-hit')].some(e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; })", 20)
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown(); srv.server_close()
+            app.assistant_stop(); app.stop.set()
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_focus_stays_in_sight(self):
         """Tab never leads to where nobody looks (what the first walks with Tab found): a long table's stop is no empty cell beneath
         its names, a cell the arrow keys reach comes out from under the names and the heading, a control beneath the page's title
@@ -5731,6 +5767,20 @@ class KeyboardTest(_Kontor, unittest.TestCase):
                         pg.keyboard.press("ArrowLeft")
                         self.assertEqual(pg.evaluate(clear), [True] * 3, "%s: ← %d" % (name, i))
                     self.assertLess(pg.evaluate("document.querySelector('#main .cf-pair').closest('.wrap').scrollLeft"), left, name)
+                    # the button that folds a group, among the names that stay at the left, beneath the table's heading: it comes out
+                    # downwards, the table scrolled sideways or not (a night of 3.18.477: the heading's first cell was taken for the names,
+                    # and the table moved sideways, which moves no name)
+                    n = pg.evaluate("document.querySelectorAll('#main .cf-names button.disc').length"); self.assertGreater(n, 2, name)
+                    hid = 0
+                    for far in (0, 10 ** 6):
+                        for i in range(n):
+                            covered = pg.evaluate("""async ([i, far]) => { const w = document.querySelector('#main .cf-pair').closest('.wrap'), e = document.querySelectorAll('#main .cf-names button.disc')[i];
+                                document.activeElement.blur(); w.style.maxHeight = '190px'; w.scrollIntoView({block: 'center', behavior: 'instant'}); w.scrollLeft = far; w.scrollTop += e.getBoundingClientRect().top - w.getBoundingClientRect().top - 8; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                                const r = e.getBoundingClientRect(), o = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); e.focus({preventScroll: true, focusVisible: true}); return !!o && !!o.closest('thead'); }""", [i, far])
+                            hid += covered
+                            self.assertEqual(pg.evaluate(clear), [True] * 3, "%s: group %d, scrolled %d" % (name, i, far))
+                    self.assertGreater(hid, 0, name)          # (the heading did lie over one of them)
+                    pg.evaluate("(w => { w.style.maxHeight = ''; w.scrollTop = w.scrollLeft = 0; })(document.querySelector('#main .cf-pair').closest('.wrap'))"); TT.settle(pg)
                     # up the page: beneath the title bar no control has the focus
                     pg.evaluate("scrollTo(0, document.documentElement.scrollHeight)"); TT.settle(pg)
                     for i in range(12):

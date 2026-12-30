@@ -678,7 +678,8 @@ def _component(res: Result, legs, ps, originals, os_, links, held, chosen, prefe
         return
     res.days.update(days)
     come = set().union(*(coming[k][i] for w in found for k, i in enumerate(w[2])))      # (in a world: still to come)
-    _decide(res, os_, held, chosen, days, not same, waits_for, come, future)
+    guessed = {o for w in found for o in os_ if days[o] == {own[o]} and any(l in w[4] and legs[w[4][l]][1] == SOMEDAY for l in links[o])}
+    _decide(res, os_, held, chosen, days, not same, waits_for, come, future, guessed)
     # the world booked by: your choices where they fit together (else as if you had chosen nothing -- a note), then the best
     # transfers, then the originals each on the nearest leg
     use = found
@@ -723,22 +724,24 @@ def _later(legs, p) -> bool:
 
 
 def _decide(res: Result, os_, held, chosen, days, open_question: bool, waits_for, come: Set[Id],
-            future: Optional[Result] = None) -> None:
+            future: Optional[Result] = None, guessed: Set[Id] = frozenset()) -> None:
     """Asked: an original not mirrored yet with more than one possible day, where the month sums are not the same in all worlds.
     Where something near it may still be on its way (waits_for: a leg it may stand on, or that leg's other end, of a transfer
     whose other end is still to come in a world -- come; LATER among its days), an original whose day is not certain waits
     for it -- what comes may decide which world it is (a credit naming its payer leaves fewer), so one booked now on a day of
     the same month might no longer fit; not one whose day you chose (of the days offered). Nor is a day certain that might not
-    be if nothing of what is on its way came (future: one of its days then no possible day, or a question then): a credit
+    be if nothing of what is on its way came (future: other days then, or a question then): a credit
     naming an account whose payment may still come stands for that payment in every world now -- if it never comes, the
     credit may be another one's (the bank named the main account), and the day of what is booked on that one's transfer
-    another."""
+    another. Nor one that would then have another day besides, where it stands on its own day for a payment counted as arrived
+    (guessed; a day two bookings of the bank give is one): booked now, it fits no world once that payment has its credit -- of two
+    stakes of one amount both stood in September, the money of one came in October (55427312)."""
     for o in os_:
         if o in held:
             continue
         ds = days[o] - {LATER}
         unsure = LATER in days[o] or len(days[o]) > 1 or (future is not None and o in future.days and (
-            o in future.ask or not days[o] <= future.days[o]))
+            o in future.ask or not days[o] <= future.days[o] or (o in guessed and days[o] != future.days[o])))
         leg = waits_for(o, come) if unsure and not (o in chosen and chosen[o] in ds) else None
         if leg is not None:
             res.wait[o] = leg

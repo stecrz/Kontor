@@ -362,6 +362,19 @@ class Company(unittest.TestCase):
 
 
 class Random(unittest.TestCase):
+    def lost_noughts(self, rnd, say):
+        """Class 0 without its nought beside accounts that begin the same way, some of just its amount: every account of a list that comes
+        to nought is one, none a sum of others (311730129)."""
+        front = sorted({rnd.randint(100, 989) for _ in range(rnd.randint(2, 6))})
+        rows = [(str(n), rnd.choice((-1, 1)) * rnd.randint(1, 9 * 10 ** 6)) for n in front]
+        rows += [("%s%d" % (n, rnd.randint(0, 9)), v if i == 0 or rnd.random() < 0.3 else rnd.randint(1, 9 * 10 ** 6)) for i, (n, v) in enumerate(rows) if i == 0 or rnd.random() < 0.6]
+        rows = [("%s" % n, v) for n, v in rows if n not in ("1800", "4400", "6020", "2900")]
+        rows += [("1800", abs(sum(v for _, v in rows)) + 10 ** 7), ("6020", 4 * 10 ** 6), ("4400", -9 * 10 ** 6)]
+        rows += [("2900", -sum(v for _, v in rows))]
+        text = "Muster GmbH\nSummen- und Saldenliste Oktober 2026\nKonto;Bezeichnung;Saldo\n" + "".join("%s;%s;%s%d,%02d\n" % (n, {"1800": "Bank", "6020": "Gehälter", "4400": "Erlöse 19 % USt", "2900": "Gezeichnetes Kapital"}.get(n, "Posten %d" % i), "-" if v < 0 else "", abs(v) // 100, abs(v) % 100) for i, (n, v) in enumerate(rows))
+        r = A.read(X.read_csv(text.encode()))
+        self.assertEqual(({e["no"]: e["b"] for e in r["lines"]}, r["unsure"]), (dict(rows), []), say)
+
     def test_random_statements_of_companies(self):
         """Any company, month, chart, length of numbers: every item is what its entries say, both sides equal. Then lines missing, accounts
         moved, the wrong chart: the two sides differ by exactly what is named."""
@@ -371,6 +384,7 @@ class Random(unittest.TestCase):
             rows, truth = W.trial_balance(co, month, rnd, chart=chart, digits=digits, personal=rnd.random() < 0.4, bal=rnd.choice(["marked", "signed", "pair"]), opening=rnd.choice(["marked", "pair"]))
             r = A.read(X.read_csv(W.as_csv(rows)) if rnd.random() < 0.6 else X.read_xlsx(W.as_excel(rows)))
             self.assertEqual((r["chart"], r["unsure"]), (chart, []), say)
+            self.lost_noughts(random.Random("noughts %d" % seed), say)
             st = S.build(r, chart, r["digits"])
             self.assertEqual({k: v for k, v in st["posts"].items() if v}, books_say(co, month), say)
             self.assertEqual((st["diff"], st["loose"], st["people"]["off"]), (0, [], {}), say)

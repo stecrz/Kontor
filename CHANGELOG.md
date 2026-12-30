@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.18.478 (2026-12-30 11:22)
+- Buchhaltungsdateien: Ein Konto, dem Excel die führende Null genommen hat, zählt auch dann, wenn ein anderes Konto zufällig denselben Betrag zeigt; bisher konnte es als Zwischensumme still wegfallen
+- Kontenspiegel: Bei gleich hohen Einlagen wartet Kontor mit dem Buchen, solange sich der Tag noch ändern kann, weil Geld unterwegs ist; bisher konnte eine Einlage im falschen Monat landen
+- Schnellsuche: Bei Dutzenden Bereichen findet und markiert sie eine Einstellung sofort, statt die Seite sekundenlang anzuhalten
+- Planung und Cashflow: Mit Umschalt+Tab erreicht, kommt der Knopf zum Auf- und Zuklappen unter dem Tabellenkopf hervor
+- Entwicklung: Nachtlauf – die früher gefundenen Welten verteilen sich auf die drei Teile der Datenwelten-Seiten, statt in jedem ganz zu laufen (er brach nach fünf Stunden ab)
+
 ## 3.18.477 (2026-12-30 03:24)
 - Beteiligungen: Eine Erstattung ohne Kategorie, die auf beiden Seiten am selben Tag mit demselben Text gebucht ist, gehört zusammen – eine gleich hohe Rechnung desselben Tages zählt weiter als Kosten
 - Herunterladen und Exportieren: Direkt danach springt die Tabulatortaste nicht mehr kurz auf einen unsichtbaren Link

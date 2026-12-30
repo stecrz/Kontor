@@ -1459,6 +1459,17 @@ def _agree(parts: List[dict], fixes: _Fixes, out: dict) -> None:
         out["which_columns"] = told(asked)
 
 
+def _all_accounts(lines: List[Tuple[str, Optional[int]]], sums: List[int], lengths: List[int]) -> bool:
+    """Whether what looks like sums (their places in lines: number, amount) are accounts: a list's accounts together are nought. With them
+    it is, without them not -- 0640 whose nought was lost, beside a 6400 that shows just as much by chance. (Sums of every class come to
+    nought as well: then the accounts do without them.) The accounts of customers and suppliers, longer numbers, may stand beside."""
+    if not sums or any(b is None for _, b in lines):
+        return False
+    off = set(sums)
+    total = lambda n, every: sum(b for i, (no, b) in enumerate(lines) if len(no) <= n and (every or i not in off))
+    return any(total(n, True) == 0 != total(n, False) for n in lengths)
+
+
 def _numbered_sums(p: dict) -> List[dict]:
     """Sums that carry a number like accounts do and stand with their accounts, right behind them or right before: 135 behind 1350 and 1355,
     13 behind 0130 (its nought lost: 130), 8 behind all of class 8. Taken off the sheet's accounts: what the lines beginning with that number
@@ -1496,6 +1507,8 @@ def _numbered_sums(p: dict) -> List[dict]:
                     break
             if r in gone:
                 break
+    if _all_accounts([(p["accounts"][r][0], said[r]) for r in p["lines"]], [i for i, r in enumerate(p["lines"]) if r in gone], lengths):
+        gone = {r: b for r, b in gone.items() if r in short}
     p["lines"] = [r for r in p["lines"] if r not in gone]
     p["odd"] = [r for r in p["odd"] if r not in gone]
     return [{**s.where(r), "no": (p["accounts"].get(r) or (short.get(r, ""),))[0], "b": b} for r, b in gone.items()]
@@ -1528,6 +1541,9 @@ def _group_sums(lines: List[dict], out: dict, odd: List[Tuple[dict, int]], turne
     if not zeros:                                        # (class 0 where the noughts are lost: 420 is 0420)
         low = [e for e in rest if not e.get("odd")]
         found += [e for e in rest if e["no"].strip("0") == "" and e["b"] and len(low) >= 2 and e["b"] == sum(x["b"] for x in low)]
+    little = {e["src"] for e in short}
+    if any(not e.get("odd") for e in found) and _all_accounts([(e["no"], e["b"]) for e in lines], [i for i, e in enumerate(lines) if e["src"] in little], lengths):
+        return [e for e in found if e.get("odd")]
     behind = {e["src"] for a, e in zip(lines, lines[1:]) if len(a["no"]) >= 4 and a["no"].startswith(e["no"])}          # (right behind an account it could be the sum of)
     gone = [e for e in rest if e not in found and not e.get("odd") and has(e) and (zeros or found or e["src"] in behind)]
     for e in gone:

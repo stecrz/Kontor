@@ -37,7 +37,7 @@ jobs:
   fuzz:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 300              # the cases stop after KONTOR_FUZZ_MINUTES (plus the fixed ones: the data worlds' pages, a third of the fixed ones in each part, about four hours: two of them alone take four and a half); this only catches a hang
+    timeout-minutes: 300              # the cases stop after KONTOR_FUZZ_MINUTES (plus the fixed ones: the data worlds' pages, a third of the fixed and of the found ones in each part, two to three hours: with all the found ones in each, over five); this only catches a hang
     strategy:
       fail-fast: false
       max-parallel: 18                  # 20 machines at once for the repository: 2 stay free for a version's tests (tests.yml)
@@ -46,9 +46,9 @@ jobs:
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 1 · feste + neue Fälle", tests: tests/test_clickpaths.py, fixed: "40", browsers: true, cores: "1"}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 2 · neue Fälle", tests: tests/test_clickpaths.py, fixed: "0", browsers: true, cores: "1"}
           - {name: "Angriffe und Zerstörungsversuche (Anfragen, Sitzungen, fremde Geräte, Demo, Dateien, Neustarts) · feste + neue Fälle", tests: tests/test_attacks.py, fixed: "100", cores: "1"}
-          - {name: "Datenwelten · Seiten in Chrome 1 · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'Pages and not third'", fixed: "0", browsers: true, minutes: "90", cores: "1"}
-          - {name: "Datenwelten · Seiten in Chrome 2 · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'Pages and (second or random)'", fixed: "0", browsers: true, minutes: "90", cores: "1"}
-          - {name: "Datenwelten · Seiten in Chrome 3 · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'Pages and (last or random)'", fixed: "0", browsers: true, minutes: "90", cores: "1"}
+          - {name: "Datenwelten · Seiten in Chrome 1 · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'Pages and not third'", fixed: "0", browsers: true, minutes: "90", cores: "1", part: "1/3"}
+          - {name: "Datenwelten · Seiten in Chrome 2 · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'Pages and (second or random)'", fixed: "0", browsers: true, minutes: "90", cores: "1", part: "2/3"}
+          - {name: "Datenwelten · Seiten in Chrome 3 · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'Pages and (last or random)'", fixed: "0", browsers: true, minutes: "90", cores: "1", part: "3/3"}
           - {name: "Buchungsregeln 1 · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "1000"}
           - {name: "Buchungsregeln 2 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
           - {name: "Buchungsregeln 3 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
@@ -213,6 +213,7 @@ jobs:
           KONTOR_GROWTH_SEEDS: ${{ matrix.fixed }}
           KONTOR_SETTINGS_SHARD: ${{ matrix.shard }}           # the settings' and the forms' night: each job its share
           KONTOR_CORES: ${{ matrix.cores || '4' }}
+          KONTOR_FUZZ_PART: ${{ matrix.part || '1/1' }}           # of the found cases and the new ones, this job's share (several cores divide them themselves)
           KONTOR_FUZZ_MINUTES: ${{ matrix.minutes || '170' }}       # on one core; on four a third of it (all_cores.py). The data worlds' pages: their fixed worlds in every view first (some 40 min a third)
           # the jobs with browsers: one that does not start is an error (tests/conftest.py, test_clickpaths.py) -- never a
           # night that walks Chromium alone, or not at all, and reads green

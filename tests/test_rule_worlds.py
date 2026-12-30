@@ -1408,6 +1408,12 @@ class TransferTruth(unittest.TestCase):
         while d <= last:
             seen = [t for t in txs if day(t) <= d]
             now = [p for p in rules.plan_all(TR.make_ledger({}, seen + flow), cfg, d).proposals if p.kind == "mirror"]
+            for p in now:                             # (as below, before the questions are looked at: booked without one on the other's true day, that one is asked about this one's -- the same money: 399165220)
+                if not p.days and name(p) not in through and p.booking_date != left[name(p)][0]:
+                    other = next((k for k, v in left.items() if k not in through and k != name(p) and v == (p.booking_date, truth[name(p)][1])
+                                  and any(name(q) == k and q.days and left[name(p)][0].isoformat() in q.days for q in now)), None)
+                    if other:
+                        left[name(p)], left[other] = left[other], left[name(p)]
             for p in now:
                 came.setdefault(name(p), d)
                 if p.days:

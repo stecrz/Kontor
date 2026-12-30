@@ -11940,7 +11940,7 @@ function focusClear(c) {
     const bar = (px, py) => { const e = document.elementFromPoint(px, py); if (!e || c.contains(e) || e.contains(c)) return null;
       for (let b = e; b && b !== document.body; b = b.parentElement) if (getComputedStyle(b).position === 'sticky' && !b.contains(c)) return b; return null; };
     const by = (b, dx, dy) => { const w = b.closest('.wrap'), s = w && !w.contains(c) ? null : w || pageScroller(); if (s) s.scrollBy({left: dx, top: dy, behavior: 'instant'}); };
-    const names = b => b && b.matches('.cf-names, th:first-child, td:first-child'), left = [bar(r.left + 2, y), bar(x, y)].find(names), top = bar(x, Math.max(r.top + 2, 1)), low = bar(x, Math.min(r.bottom - 2, innerHeight - 2));          // (partly outside the window: what is at its edge)
+    const names = b => b && b.matches('.cf-names, th:first-child, td:first-child') && !c.closest('.cf-names, th:first-child, td:first-child'), left = [bar(r.left + 2, y), bar(x, y)].find(names), top = bar(x, Math.max(r.top + 2, 1)), low = bar(x, Math.min(r.bottom - 2, innerHeight - 2));          // (partly outside the window: what is at its edge)
     if (left) by(left, r.left - left.getBoundingClientRect().right, 0);
     else if (top || low) { const b = top || low, s = getComputedStyle(b), t = b.getBoundingClientRect();          // (a bar at the foot, the one with "Speichern", may lie over all of it)
       by(b, 0, s.top === 'auto' && s.bottom !== 'auto' ? r.bottom - t.top + 4 : r.top - t.bottom - 4); }
@@ -17539,7 +17539,11 @@ function asChanged() { setTimeout(async () => { try { await loadAll(); softRoute
 // The assistant marks something on the page -- a row of a table, one figure (row and column), a card, a control -- found by the
 // text the page shows. Marked for a few seconds and scrolled into view; nothing is clicked or changed.
 const asNorm = s => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
-function asLabel(el) { const c = el.cloneNode(true); c.querySelectorAll('.hq, .cnt, .cf-abbr, .tag, .pill, .caret, .disc, svg, small, select, input, textarea, .d-s').forEach(x => x.remove()); return asNorm(c.textContent); }
+const AS_NO_NAME = '.hq, .cnt, .cf-abbr, .tag, .pill, .caret, .disc, svg, small, select, input, textarea, .d-s';          // (read where it stands, nothing copied: 35 areas with their lists of accounts took two seconds, the search found the place ten times over and gave up)
+function asLabel(el) {
+  const say = n => { let s = ''; for (let c = n.firstChild; c; c = c.nextSibling) s += c.nodeType === 1 ? (c.matches(AS_NO_NAME) ? '' : say(c)) : c.nodeType === 3 ? c.data : ''; return s; };
+  return asNorm(say(el));
+}
 function asFind(text, column) {
   const want = asNorm(text), main = $('#main'); if (!want || !main) return null;
   const sc = s => !s ? 0 : s === want ? 3 : s.startsWith(want) ? 2 : s.includes(want) && want.length > 2 ? 1 : 0;
