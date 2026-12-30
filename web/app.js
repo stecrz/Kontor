@@ -660,7 +660,7 @@ const askPassword = msg => dialog('form', `<div class="dlg-t">${msg}</div><input
 const savedNote = (said, name) => [said, SHELL ? t('dl_in_downloads', name) : ''].filter(Boolean).join(' ');
 function saveJson(obj, name) {
   // Antwort als Datei speichern (Download ohne Umweg ueber eine Adresse)
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], {type: 'application/json'})); a.download = name;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], {type: 'application/json'})); a.download = name; a.tabIndex = -1;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 const NOT_SIGNED_IN = t('nicht_angemeldet');
@@ -966,7 +966,7 @@ async function downloadBy(btn, url, said = '') {
     const r = await fetch(url, {credentials: 'same-origin'});
     if (!r.ok) { let m = ''; try { const x = await bodyOf(r, 'json'); m = x.error || (x.say ? t(x.say) : ''); } catch (e) { /* not Kontor's answer */ } const e = new Error(m || t('fehler') + r.status); e.status = r.status; throw e; }
     const blob = await bodyOf(r, 'blob'), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = dispName(r.headers.get('Content-Disposition')) || 'Kontor.xlsx';
+    a.href = URL.createObjectURL(blob); a.download = dispName(r.headers.get('Content-Disposition')) || 'Kontor.xlsx'; a.tabIndex = -1;          // (there for a second: Tab does not end on a link nobody sees)
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     btn.classList.add('dl-done'); btn._done = setTimeout(() => btn.classList.remove('dl-done'), 1400);
     const note = savedNote(said, a.download); if (note) toast(note, 6000);

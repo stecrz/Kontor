@@ -1387,6 +1387,20 @@ class RefundsInEveryWay(unittest.TestCase):
             self.assertIn((3, 4), back(D(2025, 3, 31), D(2025, 3, 31), D(2025, 4, 2), D(2025, 4, 2)))
             self.assertIn((3, 6), back(D(2025, 3, 8), D(2025, 3, 9), D(2025, 3, 7), D(2025, 3, 10)))
 
+    def test_paid_back_in_the_same_words_beside_the_same_amount(self):
+        """Paid back without a category on either side, in the same words on the same day -- beside a credit he took that day and a bill of
+        the bank's own a day later, all of one amount: what says the same belongs together, the two others count (a night of 3.18.476)."""
+        D, A, B = date, *self.CATS[:2]
+        for text in ("Erstattung", "Danke"):
+            for gap in (0, 1, 2):
+                rows = [(1, "kap", D(2025, 8, 15), -100.0, {"cat": A, "purpose": "Rechnung 1"}), (2, "kap", D(2025, 9, 14), 100.0, {"cat": B, "purpose": "Gutschrift"}),
+                        (3, "kk", D(2025, 9, 14), -100.0, {"purpose": text}), (4, "kap", D(2025, 9, 14), 100.0, {"purpose": text}),
+                        (5, "kk", D(2025, 9, 14 + gap), -100.0, {"cat": A, "purpose": "Rechnung 2"}),
+                        (6, "kk", D(2025, 10, 14), 100.0, {"cat": T, "purpose": text}), (7, "kap", D(2025, 10, 14), -100.0, {"cat": T, "purpose": text}),
+                        (8, "kk", D(2025, 3, 3), -400.0, {"cat": B, "purpose": "Rechnung 0"})]          # (what the credit is for)
+                with self.subTest(text=text, gap=gap):
+                    self.check(rows, {(A, 2025): -200, (B, 2025): -300})
+
     def test_random_refunds_all_at_once(self):
         """One after the other without a pause, between two partners: whatever overlaps -- reports of several months, the same amount
         again, withdrawals and deposits, a supplier's credit -- each cost once."""

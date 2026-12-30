@@ -37,7 +37,7 @@ jobs:
   fuzz:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 300              # the cases stop after KONTOR_FUZZ_MINUTES (plus the fixed ones: the data worlds' pages, in two parts, about three hours: in one they took four and a half, and one night over five); this only catches a hang
+    timeout-minutes: 300              # the cases stop after KONTOR_FUZZ_MINUTES (plus the fixed ones: the data worlds' pages, a third of the fixed ones in each part, about four hours: two of them alone take four and a half); this only catches a hang
     strategy:
       fail-fast: false
       max-parallel: 18                  # 20 machines at once for the repository: 2 stay free for a version's tests (tests.yml)
@@ -46,8 +46,9 @@ jobs:
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 1 · feste + neue Fälle", tests: tests/test_clickpaths.py, fixed: "40", browsers: true, cores: "1"}
           - {name: "Klickpfade (Seiten, Dialoge, Seitenfenster, Bezüge) 2 · neue Fälle", tests: tests/test_clickpaths.py, fixed: "0", browsers: true, cores: "1"}
           - {name: "Angriffe und Zerstörungsversuche (Anfragen, Sitzungen, fremde Geräte, Demo, Dateien, Neustarts) · feste + neue Fälle", tests: tests/test_attacks.py, fixed: "100", cores: "1"}
-          - {name: "Datenwelten · Seiten in Chrome 1 · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'Pages and not third'", fixed: "0", browsers: true, minutes: "150", cores: "1"}
-          - {name: "Datenwelten · Seiten in Chrome 2 · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'Pages and (third or random)'", fixed: "0", browsers: true, minutes: "120", cores: "1"}
+          - {name: "Datenwelten · Seiten in Chrome 1 · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'Pages and not third'", fixed: "0", browsers: true, minutes: "90", cores: "1"}
+          - {name: "Datenwelten · Seiten in Chrome 2 · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'Pages and (second or random)'", fixed: "0", browsers: true, minutes: "90", cores: "1"}
+          - {name: "Datenwelten · Seiten in Chrome 3 · feste + neue Fälle", tests: "tests/test_data_worlds.py -k 'Pages and (last or random)'", fixed: "0", browsers: true, minutes: "90", cores: "1"}
           - {name: "Buchungsregeln 1 · feste + neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "1000"}
           - {name: "Buchungsregeln 2 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}
           - {name: "Buchungsregeln 3 · neue Fälle", tests: "tests/test_fuzz.py -k random_runs", fixed: "0"}

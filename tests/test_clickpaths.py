@@ -165,6 +165,7 @@ FOUND_CLICKS += [930296334, 473405181]     # (473405181 the walk's own: the quic
 #                                  (by hand) the Mac app, a low window: the "?" of a window over the page lay in the strip that moves the window -- a click moved it
 FOUND_CLICKS += [368673769, 79781449, 600970731]     # the night of 3.18.475: a right click on a field's label (WebKit) -- the field took the focus from the menu; the chat moved up and to its
 #                                  end again within half a second: a word drawn meanwhile, and it followed the answer no more (under load: test_assistant)
+FOUND_CLICKS += [6583851, 464927068, 788014451, 428438233, 964772604, 12350643, 229543736, 600970731]          # a slice thinner than a pixel; Tab on the link of a download; a table drawn anew; a tap lost; thoughts at the edge of the chat
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -751,6 +752,9 @@ LAYOUT = r"""(() => {
   // height of 620 px the sidebar's menu scrolls, an entry's middle lay 0.05 px past its edge -- "under" the foot below it)
   // (a text: also the element it stands in -- a cell that cuts its text with "…" draws nothing of it past its own edge; the
   // text's range reaches on, under the next cell -- a night, 3.18.78: a bold name on the iPhone)
+  // (such a box stands in another one, whose edge clips as well: thoughts in their own box, at the lower edge of the chat -- a night, 3.18.476)
+  const rims = el => { const out = []; for (let a = el.parentElement; a && a !== document.body && a !== de; a = a.parentElement) {
+    const s = cs(a); if (s.overflowY !== 'visible') { const b = a.getBoundingClientRect(), t = b.top + a.clientTop; out.push(t, Math.min(t + a.clientHeight, b.bottom - parseFloat(s.borderBottomWidth))); } } return out; };
   const box = (el, own) => { for (let a = own ? el : el.parentElement; a && a !== document.body && a !== de; a = a.parentElement) {
     const s = cs(a); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
     const b = a.getBoundingClientRect(), l = b.left + a.clientLeft, t = b.top + a.clientTop;          // (clientWidth/-Height are whole pixels: the edge where it really ends -- a night of 3.18.146: 432 for 431.67)
@@ -771,7 +775,7 @@ LAYOUT = r"""(() => {
       const st = document.elementsFromPoint(x, yy), i = st.findIndex(e => e === el || el.contains(e));
       if (i <= 0) continue;                                                        // on top, or clipped away here
       const top = st.slice(0, i).find(e => !el.contains(e) && layer(e) === L && paints(e) && !own(el, e));
-      if (!top) continue;
+      if (!top || rims(el).some(e => Math.abs(yy - e) < 1)) continue;
       const k = desc(el) + '|' + desc(top);
       if (!seen.has(k)) { seen.add(k); out.over.push(desc(el) + ' „' + words(el) + '“ unter ' + desc(top) + (words(top) ? ' „' + words(top) + '“' : '')); }
       break;
@@ -850,7 +854,9 @@ FOCUS_AT = r"""(async () => { await new Promise(r => requestAnimationFrame(() =>
   const name = el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
   const l = el.labels && el.labels[0], r = (el.type === 'file' && l || el).getBoundingClientRect(); if (!r.width && !r.height) return name + ' hat den Fokus, ist aber nicht da';
   const x0 = Math.max(0, r.left), x1 = Math.min(innerWidth, r.right), y0 = Math.max(0, r.top), y1 = Math.min(innerHeight, r.bottom);
-  if (x1 - x0 < 1 || y1 - y0 < 1) return name + ' hat den Fokus außerhalb des Fensters (' + [r.left, r.top, r.right, r.bottom].map(Math.round) + ')';
+  // (inside though thinner than a pixel: the slice of a small amount in the ring -- where it stands counts, that its focus shows TT.FOCUS sees)
+  const thin = r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+  if (!thin && (x1 - x0 < 1 || y1 - y0 < 1)) return name + ' hat den Fokus außerhalb des Fensters (' + [r.left, r.top, r.right, r.bottom].map(Math.round) + ')';
   for (const [a, b] of [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9], [.5, .1], [.5, .9]]) { const e = document.elementFromPoint(x0 + (x1 - x0) * a, y0 + (y1 - y0) * b);
     if (e && (el === e || el.contains(e) || e.contains(el) || (l && l.contains(e)) || e.closest('.tip, #toast, [role=tooltip]'))) return null; }
   const e = document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2), over = e && e.closest('[id], [class]');
@@ -1990,6 +1996,9 @@ class Walk:
             self.pg.wait_for_timeout(80)
         if not room:
             return
+        if not self.js("!!document.querySelector('#ums-table .col-rs[data-cp]')"):          # (the table drawn anew meanwhile: the edge chosen is gone)
+            self.note("nicht mehr da (die Seite wurde neu gezeichnet), übersprungen")
+            return
         p = self.js("(() => { const r = document.querySelector('#ums-table .col-rs[data-cp]').getBoundingClientRect(); return r.top > 60 && r.bottom < innerHeight - 4 ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()")
         if not p:
             self.note("Spaltenrand nicht im Blick, übersprungen")
@@ -2617,6 +2626,8 @@ class Walk:
         for _ in range(n):
             self.pg.keyboard.press(key); self.pg.wait_for_timeout(20)
             got = self.js(FOCUS_AT)
+            if got and "außerhalb" in got:          # (Safari's engine brings the field into view a few frames after it has the focus: looked at once more)
+                self.pg.wait_for_timeout(400); got = self.js(FOCUS_AT)
             if got:
                 self.problem("%s: %s" % (key, got)); break
         for x in self.js(TT.FOCUS, [None, True])[:4]:
@@ -2645,6 +2656,7 @@ class Walk:
             return self.tidy()
         self.settle()
         refs, was = self.js("AS.refs.length"), self.js("location.hash")
+        self.js("(() => { if (window.__taps === undefined) window.addEventListener('click', () => { window.__taps++; }, true); window.__taps = 0; })()")          # (before Kontor's own, which lets nothing past it)
         self.pg.locator("#as-point").tap(timeout=4000)
         if not self.until("!!document.querySelector('#as-pointing') && !document.querySelector('#assist').classList.contains('open')", 3):
             return self.problem("das Fadenkreuz beginnt nichts")
@@ -2658,7 +2670,12 @@ class Walk:
         else:
             x, y = rnd.choice(spots)
             self.note("Stelle zeigen bei %d/%d" % (x, y))
+            self.js("window.__taps = 0")
             self.pg.touchscreen.tap(x, y)
+            if not self.until("window.__taps > 0", 4):          # (a busy machine: what was touched drawn anew before the finger was up -- no click comes of it, one taps again)
+                self.pg.touchscreen.tap(x, y)
+                if not self.until("window.__taps > 0", 4):
+                    self.problem("ein Tipp auf die Seite kommt beim Zeigen nicht an")
             if not self.until("!document.querySelector('#as-pointing')", 1.5):          # (nothing there a question could refer to: said so)
                 if not self.js("!document.querySelector('#toast').classList.contains('hidden')"):
                     self.problem("eine Stelle ohne Bezug sagt nichts")
@@ -4512,9 +4529,14 @@ class Walk:
         if not n:
             return True
         k = rnd.randrange(n)
+        self.js("(() => { if (window.__taps === undefined) window.addEventListener('click', () => { window.__taps++; }, true); window.__taps = 0; })()")
         self.pg.locator(".pv-booked").nth(k).click()
-        if not self.until("!!document.querySelector('#drawer.open [data-ex=\"drawer.booked\"]')", 3):
-            self.problem("ein Klick auf „… gebucht“ öffnet keine Seitenansicht")
+        opened = "!!document.querySelector('#drawer.open [data-ex=\"drawer.booked\"]')"
+        if not self.until(opened, 3) and not self.js("window.__taps"):          # (a busy machine: the preview drawn anew before the button was up -- no click comes of it, one clicks again)
+            self.settle()
+            self.pg.locator(".pv-booked").nth(k).click()
+        if not self.until(opened, 3):
+            self.problem("ein Klick auf „… gebucht“ öffnet keine Seitenansicht (Klicks angekommen: %s, Fenster: %s)" % (self.js("window.__taps"), self.js("document.querySelector('#drawer').className + ' ' + (DRW.key || '')")))
             return True
         pv = self.js("i => { const p = RPV.list[+document.querySelectorAll('.pv-booked')[i].dataset.pv] || {}; return {ids: p.booked_ids || [], label: p.label || ''}; }", k)
         ids, link = pv["ids"], self.js("!!document.querySelector('#drawer #pvb-page')")

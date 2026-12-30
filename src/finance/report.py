@@ -1429,6 +1429,22 @@ def paid_back(txs: List[Tx], roles: Dict[str, str], capital: Set[str], real: Cal
             if swap is not None:
                 q, o_ = swap
                 mate[o.id], mate[o_.id], with_[q.id], with_[p.id] = q, p, o, o_
+    # What the bank and he booked on one day in the same words, neither with a category, is one transfer: not one with a payment of the
+    # same amount that says what it was for, in other words ("Erstattung" on both sides, beside a repair he paid that day)
+    words = lambda t: fold_text(" ".join((t.purpose or "").split()))
+    for u in sorted(owed):
+        for o in owed[u]:
+            p = mate.get(o.id)
+            if p is None or not names(o) or p.category_path or not words(p) or words(o) == words(p):
+                continue
+            o_ = next((x for x in owed[u] if x.booking_date == p.booking_date and not x.category_path and words(x) == words(p) and any(y is p for y in fits.get(x.id, ()))), None)
+            q = mate.get(o_.id) if o_ is not None else None
+            if o_ is None or q is not None and (not real(says(q)) or words(q) == words(o_)):
+                continue
+            del mate[o.id]
+            if q is not None:
+                with_.pop(q.id, None); taken.discard(q.id)
+            mate[o_.id], with_[p.id] = p, o_
     for o, p in sorted(far, key=lambda x: (x[0].booking_date, x[0].id)):
         if o.id not in mate and p.id not in taken:
             mate[o.id] = p

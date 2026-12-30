@@ -1031,6 +1031,16 @@ def only_aside(w, u):
     return bool(w.shop[u["id"]] and taught) and taught <= w.aside and u["proposal"] in {w.truth[i] for i in taught}
 
 
+def one_past(w, u):
+    """Does the suggestion follow all you ever categorised of an Amazon or PayPal, four bookings or more, all of one category, and nothing
+    else? The world draws another purchase each time: that the next ones were none of it, no booking tells."""
+    if w.shop[u["id"]] or not u["why"] or any(x["k"] != "party" for x in u["why"]):
+        return False
+    name = next(t.name for t in w.ledger.txs if t.id == u["id"])
+    had = [t.category_path for t in w.ledger.txs if t.name == name and t.category_path]
+    return len(had) >= 4 and set(had) == {u["proposal"]}
+
+
 def check_world(test, w, at):
     """What holds in every world: a suggestion is one of your categories, its level fits its chance; never the town or the
     bank's words as a reason, nor a word most counterparties outside its category had; words only, and one word: unsure;
@@ -1064,12 +1074,12 @@ def check_world(test, w, at):
                 test.assertNotEqual(u["level"], "high", at)
             if u["level"] == "high":
                 sure += 1
-                wrong += u["proposal"] != w.truth[u["id"]] and u["id"] not in w.aside and not only_aside(w, u)
+                wrong += u["proposal"] != w.truth[u["id"]] and u["id"] not in w.aside and not only_aside(w, u) and not one_past(w, u)
     # (a booking the world put aside by chance -- a drugstore's food, World.aside -- no word can tell: wrong there is no fault
     # of the suggestion, and four of them among eight sure ones happen in a night's thousands of worlds; test_suggestions_in_
     # many_worlds holds how often the sure ones are right, those too; night of 3.18.97. Nor is one that follows all you ever
     # categorised of that counterparty, where the world put aside just those: both dentist's visits of nine that had a category
-    # -- night of 3.18.298)
+    # -- night of 3.18.298; nor one that follows four Amazon purchases, all "Shopping", where the world drew others for the rest -- 3.18.476)
     test.assertLessEqual(wrong, max(3, 0.3 * sure), at)
     d = C.doubts(C.empty(), w.ledger, area, h)
     for g in d["groups"]:

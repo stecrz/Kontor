@@ -119,6 +119,8 @@ FOUND += [332933420, 370116204]                      # ... (rents and their VAT)
 FOUND += [261044512]                                 # ... (worlds of rules): a repayment moved to another day after the value adjustment -- half a cent of the share stayed as if nothing had changed
 FOUND += [504714447]                                 # ... (input tax of electronic invoices): all paid so far is one invoice less its discount and another, to the cent -- its tax with this payment
 FOUND += [102118799, 30330691, 964040875]            # ... (account mirror by trial): a mirrored day with two reasons -- both sets of worlds are held against it
+FOUND += [644199731]                                 # ... (proposals of categories): Amazon, four purchases with a category, all of one, the others drawn from others
+FOUND += [521651064]                                 # ... (two properties, one VAT return): a refund without a category, on the day and of the amount of a repair the partner paid
 FOUND_ACCOUNTING: List[int] = [71316700, 962024232, 490122429, 464266473,   # night of 3.18.475: a page of a PDF without a credit balance; January, the year's columns alone filled and no balance
                                923107329,             # night of 3.18.465 (columns): "Saldo Sep 2026" beside debit and credit in a file called October -- all asked, but shown as September's
                                206367464, 286358337, 467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them

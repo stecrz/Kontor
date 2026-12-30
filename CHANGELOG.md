@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.18.477 (2026-12-30 03:24)
+- Beteiligungen: Eine Erstattung ohne Kategorie, die auf beiden Seiten am selben Tag mit demselben Text gebucht ist, gehört zusammen – eine gleich hohe Rechnung desselben Tages zählt weiter als Kosten
+- Herunterladen und Exportieren: Direkt danach springt die Tabulatortaste nicht mehr kurz auf einen unsichtbaren Link
+- Entwicklung: Nachtlauf – die Seiten der Datenwelten in drei gleichen Teilen statt zwei; Klickpfade klicken noch einmal, wenn auf einer ausgelasteten Maschine kein Klick ankam, und kennen Elemente, die schmaler als ein Bildpunkt sind; Vorschläge für Kategorien kennen einen erlaubten Fall mehr
+
 ## 3.18.476 (2026-12-29 18:53)
 - Beteiligungen: Ob ein Konto zu einem Gesellschafter gehört, entscheidet allein die Zuordnung, nicht mehr sein Name
 - Umsatzsteuer aus Mietverträgen: Miete, die erst mehr als einen Monat später fällig wird, zählt in ihrem Monat; eine Rücklastschrift hebt zuerst die Miete auf, deren Monat und Mieter ihr Text nennt
