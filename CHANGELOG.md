@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.485 (2026-12-31 18:34)
+- Entwicklung: Klickpfade beurteilen Chat, wieder geöffnete Seiten und den Kategorienfilter genauer – sechs Fälle, in denen der Test irrte und Kontor richtig war
+
 ## 3.18.484 (2026-12-31 14:13)
 - Umsätze & Belege: Tippt man in Chrome am iPhone neben ein offenes Ausklappmenü (etwa die Suchoptionen), während der Cursor noch in seinem Feld steht, springt die Seite nicht mehr
 - Entwicklung: Test der Anmeldung am iPhone sperrt erst, nachdem die Seite verlassen ist – vorher war sie gelegentlich schon wieder angemeldet

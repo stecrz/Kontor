@@ -170,6 +170,7 @@ FOUND_CLICKS += [854767259]     # the night of 3.18.477, the walk's own: the row
 FOUND_CLICKS += [232706847]     # the night of 3.18.481: an answer still running did not come back on the assistant's own page on the iPhone when its panel was asked for (asShow)
 PLACED = {931939368}     # found since by the page's place about the panel (do_panel): in FOUND_CLICKS too, walked with it
 FOUND_CLICKS += [931939368]     # a night of 3.18.483: the search options closed by the press on the assistant, the cursor still in their field: Chrome on the iPhone brought it back into view (details.fpop)
+FOUND_CLICKS += [255776078, 862408612, 957738840, 513886491, 454876774, 874376806]     # the same night, the walk's own: at the axis of a chart while the page was still gliding wider beside a side window just closed (amount_axis); an answer over the moment before its panel was closed (mark_case)
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -501,8 +502,11 @@ FILTER_SAYS = r"""(k => {
   }
   if (k === 'uf-f-kats') {          // ... the categories: all, the one, how many -- "ohne Kategorie" named when only those count
     const only = d.querySelector('#uf-ok').checked, ks = S.uf.kats || [], n = ks.length, lc = s => s.toLowerCase();
-    const one = n === 1 && CP(ks[0]), w = v.split(' · ')[0];          // (one: its path, or its end after "… ›")
-    const ok = (!only || lc(v).includes(lc(t('ohne_kategorie_2')))) && (!n ? only || v === t('uf_alle_kats_k') : n === 1 && !S.uf.katsLabel ? w === one || w.startsWith('… › ') && one.endsWith(w.slice(1)) : v.includes(String(n)));
+    // (one: its path, or shorter -- its name with those of its parents that tell it from every other category, in their order)
+    const w = v.split(' · ')[0], ps = w.split(' › ').filter(x => x !== '…');
+    const reads = p => { const q = String(p).split(' / '); let i = 0; for (const x of q.slice(0, -1)) if (i < ps.length - 1 && x === ps[i]) i++; return i === ps.length - 1 && q[q.length - 1] === ps[i]; };
+    const one = n === 1 && reads(ks[0]) && (w === CP(ks[0]) || !S.KATS.some(k => !k.group && k.path !== ks[0] && reads(k.path)));
+    const ok = (!only || lc(v).includes(lc(t('ohne_kategorie_2')))) && (!n ? only || v === t('uf_alle_kats_k') : n === 1 && !S.uf.katsLabel ? one : v.includes(String(n)));
     return ok ? '' : '„' + v + '“ bei ' + (only ? 'nur ohne, ' : '') + n + ' Kategorien';
   }
   // the amount (both pages): from .. to with the sign, on its button -- all on one side of 0: expenses or income and the amounts
@@ -981,6 +985,7 @@ class Walk:
         self.t, self.c, self.pg, self.rnd, self.store = test, case, pg, case.rnd, store
         self.log, self.problems, self.errors = [], [], []
         self.snaps, self.last_hash, self.n, self.plain = {}, None, 0, False
+        self.made = {}                      # view -> which figures it was drawn from (figures)
         self.latest = {}                    # page -> the view of it noted last (Kontor remembers one place per page)
         self.count = {"Zustände verglichen": 0, "Buchungen aufgeklappt": 0, "Seitenfenster": 0, "wieder geöffnet": 0, "Rechtsklicks": 0, "Bezüge": 0, "Kurzerklärungen": 0, "Dialoge": 0, "⌘S": 0, "Tab": 0, "IBAN aus Konto": 0, "Konten einer Gegenbuchungsregel": 0, "Kontenspiegel auf-/zugeklappt": 0, "gebucht → Umsätze & Belege": 0, "Gedanken auf-/zugeklappt": 0,
                       "laufende Antwort zurückgeholt": 0, "Zeichen am KI-Assistenten": 0, "Mitteilung, Kontor im Hintergrund": 0, "Verläufe während der Antwort": 0, "Unterhaltung benannt": 0, "Umfang unter Verläufe": 0, "lange Frage, nicht benannt (Zügig)": 0, "gestoppt, mit Zeit und Grund": 0, "zurück/vor": 0,
@@ -1137,6 +1142,11 @@ class Walk:
     def view(self):
         return self.js(VIEW_KEY)
 
+    def figures(self):
+        """Which figures the page is drawn from: those it loaded last (the service's may be newer for a moment, until the page asks), and
+        whether it still has to be drawn anew with them."""
+        return self.js("(() => { const f = window.__figs || (window.__figs = {ids: new WeakMap(), n: 0}), d = S.DATA; if (d && !f.ids.has(d)) f.ids.set(d, ++f.n); return (d ? f.ids.get(d) : 0) + (BER.redraw ? ' old' : ''); })()")
+
     def stable(self):
         return self.js("document.querySelector('#main .loading') === null && !document.querySelector('#drawer.open') && !document.querySelector('.dlg-back, #ctx')")
 
@@ -1144,7 +1154,7 @@ class Walk:
         """The page's state as it is now (before a click leaves it)."""
         if self.stable() and not self.learned():
             key = self.view()
-            self.snaps[key] = self.js(SNAP, "#main")
+            self.snaps[key], self.made[key] = self.js(SNAP, "#main"), self.figures()
             self.latest[self.js("location.hash")] = key
 
     def learned(self):
@@ -1320,10 +1330,15 @@ class Walk:
             placed = plain and self.latest.get(h) == key and not ended
             diff = {k: (was[k], snap[k]) for k in snap if was.get(k) != snap[k] and k != "mid"
                     and not (k == "y" and (not placed or abs(was[k] - snap[k]) <= 2 or was["mid"] == snap["mid"]))}
+            if "rows" in diff and self.figures() != self.made.get(key):
+                # the figures reckoned anew since (what was assigned, its report following in the background): more rows or fewer are the
+                # data's, and where the page stands with them -- what is chosen and opened is compared all the same (a way of 31 Dec: the
+                # tax page opened the moment before its property was in the figures)
+                diff = {k: v for k, v in diff.items() if k not in ("rows", "y")}
             if diff:
                 room = self.js("(() => { const sc = pageScroller(); return 'Seite ' + sc.scrollHeight + ' hoch, ' + sc.clientHeight + ' sichtbar, gemerkt ' + JSON.stringify(SCROLL.pos); })()") if "y" in diff else ""
                 self.problem("Zustand beim erneuten Öffnen von %s nicht wie zuvor: %s%s" % (h, json.dumps(diff, ensure_ascii=False)[:600], " (%s)" % room if room else ""))
-        self.snaps[key] = snap
+        self.snaps[key], self.made[key] = snap, self.figures()
         self.latest[h] = key
         # what is chosen on a page is the page's, with the assistant's panel open or shut (the key's last parts: narrower beside
         # it) -- chosen otherwise now (a level with the panel shut), what that view was left with is no longer what it shows:
@@ -1739,6 +1754,7 @@ class Walk:
         """The amount axis of one of the balance sheet's charts, by the wheel and by dragging: the wheel makes the value range wider
         (down) or closer (up) and leaves the value under the pointer where it is, dragging moves the range along with the pointer and
         keeps its width; a click makes it automatic again."""
+        self.settle()          # (a side window just closed: the page still gliding to its full width moves the chart under the pointer)
         ids = self.js("[...document.querySelectorAll('.bch-yax')].map(e => e.closest('svg').id).filter(i => i === 'bch-svg' || /^lc-.*-svg$/.test(i))")
         if not ids:
             return
@@ -3027,6 +3043,9 @@ class Walk:
                 if self.js(gap + " < 1"):
                     break
         else:
+            if not self.mobile:          # (scrolled up, the line of the thoughts may have come to lie under the resting pointer: Kontor keeps it there on purpose, and follows no more)
+                self.pg.mouse.move(*self.js("(r => [r.left + 4, r.top + 4])(document.querySelector('#assist').getBoundingClientRect())"))
+            self.until("!asHeld(document.querySelector('#as-body')) || !AS.busy", 8)          # (nor one tapped a moment ago)
             self.js("(b => { b.scrollTop = b.scrollHeight; })(document.querySelector('#as-body'))")
         if not self.until(gap + " < 1 && AS.follow", 3):
             return self.problem("wieder ans Ende geschoben, folgt der Chat der Antwort nicht")
@@ -3069,10 +3088,11 @@ class Walk:
             return False
         self.away = random.Random("away %d %d" % (self.c.seed, self.n)).random() < 0.5          # (a stream of its own)
         self.note("Fenster zu, während er antwortet: Zeichen am KI-Assistenten" + (", Kontor im Hintergrund" if self.away else ""))
-        if self.away:          # another app in front: a notice once it is there (as macOS shows it: mark_after)
-            self.told = self.js("(window.__told || []).filter(x => typeof x === 'object').length")
-            self.js("document.hasFocus = () => false")
-        self.js("asShow(false)")
+        self.told = self.js("(window.__told || []).filter(x => typeof x === 'object').length")          # (another app in front: a notice once it is there, as macOS shows it: mark_after)
+        # ... all in one go: an answer over before that was seen in its open panel -- no dot, no notice to expect (mark_after left out)
+        if not self.js("away => { if (!AS.busy) return false; if (away) document.hasFocus = () => false; asShow(false); return true; }", self.away):
+            self.away = False
+            return False
         working = "(!!document.querySelector('#nav-assist .asb.working') && !document.querySelector('#assist-btn .asb') && document.querySelector('#assist-btn').classList.contains('pulse'))"
         if not self.until("%s || !AS.busy" % working, 4):
             self.problem("keine Punkte am KI-Assistenten bzw. ✦ pulsiert nicht, während er bei geschlossenem Fenster arbeitet: %s" % self.js(MARKS))
@@ -3143,9 +3163,17 @@ class Walk:
                 self.pg.click(".as-hi.run .as-hi-open")
         else:
             self.note("Fenster zu, Seite verliert die Antwort, wieder auf")
+            conv = self.js("AS.conv")
             self.js("asShow(false)"); self.pg.wait_for_timeout(150)
             self.js("Object.assign(AS, {gen: AS.gen + 1, msgs: [], job: null, busy: false, conv: '', list: false})")
-            self.js("asShow(true)")
+            # asked right after the panel asked what runs: still at work then, it ran when the panel opened and has to come back
+            if self.js("async j => { asShow(true); return (await api('/api/assistant/poll?job=' + encodeURIComponent(j) + '&after=999999999')).done; }", job) and conv:
+                if not self.until("AS.msgs.length >= 2", 2):          # (over the moment it was lost: nothing runs any more -- it is there as saved)
+                    self.note("fertig, bevor das Fenster aufging")
+                    self.js("async c => { await asOpenChat(c); }", conv)
+                    if not self.until("!AS.busy && AS.msgs.length >= 2 && AS.msgs[AS.msgs.length - 2].text === %s && AS.msgs[AS.msgs.length - 1].state === 'done'" % json.dumps(self.asked), 8):
+                        self.problem("die Antwort, fertig bevor das Fenster aufging, ist nicht gespeichert")
+                    return
         if not self.until("AS.job === %s && AS.busy && AS.msgs.length >= 2 && AS.msgs[AS.msgs.length - 2].text === %s" % (json.dumps(job), json.dumps(self.asked)), 8):
             # over before the click came (its last moment: the Safari engine, a press held 220 ms): the conversation opens as saved,
             # the answer whole in it -- what follows looks at that (a night, 3.18.225: its thoughts' line had lost their tokens)
