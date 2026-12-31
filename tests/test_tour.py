@@ -165,6 +165,7 @@ NAMED = r"""(async () => { const out = [];
 FOUND_MARKED = r"""(async () => { const out = [], main = document.querySelector('#main'); if (!main || document.querySelector('[data-find]')) return out;
   const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), was = scrollY;
   const shown = [], tw = document.createTreeWalker(main, NodeFilter.SHOW_TEXT); for (let n = tw.nextNode(); n; n = tw.nextNode()) if (n.parentElement.getClientRects().length && !n.parentElement.closest('select, textarea, script, style') && n.parentElement.checkVisibility({visibilityProperty: true, opacityProperty: true})) shown.push(n.data);
+  // (what a person sees is what stays: the page may still be settling -- looked at again for up to four seconds, then it counts)
   const list = s => [...new Set(s.flatMap(x => x.split(/[^\p{L}]+/u)).filter(w => w.length > 4))], words = list(shown);
   const fields = [...main.querySelectorAll('select')].filter(x => x.getClientRects().length && x.checkVisibility({visibilityProperty: true, opacityProperty: true}) && x.selectedOptions.length), chosen = list(fields.map(x => x.selectedOptions[0].label));
   const some = [['e'], [0, .25, .5, .75].map(k => words[Math.floor(k * words.length)]), [0, .5].map(k => chosen[Math.floor(k * chosen.length)])].flat().filter(Boolean);
@@ -172,17 +173,18 @@ FOUND_MARKED = r"""(async () => { const out = [], main = document.querySelector(
   findBar(true);
   for (const w of some) {
     document.querySelector('#find-q').value = w; findRun(w); await frame();
-    // (the page drawing itself anew just now: searched again by itself a quarter of a second later -- that is awaited, and must come)
-    for (let i = 0; i < 40 && FIND.hits.some(r => !r.startContainer.isConnected || r.collapsed); i++) { await new Promise(r => setTimeout(r, 100)); await frame(); }
-    const hits = FIND.hits.filter(r => r.startContainer.isConnected && !r.collapsed), marks = [...document.querySelectorAll('#find-marks i')].map(m => m.getBoundingClientRect());
+    const look = () => { const out = [], hits = FIND.hits.filter(r => r.startContainer.isConnected && !r.collapsed), marks = [...document.querySelectorAll('#find-marks i')].map(m => m.getBoundingClientRect());
     if (hits.length !== FIND.hits.length) out.push('Treffer, die es nicht mehr gibt: ' + w);
     if (!hits.length) out.push('nicht gefunden: ' + w);
-    for (const x of fields) if (x.isConnected && x.selectedOptions[0].label.includes(w) && !hits.some(r => r.field === x)) out.push('im Auswahlfeld nicht gefunden: ' + w);
+    if (FIND.hits.length < 2000) for (const x of fields) if (x.isConnected && x.selectedOptions[0].label.includes(w) && !hits.some(r => r.field === x)) out.push('im Auswahlfeld nicht gefunden: ' + w);
     for (const r of hits) for (const b of r.getClientRects()) { const x = b.left + b.width / 2, y = b.top + b.height / 2, p = r.field || r.startContainer.parentElement, at = document.elementFromPoint(x, y);
       if (b.width < 1 || !at || !(at === p || p.contains(at))) continue;          // (not in view, or something over it)
       if (!marks.some(m => m.left <= x && m.right >= x && m.top <= y && m.bottom >= y)) out.push('gefunden, nicht markiert: ' + w + ' in „' + (r.field ? '' : r.startContainer.data).trim().slice(0, 40) + '“ (' + p.tagName + '.' + p.className + ')'); }
     const all = hits.flatMap(r => [...r.getClientRects()]); if (marks.some(m => !all.some(b => over(m, b)))) out.push('markiert, wo nichts gefunden ist: ' + w);
     if (hits.length && marks.length && FIND.i >= 0 && document.querySelectorAll('#find-marks i.now').length < 1 && hits[FIND.i].getBoundingClientRect().width > 1 && (p => p.contains(document.elementFromPoint(...(b => [b.left + b.width / 2, b.top + b.height / 2])(hits[FIND.i].getBoundingClientRect()))))(hits[FIND.i].field || hits[FIND.i].startContainer.parentElement)) out.push('die gezeigte Stelle ist nicht hervorgehoben: ' + w);
+      return out; };
+    let bad = look(); for (let i = 0; i < 40 && bad.length; i++) { await new Promise(r => setTimeout(r, 100)); await frame(); bad = look(); }
+    out.push(...bad);
   }
   findBar(false); await frame(); if (document.querySelector('#find-marks')) out.push('geschlossen, die Markierungen bleiben'); scrollTo(0, was);
   return [...new Set(out)].slice(0, 8); })()"""

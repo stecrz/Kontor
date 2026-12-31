@@ -1400,7 +1400,7 @@ const WIPE_KEEP = {
     'steuerJahr', 'vonJahr', 'logMin', 'bchBtn', 'bchLen', 'bchLink', 'bchModus', 'bchPlan', 'bchRange', 'bchYr', 'lcLen', 'lcModus', 'lcOrder', 'lcPos', 'lcPosModes', 'lcRange', 'lcSel', 'lcYr',
     'bilW', 'blocks', 'posOpen', 'depOpen', 'mrgOpen'],
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
-  SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'fr'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run'], WALK: ['on']};
+  SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'fr', 'iv'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run'], WALK: ['on']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
 const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, BU, DWH, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, LRR, AF, NK, HW, DL, STEPS, WALK, INVS});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
@@ -1795,7 +1795,7 @@ const ASTYPED = 'autocomplete="off" autocorrect="off" autocapitalize="off" spell
 // Mac app (it has no find of its own), a find bar: every hit marked, the current one stronger, ⌘G / ⇧⌘G or ↩ / ⇧↩ go on;
 // gone with esc, ⌘F again or a click anywhere else.
 // Marks without touching the page (findMarks); what the page draws anew is searched again, the place kept.
-const FIND = {open: false, q: '', hits: [], i: -1, tm: 0, mt: 0, mo: null, fr: 0};
+const FIND = {open: false, q: '', hits: [], i: -1, tm: 0, mt: 0, mo: null, fr: 0, iv: 0};
 function findOpen() {
   const own = $$('[data-find]').find(el => el.getClientRects().length && !el.disabled);
   if (own) { own.focus(); own.select(); return true; }
@@ -1809,8 +1809,8 @@ function findBar(open) {
   if (!open) {
     if (bar) bar.remove();
     if (FIND.mo) FIND.mo.disconnect();
-    clearTimeout(FIND.tm); clearTimeout(FIND.mt);
-    Object.assign(FIND, {open: false, hits: [], i: -1, mo: null});
+    clearTimeout(FIND.tm); clearTimeout(FIND.mt); clearInterval(FIND.iv);
+    Object.assign(FIND, {open: false, hits: [], i: -1, mo: null, iv: 0});
     findMarks();
     keysShow();
     return;
@@ -1837,6 +1837,7 @@ function findBar(open) {
     FIND.mo.observe(document.body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open']});
   }
   FIND.open = true;
+  if (!FIND.iv) FIND.iv = setInterval(findSoon, 250);          // (what moves the page without a word: a picture there at last, a width changed)
   const m = $('main'); if (m) bar.style.right = Math.max(16, innerWidth - m.getBoundingClientRect().right + 16) + 'px';          // over the page, not the assistant beside it
   const q = $('#find-q', bar); q.focus(); q.select();
   if (q.value.trim()) findRun(q.value);
@@ -1924,9 +1925,9 @@ function findStep(d) {
   if (!FIND.open || !FIND.hits.length) return;
   const n = FIND.hits.length;
   FIND.i = FIND.i < 0 ? (d > 0 ? 0 : n - 1) : (FIND.i + d + n) % n;
-  findPaint();
   const el = findAt(FIND.hits[FIND.i]);
   if (el) el.scrollIntoView({block: 'center', inline: 'nearest'});
+  findPaint();          // (after the scrolling: the marks where the words stand now, not a frame later)
 }
 
 // Locked (or signed in anew) before it is done: this sign-in is over -- nothing more drawn or asked behind the sign-in, no "not

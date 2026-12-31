@@ -15733,6 +15733,8 @@ class KeysFindBrowserTest(unittest.TestCase):
                 self.assertEqual(pg3.evaluate("(f => [f.length > 1, FIND.hits.length - f.length, f.every((x, i) => FIND.hits[i].field === x)])(%s)" % fields), [True, 0, True])
                 box = "(() => { const m = document.querySelector('#find-marks i.now'), f = FIND.hits[FIND.i].field; if (!m) return null; const a = m.getBoundingClientRect(), b = f.getBoundingClientRect(); return Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.right - b.right), Math.abs(a.bottom - b.bottom)); })()"
                 until(pg3, "(d => d !== null && d < 1)(%s)" % box)
+                # the next hit: its marks where it stands after the scrolling, in the same moment
+                self.assertLess(pg3.evaluate("(() => { findStep(1); findStep(1); return %s; })()" % box), 1)
                 pg3.evaluate("scrollBy(0, -60)"); until(pg3, "(d => d !== null && d < 1)(%s)" % box)
                 n = pg3.evaluate("FIND.hits.length")
                 pg3.evaluate("(f => { f.selectedIndex = [...f.options].findIndex(o => !o.label.includes('Verbindlichkeiten') && !o.disabled); f.dispatchEvent(new Event('change', {bubbles: true})); })(%s[0])" % fields)
@@ -21909,7 +21911,7 @@ class LockEmptiesTest(unittest.TestCase):
                   "cfHeatMode", "steuerJahr", "vonJahr", "logMin", "bchBtn", "bchLen", "bchLink", "bchModus", "bchPlan", "bchRange", "bchYr", "lcLen", "lcModus", "lcOrder", "lcPos", "lcPosModes",
                   "lcRange", "lcSel", "lcYr", "bilW", "blocks", "posOpen", "depOpen", "mrgOpen"],
             "AS": ["open", "prev", "effort", "save", "gen", "cw", "taW", "ptr", "loadVis", "openSeq"],
-            "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "fr"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"], "UC": ["ro"], "UMSC": ["ro"],
+            "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "fr", "iv"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"], "UC": ["ro"], "UMSC": ["ro"],
             "SEEK": ["run"],          # (the quick search: its count of jumps, so that one on its way ends)
             "NAV": ["n", "run"]}          # (back and forward: the steps go -- they hold filters --, the ids stay unique)
     KEEP["PLO"] = ["ro"]          # (the outlook of the planning)
