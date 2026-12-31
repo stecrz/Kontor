@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.483 (2026-12-31 09:06)
+- Offene Posten einlesen: Steht neben dem Saldo eine Mahngebühr oder ein Skontobetrag, der zufällig genau zum nächsten Saldo passt, gilt weiter der Saldo als offener Betrag – bisher konnte Kontor stattdessen die Gebühr nehmen
+
 ## 3.18.482 (2026-12-31 07:54)
 - KI-Assistent am iPhone: Eine Antwort, die noch geschrieben wird, erscheint auf seiner eigenen Seite wieder von selbst, auch wenn die Anzeige sie zwischendurch verloren hatte
 

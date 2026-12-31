@@ -152,7 +152,7 @@ class _Page:
         self.beside: Optional[_Column] = None
         self.way, self.open, self.alone = 1, False, False
         if "saldo" in roles and not {"amount", "open", "soll", "haben"} & set(roles):          # (a page may run "Fällig" and "Betrag" into one: the balance may still be the sum so far of the figures there)
-            c = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values()) | {roles[k] for k in ("beside", "aside") if k in roles}) if self._runs(c, roles["saldo"])), None)
+            c = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values()) | {roles[k] for k in ("beside", "aside") if k in roles}) if self._in_every_line(c, c == roles.get("aside")) and self._runs(c, roles["saldo"])), None)
             self.roles = roles = {**roles, **({} if c is None else {"amount": c})}
             if c is None:                                # (one line alone shows neither: with its amount run into the day beside it, whether the balance is its own nobody can tell)
                 into = next((c for c in sorted({c for r in lines for c in s.rows[r]} - set(roles.values()) | {roles[k] for k in ("aside",) if k in roles}) if any(_DAY_AND_FIGURE.match(_text(v)) for r in lines for v in [s.rows[r].get(c)] if v is not None)), None)
@@ -186,6 +186,26 @@ class _Page:
 
     def _runs(self, amount: int, saldo: int) -> bool:
         return self._way(amount, saldo)[0] == "runs"
+
+    def _in_every_line(self, c: int, other: bool) -> bool:
+        """Whether a column whose heading says no amount could hold the items' amounts all the same: each item has one there. A reminder's fee
+        of 5,00 can be by chance just what the next balance is more -- and where the heading names such a thing (other), one line that adds up
+        is no proof: the balance begins with the first amount, or it adds up more than once."""
+        rows = [r for r in self.lines if self.told(r) and self.cell(r, "saldo") is not None]
+        if any(not re.search(r"\d", _text(v)) if v is not None and v[0] == "t" else v is None for r in rows for v in [self.s.rows[r].get(c)]):
+            return False
+        if not other:
+            return True
+        a, b, figures = self._column(c), self._column(self.roles["saldo"]), []
+        for r in rows:
+            try:
+                figures.append((a.at(r), b.at(r)))
+            except Bad:                                      # (the day and the amount run into one: the line's amount is there -- "2 %", "80,00 USD" are none)
+                if not _DAY_AND_FIGURE.match(_text(self.s.rows[r].get(c))):
+                    return False
+                figures.append((None, None))
+        return any(x == y for x, y in figures[:1] + figures[-1:]) or any(
+            sum(f[k][1] + f[k + 1][0] == f[k + 1][1] for k in range(len(f) - 1) if None not in f[k] + f[k + 1]) > 1 for f in (figures, figures[::-1]))
 
     def _way(self, amount: int, saldo: int) -> Tuple[str, bool]:
         """What the balance beside the amounts is: "runs" (the sum so far, from the first line down or -- the newest first -- from the last

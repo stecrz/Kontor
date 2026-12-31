@@ -2,6 +2,7 @@
 balance of the same day -- and what Books makes of several lists. Fixed cases by hand, random ones from accounting_worlds.open_list."""
 import os
 import random
+import re
 import shutil
 import sys
 import tempfile
@@ -315,6 +316,19 @@ class Reading(unittest.TestCase):
         sure = [(no, ref, left) for no, ref, v, left in rows if v == left]          # (either way the same: not asked)
         self.assertTrue(got == want and not r["unsure"] or not got and len(r["unsure"]) == len(rows) or got == sure and len(r["unsure"]) == len(rows) - len(sure), (say, text, got))
 
+    def test_a_fee_that_adds_up_by_chance_is_no_amount(self):
+        """A reminder's fee, a discount, a number of days, just what the next balance is more: the balance is still each item's own. A
+        column of amounts under a name that says nothing, in every line and adding up, is still the amount."""
+        for said, cells in (("Mahnbetrag", ("", "keine", "5,00", "keine")), ("Mahnbetrag", ("5,00",) * 4), ("Skontobetrag", ("2,00", "", "5,00", "3,50")), ("Mahngebühr", ("", "", "5,00", "")),
+                            ("Tage überfällig", ("", "3", "5", "")), ("Betrag Belegwährung", ("80,00 CHF", "", "5,00", ""))):
+            for turned in (False, True):
+                rows = [(10000, "8637,35"), (10001, "6580,02"), (10002, "6585,02"), (10003, "4747,48")]
+                lines = ["%d;R%d;01.10.2026;05.11.2026;%s;%s\n" % (no, no, x, v) for (no, v), x in zip(rows, cells)]
+                r = A.read(csv(TOP + "Konto;Rechnung;Datum;Fällig;%s;Saldo\n" % said + "".join(lines[::-1] if turned else lines)), "x.csv")
+                self.assertEqual((sorted((int(x["no"]), x["v"]) for x in r["lines"]), r["unsure"]), ([(no, int(v.replace(",", ""))) for no, v in rows], []), (said, cells, turned))
+        r = A.read(csv(TOP + "Konto;Rechnung;Datum;Fällig;Summe EUR;Saldo\n10001;R1;01.10.2026;05.11.2026;80,00;80,00\n10001;R2;01.10.2026;05.11.2026;5,00;85,00\n10001;R3;02.10.2026;05.11.2026;20,00;105,00\n"), "x.csv")
+        self.assertEqual(([x["v"] for x in r["lines"]], r["unsure"]), ([8000, 500, 2000], []))
+
     def test_left_or_so_far(self):
         """The third invoice says each balance is the line's own; where both could be, it is asked."""
         head = TOP + "Konto;Rechnung;Datum;Fällig;Betrag;Offener Saldo\n"
@@ -339,7 +353,14 @@ class Reading(unittest.TestCase):
         said, cells = rnd.choice([("Skontobetrag", ["2 %", "", "2,00", "3,50"]), ("Skontobetrag / bis", ["2,00 bis 10.11.2026", ""]), ("Mahnbetrag", ["keine", "5,00", ""]),
                                   ("Betrag Belegwährung", ["100,00 USD", "80,00 CHF"])])
         rows = [("%d" % (10000 + i), rnd.randint(20000, 900000)) for i in range(rnd.randint(1, 6))]
-        text = "Konto;Rechnung;Datum;Fällig;%s;Saldo\n" % said + "".join("%s;R%s;01.10.2026;05.11.2026;%s;%s\n" % (no, no, rnd.choice(cells), de(v)) for no, v in rows)
+        stands = [rnd.choice(cells) for _ in rows]
+        chance = random.Random(repr(("chance", rows)))          # (a stream of its own: the other cases stay as they were)
+        if len(rows) > 1 and chance.random() < 0.5:          # (by chance one balance is just that figure more than its neighbour's: a night of 3.18.481)
+            i, j = chance.choice([(k, k + 1) for k in range(len(rows) - 1)] + [(k + 1, k) for k in range(len(rows) - 1)])
+            m = re.match(r"(\d+),(\d\d)", stands[j])
+            if m:
+                rows[j] = (rows[j][0], rows[i][1] + int(m.group(1) + m.group(2)))
+        text = "Konto;Rechnung;Datum;Fällig;%s;Saldo\n" % said + "".join("%s;R%s;01.10.2026;05.11.2026;%s;%s\n" % (no, no, x, de(v)) for (no, v), x in zip(rows, stands))
         r = A.read(csv(TOP + text), "x.csv")
         self.assertEqual(([(x["no"], x["v"]) for x in r["lines"]], r["unsure"]), (rows, []), (say, text))
         text, want, wait = "Konto;Rechnung;Datum;Fällig;Rechnungsbetrag;Saldo\n", [], []

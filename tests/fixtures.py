@@ -123,7 +123,8 @@ FOUND += [644199731]                                 # ... (proposals of categor
 FOUND += [521651064]                                 # ... (two properties, one VAT return): a refund without a category, on the day and of the amount of a repair the partner paid
 FOUND += [399165220, 55427312]                       # night of 3.18.477 (stakes of one amount, a payment without IBAN): one booked on its own day while its money was still to come
 FOUND += [13364268]                                   # night of 3.18.477 (paid by somebody else, any name): the notary's bill of one investment as high as the costs added to another's worth
-FOUND_ACCOUNTING: List[int] = [311730129, 42850760,   # night of 3.18.477 (balance sheet from the list): 0640 without its nought, 6400 of just its amount
+FOUND_ACCOUNTING: List[int] = [962194394,              # night of 3.18.481 (open items): a reminder's fee just as high as the next balance is more: taken for the amount
+                               311730129, 42850760,   # night of 3.18.477 (balance sheet from the list): 0640 without its nought, 6400 of just its amount
                                71316700, 962024232, 490122429, 464266473,   # night of 3.18.475: a page of a PDF without a credit balance; January, the year's columns alone filled and no balance
                                923107329,             # night of 3.18.465 (columns): "Saldo Sep 2026" beside debit and credit in a file called October -- all asked, but shown as September's
                                206367464, 286358337, 467378938, 629881974,  # tests/test_accounting.py -- night of 3.18.398: credits written negative, a last page with one of them
