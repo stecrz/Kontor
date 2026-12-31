@@ -2512,14 +2512,12 @@ class BrowserFaceId(unittest.TestCase):
                 phone.click("#fid-btn")
                 phone.wait_for_selector("#shell:not(.hidden)")
                 # Kontor opened (locked meanwhile): Face ID at once, without a tap
-                phone.evaluate("() => api('/api/lock', {}).catch(() => null)")
-                phone.reload()
+                opened_locked(phone, app)
                 phone.wait_for_selector("#shell:not(.hidden)", timeout=30000)
                 # turned down when asked by itself: the page says nothing and offers no window of its own (#pk-tap) -- the
                 # sign-in stays; coming back to Kontor (another app in between) asks again
                 cdp.send("WebAuthn.setUserVerified", {"authenticatorId": auth, "isUserVerified": False})
-                phone.evaluate("() => api('/api/lock', {}).catch(() => null)")
-                phone.reload()
+                opened_locked(phone, app)
                 phone.wait_for_selector("#fid-box:not(.hidden)")
                 phone.wait_for_function("() => PK.asked && !PK.pending")
                 self.assertEqual((phone.query_selector("#pk-tap"), phone.inner_text("#login-err").strip()), (None, ""))
@@ -2591,6 +2589,15 @@ class BrowserFaceId(unittest.TestCase):
 # walks a night found -- once fixed, walked on every push: night of 3.18.97, "Nur mit Face ID" switched off at the Mac after the
 # iPhone signed in, then locked there -- the sign-in still without "Stattdessen Passwort eingeben"
 FOUND_SIGN_IN = [517482454]
+
+
+def opened_locked(page, app):
+    """Kontor opened anew, locked while it was closed: the page is left first. Locked while it still loads, an answer on its way tells it so,
+    it asks Face ID by itself and is signed in again before it is loaded anew -- then rightly nobody is asked (one walk in fifty)."""
+    url = page.url
+    page.goto(url.split("#")[0].rstrip("/") + "/icon.svg")
+    app.sessions.drop_all()
+    page.goto(url)
 
 
 class SignInPaths(unittest.TestCase):
@@ -2717,8 +2724,9 @@ class SignInPaths(unittest.TestCase):
                     m.update(open=False, err="", asked=True)
                 elif what == "reopen":                       # Kontor opened anew (locked meanwhile): asked by itself
                     if m["open"]:
-                        phone.evaluate("() => api('/api/lock', {}).catch(() => null)")
-                    phone.reload()
+                        opened_locked(phone, app)
+                    else:
+                        phone.reload()
                     base = 0
                     m.update(open=False, pw=False, err="", asked=False)
                     ask = auto()

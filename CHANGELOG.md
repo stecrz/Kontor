@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.18.484 (2026-12-31 14:13)
+- Umsätze & Belege: Tippt man in Chrome am iPhone neben ein offenes Ausklappmenü (etwa die Suchoptionen), während der Cursor noch in seinem Feld steht, springt die Seite nicht mehr
+- Entwicklung: Test der Anmeldung am iPhone sperrt erst, nachdem die Seite verlassen ist – vorher war sie gelegentlich schon wieder angemeldet
+
 ## 3.18.483 (2026-12-31 09:06)
 - Offene Posten einlesen: Steht neben dem Saldo eine Mahngebühr oder ein Skontobetrag, der zufällig genau zum nächsten Saldo passt, gilt weiter der Saldo als offener Betrag – bisher konnte Kontor stattdessen die Gebühr nehmen
 

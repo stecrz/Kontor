@@ -168,6 +168,8 @@ FOUND_CLICKS += [368673769, 79781449, 600970731]     # the night of 3.18.475: a 
 FOUND_CLICKS += [6583851, 464927068, 788014451, 428438233, 964772604, 12350643, 229543736, 600970731, 257058409, 355530845]          # a slice thinner than a pixel; Tab on the link of a download; a table drawn anew; a tap lost; thoughts at the edge of the chat
 FOUND_CLICKS += [854767259]     # the night of 3.18.477, the walk's own: the rows drawn about the view taken for the length of the list (SNAP)
 FOUND_CLICKS += [232706847]     # the night of 3.18.481: an answer still running did not come back on the assistant's own page on the iPhone when its panel was asked for (asShow)
+PLACED = {931939368}     # found since by the page's place about the panel (do_panel): in FOUND_CLICKS too, walked with it
+FOUND_CLICKS += [931939368]     # a night of 3.18.483: the search options closed by the press on the assistant, the cursor still in their field: Chrome on the iPhone brought it back into view (details.fpop)
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}
@@ -2830,7 +2832,7 @@ class Walk:
             self.js("document.querySelector('details.kb > summary').click()"); self.pg.wait_for_timeout(150)
         # ... the page scrolled down some way first (its own stream): it stands there still, the panel beside it or gone, its charts
         # drawn anew at the new width -- once it slid up while they were lower for a moment (a run on GitHub, 3.18.321)
-        far = random.Random("panel place %d %d" % (self.c.seed, self.n)).random() if self.c.seed not in FOUND_CLICKS else 1          # (those walk as they did)
+        far = random.Random("panel place %d %d" % (self.c.seed, self.n)).random() if self.c.seed not in FOUND_CLICKS or self.c.seed in PLACED else 1          # (those walk as they did)
         if far < 0.5:
             self.js("f => { freePlace(); pageTo(f * (pageScroller().scrollHeight - pageScroller().clientHeight)); }", 0.3 + 1.4 * far); self.settle()
         self.note("Assistent " + ("zu" if self.js("AS.open") else "auf") + (", die Seite bei %d %%" % (30 + 140 * far) if far < 0.5 else ""))
@@ -5305,6 +5307,55 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
             srv.shutdown(); srv.server_close()
             app.assistant_stop(); app.stop.set()
             shutil.rmtree(d, ignore_errors=True)
+
+    def test_a_menu_closed_by_a_press_elsewhere_leaves_the_page_where_it_is(self):
+        """The search options (and the other pop-up menus with a field) open, the cursor still in their field, the page scrolled on: a tap or a
+        click elsewhere closes them, the page stays. Closed with the cursor in it by a finger, Chrome brings the field's place back into view (a
+        night of 3.18.483); what was typed stands there when opened again."""
+        from playwright.sync_api import sync_playwright
+        c = Case(0, False)
+        c.kind, c.assistant, c.lang = "demo", True, "de"
+        d = tempfile.mkdtemp(prefix="kontor-found-")
+        app, store, day = self.world(c, d)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                for engine in ("chromium", "webkit"):
+                    try:
+                        b = getattr(p, engine).launch()
+                    except Exception:
+                        if engine == "chromium" or os.environ.get("CI"):
+                            raise
+                        continue          # (Safari's engine not installed here: on GitHub it is)
+                    for phone in (True, False):
+                        errors = []
+                        ctx = b.new_context(**({"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True} if phone else {"viewport": {"width": 1440, "height": 700}}))
+                        ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
+                        pg = ctx.new_page(); pg.on("pageerror", lambda e: errors.append(str(e)))
+                        self.sign_in(pg, base, c)
+                        press = pg.tap if phone else pg.click; pg.set_default_timeout(8000)
+                        pg.evaluate("location.hash = '#transactions'"); T.until(pg, "location.hash === '#transactions' && !ROUTE_LIVE && asDrawn()"); pg.wait_for_timeout(300)
+                        pg.add_style_tag(content="#main { min-height: 4000px; }")          # (long enough to scroll, whatever the list holds)
+                        for menu, field in (("#uf-f-qopt", "#ufq-text"), ("#uf-f-amount", "#uf-min")):
+                            for at in ("#assist-btn", ".topbar .tb-title"):
+                                with self.subTest(engine=engine, phone=phone, menu=menu, at=at):
+                                    pg.evaluate("freePlace(); pageTo(0)"); press(menu + " > summary"); pg.wait_for_timeout(200)
+                                    box = pg.locator(menu + " .fpop-p").locator(field).first
+                                    (box.tap if phone else box.click)(); pg.keyboard.type("12"); pg.wait_for_timeout(400)          # (Chrome shows the cursor once more after the typing)
+                                    self.assertTrue(pg.evaluate("m => document.querySelector(m).contains(document.activeElement)", menu))
+                                    pg.evaluate("pageTo(900)"); pg.wait_for_timeout(300); y = pg.evaluate("pageY()"); self.assertGreater(y, 500)
+                                    press(at); pg.wait_for_timeout(500)
+                                    self.assertEqual((pg.evaluate("m => document.querySelector(m).open", menu), pg.evaluate("Math.round(pageY())")), (False, round(y)))
+                                    if at == "#assist-btn":
+                                        self.assertTrue(pg.evaluate("AS.open")); pg.evaluate("asShow(false)"); pg.wait_for_timeout(300)
+                                    if menu == "#uf-f-qopt":
+                                        self.assertTrue(pg.evaluate("document.querySelector('#ufq-text').value").startswith("12"))
+                        self.assertEqual(errors, [], engine); ctx.close()
+                    b.close()
+        finally:
+            app.assistant_stop(); srv.shutdown(); srv.server_close(); shutil.rmtree(d, ignore_errors=True)
 
     def test_a_tap_shows_the_numbers_first_and_a_reference_to_a_row_that_is_gone_says_so(self):
         """Two things a night found (3.17.131). On the iPhone the first tap on a cell of the heat map shows its numbers, the second

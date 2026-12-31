@@ -7237,7 +7237,8 @@ window.addEventListener('resize', () => $$('details.fpop[open]').forEach(d => fp
 // ... placed the moment it opens: the toggle event comes a task later -- a frame where it stood below the window unplaced, and a
 // look in between saw it there (a test at the iPhone, 3.18.44); the toggle still places one drawn anew already open (keepOpen)
 new MutationObserver(rs => rs.forEach(r => { const d = r.target; if (d.open && d.matches('details.fpop')) fpopPlace(d, true); })).observe(document.documentElement, {subtree: true, attributes: true, attributeFilter: ['open']});
-document.addEventListener('pointerdown', e => $$('details.fpop[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }), true);
+// (its field left first: closed by a finger with the cursor still in it, Chrome brings the place of the field back into view -- the page jumps)
+document.addEventListener('pointerdown', e => $$('details.fpop[open]').forEach(d => { if (d.contains(e.target)) return; const a = document.activeElement; if (d.contains(a)) a.blur(); d.open = false; }), true);
 document.addEventListener('keydown', e => {
   const d = e.key === 'Escape' && !$('.dlg-back, #ctx') ? $('details.fpop[open]') : null; if (!d) return;
   e.stopPropagation(); d.open = false;
