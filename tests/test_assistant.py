@@ -10074,6 +10074,52 @@ class Browser(unittest.TestCase):
                 app.rebuild_cv.wait_for(lambda: not app.rebuild_running and not app.rebuild_pending, timeout=30)
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_a_running_answer_comes_back_wherever_the_panel_is(self):
+        """The panel closed, the answer lost from the page (as after a lock), opened again: the answer still being written is there
+        and goes on -- in the panel beside a page, on the assistant's own page, on the Mac and on the iPhone (there its own page is
+        no open panel: it stayed empty, a night of 3.18.481); none running: nothing comes, nothing breaks."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from http.server import ThreadingHTTPServer
+        from fixtures import new_store
+        d = tempfile.mkdtemp(prefix="kontor-asback-")
+        store = new_store(d); store.save("config.json", T.config_for_test(os.path.join(d, "Belege")))
+        T.reset_mock(); T.patch_today()
+        app = MA.App(store, d, bridge_factory=T.MockBridge); app.do_run(False, True); app.rebuild_report(wait=True)
+        orig = L._open
+        install(app)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MA.make_handler(app)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        lost = "Object.assign(AS, {gen: AS.gen + 1, msgs: [], job: null, busy: false, conv: '', list: false})"
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                for device in ({"viewport": {"width": 1440, "height": 900}}, {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True}):
+                    pg = b.new_context(**device).new_page(); errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                    pg.goto("http://127.0.0.1:%d/" % srv.server_address[1]); pg.fill("#login-pw", "sehr-geheimes-passwort")
+                    if pg.is_visible("#login-pw2"):
+                        pg.fill("#login-pw2", "sehr-geheimes-passwort")
+                    pg.click("#login-btn"); T.wait_shell(pg); pg.wait_for_function("() => asOn()")
+                    for page in ("#balance", "#assistant"):
+                        with self.subTest(page=page, width=device["viewport"]["width"]):
+                            pg.evaluate("h => { location.hash = h; }", page); pg.wait_for_function("t => S.tab === t && !document.querySelector('#main .loading')", arg=page[1:])
+                            pg.evaluate("asNew()"); pg.evaluate("asShow(true)"); pg.wait_for_selector("#assist.open #as-in")
+                            pg.fill("#as-in", "muse 60"); pg.keyboard.press("Enter")
+                            pg.wait_for_function("() => AS.job && document.querySelector('#as-body .as-think.now')")
+                            job = pg.evaluate("AS.job")
+                            pg.evaluate("asShow(false)"); pg.wait_for_timeout(150); pg.evaluate(lost); pg.evaluate("asShow(true)")
+                            pg.wait_for_function("j => AS.job === j && AS.busy && AS.msgs.length === 2 && AS.msgs[0].text === 'muse 60' && !!document.querySelector('#as-body .as-think.now')", arg=job, timeout=10000)
+                            pg.evaluate("asStop()"); pg.wait_for_function("() => !AS.busy", timeout=15000)
+                            pg.evaluate("asNew()"); pg.evaluate("asShow(false)"); pg.evaluate("asShow(true)"); pg.wait_for_timeout(400)
+                            self.assertEqual(pg.evaluate("[AS.job, AS.busy, AS.msgs.length]"), [None, False, 0])          # (none running: empty)
+                    self.assertEqual(errors, [])
+                b.close()
+        finally:
+            L._open = orig
+            app.assistant_stop(); srv.shutdown(); srv.server_close()
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_thoughts_fold_while_they_stream_in(self):
         """The box of thoughts unfolds and folds with every click while the thoughts still stream in (the panel drawn anew many
         times a second) -- also a press held a moment, released after the next words came, in Chrome and in the Safari engine;

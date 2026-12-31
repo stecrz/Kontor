@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.18.482 (2026-12-31 07:54)
+- KI-Assistent am iPhone: Eine Antwort, die noch geschrieben wird, erscheint auf seiner eigenen Seite wieder von selbst, auch wenn die Anzeige sie zwischendurch verloren hatte
+
 ## 3.18.481 (2026-12-31 02:03)
 - Suche auf der Seite (⌘F): Beim Springen zum nächsten Treffer steht die gelbe Markierung sofort an der richtigen Stelle und wandert mit, wenn die Seite noch nachlädt
 

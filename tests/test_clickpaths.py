@@ -167,6 +167,7 @@ FOUND_CLICKS += [368673769, 79781449, 600970731]     # the night of 3.18.475: a 
 #                                  end again within half a second: a word drawn meanwhile, and it followed the answer no more (under load: test_assistant)
 FOUND_CLICKS += [6583851, 464927068, 788014451, 428438233, 964772604, 12350643, 229543736, 600970731, 257058409, 355530845]          # a slice thinner than a pixel; Tab on the link of a download; a table drawn anew; a tap lost; thoughts at the edge of the chat
 FOUND_CLICKS += [854767259]     # the night of 3.18.477, the walk's own: the rows drawn about the view taken for the length of the list (SNAP)
+FOUND_CLICKS += [232706847]     # the night of 3.18.481: an answer still running did not come back on the assistant's own page on the iPhone when its panel was asked for (asShow)
 KINDS =["test", "random", "demo", "empty"]
 LOCKED_401 = "the server responded with a status of 401"      # a request of a session that was just locked (demo_in)
 WORLD_NAMES = {"test": "Testwelt", "random": "Zufallswelt", "demo": "Demo", "empty": "leeres Kontor"}

@@ -16501,7 +16501,8 @@ function asShow(open) {
   AS.open = !!open && asOn();
   try { LS.set('kontor.assist', AS.open ? '1' : ''); } catch (e) {}
   asLayout();
-  if (AS.open) { asLoad().then(() => asRejoin(true)); const ta = $('#as-in'); if (ta && matchMedia('(hover: hover)').matches) ta.focus(); }
+  // (its own page on the iPhone is no open panel -- asLayout --: an answer still running comes back there all the same)
+  if (AS.open || (open && asOn() && S.tab === 'assistant')) { asLoad().then(() => asRejoin(true)); const ta = $('#as-in'); if (ta && matchMedia('(hover: hover)').matches) ta.focus(); }
 }
 // what the model answers, as text with a little Markdown (bold, lists, small tables, code) -- built from escaped text only
 const LI = /^(\s*)([-*•+]|\d+[.)])\s+(.*)$/;
