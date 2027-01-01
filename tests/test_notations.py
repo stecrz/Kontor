@@ -1228,16 +1228,16 @@ class PaidByAPartner(unittest.TestCase):
     HERE = {"oa": ("Objekt A", "Muster GbR", "real_estate", "DE77", "offline"), "kap": C.ACCOUNTS["kap"][:3] + ("DE83", "offline"),
             "anz": ("Anzahlungen", "Muster GbR", "tangibles", None, "offline")}
 
-    def read(self, txs, loans=(), role="tangibles", chosen=True):
+    def read(self, txs, loans=(), role="tangibles", chosen=True, assigned=None):
         with mock.patch.dict(C.ACCOUNTS, self.HERE):
             led = C.make_ledger([(i + 1, k, d, a, {"cat": c or ""}) for i, (k, d, a, c) in enumerate(txs)])
-            home = {"id": "h1", "name": "Objekt A", "area": "m", "category": "Muster GbR\\Objekt A", "depreciation": {"completed": 1980, "share": 80},
+            home = {"id": "h1", "name": "Objekt A", "area": "m", "category": "Muster GbR\\Objekt A", "depreciation": {"completed": 1980, "share": 80, "tx": assigned or {}},
                     "loans": [C.ACCOUNTS[k][0] for k in loans], **({"property_account": "Objekt A"} if chosen else {})}
             cfg = core._shape(core.merged_config({"balance": {"roles": {v[0]: role if k == "anz" else v[2] for k, v in C.ACCOUNTS.items()}}, "areas": C.LegalForms.areas("asset_partnership"), "real_estate": [home]}))
             roles, areas, regs = report.account_roles(led, cfg), core.bereiche_for(led, cfg), {}
             dss = {str(b["id"]): report.build_dataset(led, cfg, {}, TODAY, b, roles) for b in areas}
             inv = next(i for i in investments.build(led, cfg, dss, areas, roles, tax.build_tax(led, cfg, TODAY, areas, roles, registers=regs)) if i["id"] == "property:h1")
-        self.reg = regs.get("h1")
+        self.reg, self.gap = regs.get("h1"), inv.get("not_counted")
         return dict({k: round(inv["lines"][k]["total"], 2) for k in ("price", "proceeds", "drawdown", "repayment")}, **{k: inv[k] for k in ("value", "debt", "equity", "result", "by_loan", "loans")})
 
     def test_each_way(self):
@@ -1296,6 +1296,88 @@ class PaidByAPartner(unittest.TestCase):
             with self.subTest(seed=seed), F.case(seed):
                 self.payers(rnd)
                 self.as_the_help_says(rnd)
+                self.counted_or_said(rnd)
+
+    def register(self):
+        return round(self.reg["building"]["cost"] + self.reg["land"], 2)
+
+    def settled(self, txs, paid, **how):
+        """Whatever way it is booked: the page counts what was paid, or says what is missing to the cent; the register has all of it, or
+        the page says what is missing, or it asks -- never silently twice, or sold; each "doppelt?" answered "once" leaves no more
+        than was paid, "both" what it was. Returns what the page said."""
+        got, gap = self.read(txs, **how), self.gap
+        self.assertEqual(round(-got["price"] + (gap or {}).get("in", 0.0), 2), paid, (gap, got))
+        self.assertNotIn("out", gap or {})
+        again, before = [b for b in self.reg["bookings"] if b.get("again")], self.register()
+        self.assertEqual([len(h["ids"]) for h in self.reg["hints"] if h["kind"] == "again"], [len(again)] if again else [])
+        if before != paid or self.reg["settings"]["sold"]:
+            self.assertTrue(again or [b for b in self.reg["bookings"] if b["unclear"]] or (gap and before < paid), (before, paid))
+        if again:
+            self.read(txs, assigned={str(b["id"]): {"parts": [{"kind": "twice", "amount": b["amount"]}]} for b in again}, **how)
+            self.assertEqual([b["id"] for b in self.reg["bookings"] if b.get("again")], [])
+            self.assertLessEqual(self.register(), paid)
+            self.assertTrue(all([k for k, _, _ in self.reg["tax_parts"][b["id"]]] == ["twice"] for b in again))
+            if all(b["amount"] < 0 for b in again) and not self.reg["settings"]["sold"]:
+                self.assertEqual(self.register(), round(before + sum(b["amount"] for b in again), 2))
+            self.read(txs, assigned={str(b["id"]): {"ok": True} for b in again}, **how)     # (two payments after all: both count, nothing asked)
+            self.assertEqual((self.register(), [b["id"] for b in self.reg["bookings"] if b.get("again")]), (before, []))
+        return gap
+
+    def counted_or_said(self, rnd):
+        """One to three down payments by way of an account of their own, each of its four bookings with the purchase's category, a
+        transfer's or none -- as a person may choose --, then the rest from the bank."""
+        k, day, paid, txs = self.B + "Kaufpreis", date(2025, 1, 5), 0.0, []
+        for _ in range(rnd.randint(1, 3)):
+            amount, there = round(rnd.uniform(1000, 90000), 2), day + timedelta(days=rnd.choice((0, 0, 1, 2)))
+            on, a, b, c, d = there + timedelta(days=rnd.randint(4, 28)), *(rnd.choice((k, T, None)) for _ in range(4))
+            txs += [("kk", day, -amount, a), ("anz", there, amount, b), ("anz", on, -amount, c), ("oa", on + timedelta(days=rnd.choice((0, 0, 1))), amount, d)]
+            paid, day = round(paid + amount, 2), day + timedelta(days=rnd.randint(40, 60))
+        rest = round(rnd.uniform(100000, 500000), 2)
+        self.settled(txs + [("kk", date(2025, 9, 7), -rest, k), ("oa", date(2025, 9, 7), rest, None)], round(paid + rest, 2), role=rnd.choice(("tangibles", "other")))
+
+    def test_every_way_of_a_down_payment(self):
+        D, k = date, self.B + "Kaufpreis"
+        said = 0
+        for a in (k, T, None):
+            for b in (k, T, None):
+                for c in (k, T, None):
+                    for d in (k, T, None):
+                        with self.subTest(bank=a, there=b, on=c, home=d):
+                            txs = [("kk", D(2025, 1, 5), -90000.0, a), ("anz", D(2025, 1, 6), 90000.0, b), ("anz", D(2025, 2, 3), -90000.0, c), ("oa", D(2025, 2, 3), 90000.0, d),
+                                   ("kk", D(2025, 3, 5), -410000.0, k), ("oa", D(2025, 3, 5), 410000.0, None)]
+                            gap = self.settled(txs, 500000.0)
+                            said += bool(gap)
+                            self.assertIn(gap, (None, {"in": 90000.0, "name": "Anzahlungen"}))
+                            self.assertEqual(gap is None, k in (a, b))       # (the category on the payment, or on its other side: it counts)
+        self.assertEqual(said, 36)
+
+    def test_a_sale_paid_to_a_partner_is_counted_or_said(self):
+        D, k, v = date, self.B + "Kaufpreis", self.B + "Verkauf"
+        for a in (v, T, None):
+            for b in (v, T, None):
+                with self.subTest(home=a, kap=b):
+                    got = self.read([("kk", D(2025, 1, 5), -300000.0, k), ("oa", D(2025, 1, 5), 300000.0, None), ("oa", D(2026, 3, 5), -300000.0, a), ("kap", D(2026, 3, 5), 300000.0, b)])
+                    self.assertEqual(round(got["proceeds"] + (self.gap or {}).get("out", 0.0), 2), 300000.0)
+                    self.assertEqual(self.gap, None if b == v or (a, b) == (T, T) else {"out": 300000.0, "name": "Kapitalkonto"})
+        for a in (k, T, None):                       # a partner pays the seller straight
+            for b in (k, T, None):
+                with self.subTest("bought", kap=a, home=b):
+                    got = self.read([("kk", D(2025, 1, 2), 400000.0, T), ("kap", D(2025, 1, 2), -400000.0, T), ("kap", D(2025, 1, 5), -300000.0, a), ("oa", D(2025, 1, 5), 300000.0, b)])
+                    self.assertEqual(round(-got["price"] + (self.gap or {}).get("in", 0.0), 2), 300000.0)
+
+    def test_what_is_no_question(self):
+        """Two instalments from the bank, costs of one amount paid months apart, a change in value, money moved between two things that
+        are not the property: nothing said, nothing asked."""
+        D, k = date, self.B + "Kaufpreis"
+        both = [("kk", D(2025, 1, 5), -90000.0, k), ("oa", D(2025, 1, 5), 90000.0, None), ("kk", D(2025, 1, 25), -90000.0, k), ("oa", D(2025, 1, 25), 90000.0, None)]
+        for more in ([], [("oa", D(2025, 6, 1), 5000.0, "Wertanpassung"), ("anz", D(2025, 6, 1), -5000.0, "Wertanpassung")],
+                     [("anz", D(2025, 6, 1), 700.0, None), ("kap", D(2025, 6, 1), -700.0, None)]):
+            with self.subTest(more=len(more)):
+                self.assertEqual(self.read(both + more)["price"], -180000.0)
+                self.assertEqual((self.gap, [b.get("again") for b in self.reg["bookings"] if b.get("again")], self.register()), (None, [], 180000.0))
+        late = [("kk", D(2025, 1, 5), -90000.0, T), ("anz", D(2025, 1, 5), 90000.0, k), ("anz", D(2025, 2, 6), -90000.0, T), ("oa", D(2025, 2, 6), 90000.0, T)]
+        self.read(late)                                                                    # (more than a month between them: no longer asked)
+        self.assertEqual([b.get("again") for b in self.reg["bookings"]], [None, None])
 
 
 class RefundsInEveryWay(unittest.TestCase):

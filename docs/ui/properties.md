@@ -117,6 +117,13 @@ above zero (tax saved), a gain below. Not the refund from the tax office (that m
 years). Ergebnis nach Steuern = Ergebnis + Steuer, per year too; Rendite p.a. nach Steuern: the same IRR with each year's tax at
 the year's last month (as the calculation does).
 
+### properties.result.moved — Umgebucht, nicht gezählt
+Below the account of a property: "X kamen aus „‹account›“ in ihr Konto, zählen aber nicht als gezahlt" = the same amount left an
+account beside the bank (one for down payments, a partner's) and came into the property's, at most 5 days apart, while no payment
+carries the category of its purchase: its result is too high by that. "X gingen aus ihrem Konto nach …, zählen aber nicht als Erlös":
+the same for a sale paid straight to somebody (result too low). Kontor does not count it by itself. Right once the payment from
+the bank (at a sale: the booking in the other account) has the category of the purchase (sale) -- chosen under Kategorisieren.
+
 ### properties.result.vat — Umsatzsteuer ohne Anlage
 Shown below the account of an investment with income when its area paid VAT to (or got it back from) the tax office in a
 category that no investment holds (one VAT return for the whole company): the amount, money out negative. The income above
@@ -187,11 +194,14 @@ of (a purchase before its records).
 The assets entered on the tab, each with kind, month and amount; × removes it.
 
 ### properties.afa.bookings — Buchungen der Immobilie
-The bookings of the property's branch (Wichtige = all but plain running costs, or set/unclear; Offene = unclear, outdated split
+The bookings of the property's branch (Wichtige = all but plain running costs, or set/unclear; Offene = unclear, doppelt?, outdated split
 or past the 15 % line; Alle): date, payee · purpose (opens the transaction), its category, amount, its kind -- the category's
 by default (Kaufpreis/Kaufnebenkosten/Modernisierung … as the cash flow reads them; kitchen/inventory words: inventory; repair
 words: maintenance; else deductible at once), changed here per booking; tags for a kind the category leaves open ("Passt" confirms it), "Aufteilung veraltet", "anschaffungsnah",
-"auf n Jahre (§ 82b)", 📎 = receipts linked. "Passt" confirms the category's kind; "Aufteilen" opens the editor: parts with kind and
+"auf n Jahre (§ 82b)", 📎 = receipts linked. "doppelt?" = a booking beside the bank whose amount stands once more under the purchase
+at most a month apart (the tag's tooltip: which day): money only moved on from an account for down payments counts twice, two
+instalments rightly both -- "Einmal zählen" makes it "Schon gezählt" (neither asset nor expense here), "Beide zählen" confirms it;
+until then both count. "Passt" confirms the category's kind; "Aufteilen" opens the editor: parts with kind and
 amount (euros, or "40 %" of the booking; one part left empty takes the rest; together exactly the booking's amount), Netto
 (without VAT; empty: from the category's rate), Verteilen 2–5 years (maintenance, housing only), life for inventory; ↺ goes
 back to the category's kind. In the tax overview each part goes where its kind belongs: price, closing costs, land, production

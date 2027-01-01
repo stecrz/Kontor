@@ -578,7 +578,7 @@ def _into(ledger: Ledger, config: dict, area: dict, roles: Dict[str, str], props
 
 
 def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Callable, rental: Callable, rental_rel: Callable,
-               vat_mod, charges: Optional[Dict[int, List[dict]]] = None, first: Iterable[int] = (), ask: Iterable[int] = ()) -> Dict[int, dict]:
+               vat_mod, charges: Optional[Dict[int, List[dict]]] = None, first: Iterable[int] = (), ask: Iterable[int] = (), roles: Optional[Dict[str, str]] = None) -> Dict[int, dict]:
     """The registers (depreciation.build) of the properties, each once over the areas given (work: build_tax's): its bookings in
     the area it names (in any, where it names none), found by the branch they are booked in (prop_of: its own category, its further
     ones, else "Vermietung / ‹Objekt›"). Property (its index in real_estate) -> {im, name (its object as rental() names it), reg,
@@ -588,13 +588,15 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
     (a refund too), each with what its words say, the VAT in it (where the area files a VAT return the payment's own (tax.vat_of),
     else its category's rate -- then the input tax comes back --, else Kontor's proposal) and the text of its booking. charges:
     given, it gets each property's bookings of its rent and costs (either way, not its purchase or loan) for its service charge
-    statements (service_charges.py). first: the payments a property's account began with (report.asset_payments); ask: those that may be another property's (_into)."""
+    statements (service_charges.py). first: the payments a property's account began with (report.asset_payments); ask: those that may be another property's (_into); roles: what
+    the accounts are (a booking in one that is no money stands beside the bank: depreciation.moved_on)."""
     props = [im for im in config.get("real_estate") or [] if isinstance(im, dict)]
     chosen, said = vat_mod.rates(config), reader(config)
     rows: Dict[int, List[dict]] = defaultdict(list)
     seen: Dict[int, List[str]] = defaultdict(list)          # the areas with a booking of it (any: rent too)
     named: Dict[int, str] = {}
     kind_of = {str(e["id"]): e["kind"] for e, _, _, _ in work}
+    beside = lambda u: "" if (roles or {}).get(u, "cash") == "cash" else "asset" if roles[u] in ASSET_LIKE else "other"
     for e, _, by_year, _ in work:
         vat_on = vat_mod.settings(config, e["id"]) is not None
         for y, lst in by_year.items():
@@ -639,7 +641,7 @@ def _registers(work: list, years: List[int], config: dict, st: dict, prop_of: Ca
                         continue
                 rows[i].append({"id": t.id, "date": t.booking_date.isoformat(), "amount": t.amount, "path": path, "rel": rel, "purchase": pk,
                                 "text": fold_text(text), "text_shown": text[:160], "name": t.name, "rate": int(rate) if rate in ("19", "7") else 0,
-                                "deduct": deduct, "area": str(e["id"]), "first": t.id in first, "ask": t.id in ask})
+                                "deduct": deduct, "area": str(e["id"]), "first": t.id in first, "ask": t.id in ask, "beside": beside(t.account_uuid)})
     out: Dict[int, dict] = {}
     for i, im in enumerate(props):
         area = str(im.get("area") or "")
@@ -917,7 +919,7 @@ def build_tax(ledger: Ledger, config: dict, today: date, bereiche: Optional[List
     no_tax = _NO_TAX()                                   # privately: what counts nowhere in the tax
     # each property's register once, over all areas; its AfA (and upkeep spread) counts in the area that owns it
     rows_c: Optional[Dict[int, List[dict]]] = defaultdict(list) if charges is not None else None
-    regs_all = _registers(work, years, config, st, prop_of, rental, rental_rel, vat_mod, rows_c, first, ask)
+    regs_all = _registers(work, years, config, st, prop_of, rental, rental_rel, vat_mod, rows_c, first, ask, roles)
     if charges is not None:                              # (property id -> the bookings of its rent and costs: service_charges.py)
         for i, lst in rows_c.items():
             charges[str(props[i].get("id"))] = lst

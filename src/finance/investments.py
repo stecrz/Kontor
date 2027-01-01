@@ -9,8 +9,8 @@ from datetime import date, timedelta
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple, Union
 
 import partners
-from model import Ledger, norm_cat, part
-from report import ASSET_LIKE, below, marks_fit, property_marks, purchase_kind, shareholder_ids
+from model import Ledger, Tx, norm_cat, part
+from report import ASSET_LIKE, asset_payments, below, marks_fit, property_marks, purchase_kind, reader, shareholder_ids, value_change
 from tax import object_name
 
 # the payments of an investment, each a line of its account (money out below zero, as in the cash flow) -- as a depot's: what
@@ -543,7 +543,56 @@ def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: Lis
         loose = _vat_open(datasets.get(inv["area"]) or {}, [c.casefold() for c, _, _ in claims.get(inv["area"], [])])
         if loose and (inv["lines"]["income"]["total"] or inv["lines"]["vat"]["total"]):
             inv["vat_open"] = loose
+    said = reader(config)
+    for b in bereiche:
+        homes = [x[2] for x in found if x[2]["kind"] == "property" and x[2]["area"] == str(b["id"]) and x[2]["accounts"]]
+        paid = asset_payments(ledger, config, b, roles) if homes else {}
+        for inv in homes:
+            gap = _not_counted(inv, ledger, b, roles, paid, said)
+            if gap:
+                inv["not_counted"] = gap
     return [x[2] for x in sorted(found, key=lambda x: (x[0], x[1]))]
+
+
+MOVED_DAYS = 5                                       # both bookings of one move between two accounts: at most so far apart
+
+
+def _not_counted(inv: dict, ledger: Ledger, area: dict, roles: Dict[str, str], paid: Dict[str, list], said: Callable[[str], str]) -> Optional[dict]:
+    """What came into the accounts of a property from another account beside the bank (or left them for one) and counts nowhere as paid
+    (or got): the category of its purchase or sale stands on a booking that is no payment -- one of an account for down payments, or
+    the one in its own account while the money went straight to a partner. {"in" and/or "out": amount, "name": that account's (of
+    several: the one with the most)}: its result is wrong by that. paid: report.asset_payments, the payments the cash flow counts.
+    What was paid into that account (or came out of it) under the property's own category counts already. No value moved, no estimate:
+    the very same amount in both accounts, a few days apart, each booking once."""
+    own = set(inv["accounts"])
+    named = lambda t: bool(t and t.category_path) and names_it(norm_cat(t.category_path), [c.casefold() for c in inv["categories"]], ())
+    # (moved from one thing you own to another, both said to be a transfer: no payment in the cash flow either)
+    between = lambda t, o: o is not None and roles.get(t.account_uuid) in ASSET_LIKE and roles.get(o.account_uuid) in ASSET_LIKE
+    counted = {i for lst in paid.values() for t, o, _ in lst if not between(t, o) for i in (t.id, o.id if o is not None else t.id)}
+    moves = lambda t: t.booked and abs(t.amount) >= 0.005 and t.id not in counted and not (t.category_path and value_change(said(norm_cat(t.category_path))))
+    there: Dict[float, List[Tx]] = {}
+    mine = sorted((t for u in own if u in ledger.accounts for t in ledger.transactions(u) if moves(t)), key=lambda t: (t.booking_date, t.id))
+    wanted = {round(-t.amount, 2) for t in mine}
+    for a in area["leaves"] if mine else []:
+        if a.uuid not in own and roles.get(a.uuid) not in ("cash", "ignore", "contingent"):
+            for t in ledger.transactions(a.uuid):
+                if round(t.amount, 2) in wanted and moves(t):
+                    there.setdefault(round(t.amount, 2), []).append(t)
+    sums: Dict[Tuple[str, str], float] = {}
+    for t in mine:
+        near = [x for x in there.get(round(-t.amount, 2), []) if abs((x.booking_date - t.booking_date).days) <= MOVED_DAYS]
+        if near:
+            x = min(near, key=lambda x: (abs((x.booking_date - t.booking_date).days), x.id))
+            there[round(-t.amount, 2)].remove(x)
+            k = ("in" if t.amount > 0 else "out", x.account_uuid)
+            sums[k] = sums.get(k, 0.0) + abs(t.amount)
+    out: dict = {}
+    for (way, u), v in sorted(sums.items(), key=lambda x: x[1]):
+        known = sum(abs(t.amount) for t, o, _ in paid.get(u, []) if (t.amount < 0) == (way == "in") and (named(t) or named(o)))
+        if v - known >= 1:
+            out[way] = round(out.get(way, 0.0) + v - known, 2)
+            out["name"] = ledger.accounts[u].name
+    return out or None
 
 
 def _vat_open(ds: dict, claimed: List[str]) -> float:

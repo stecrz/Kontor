@@ -23789,6 +23789,61 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_a_down_payment_moved_on_is_asked_about(self):
+        """A down payment kept in an account of its own, booked another way than the help says: what came into the property's account
+        without counting as paid stands below its result; what may be in its register twice is marked "doppelt?" -- "Einmal zählen"
+        takes it out (not an expense either), ↺ brings the question back, "Beide zählen" keeps both. iPhone, dark: nothing wider
+        than the screen."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        k, moved, day = "Vermietung\\Hofgasse\\Kaufpreis", "Umbuchung", date
+        seller = lambda key, d, amount, cat, text: F.tx(key, d, amount, "Verkäufer Hofgasse", text, cat)
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        home = [seller("ga.kk", day(2026, 3, 2), -30000.0, moved, "Anzahlung 1"), seller("ga.anz", day(2026, 3, 2), 30000.0, k, "Anzahlung 1"),
+                seller("ga.anz", day(2026, 3, 20), -30000.0, moved, "Anzahlung 1"), seller("ga.hof", day(2026, 3, 20), 30000.0, moved, "Anzahlung 1"),
+                seller("ga.kk", day(2026, 4, 2), -20000.0, moved, "Anzahlung 2"), seller("ga.anz", day(2026, 4, 2), 20000.0, moved, "Anzahlung 2"),
+                seller("ga.anz", day(2026, 4, 20), -20000.0, k, "Anzahlung 2"), seller("ga.hof", day(2026, 4, 20), 20000.0, "", "Anzahlung 2"),
+                seller("ga.kk", day(2026, 6, 1), -150000.0, k, "Kaufpreis Rest"), seller("ga.hof", day(2026, 6, 1), 150000.0, "", "Kaufpreis Rest")]
+        accts = MockBridge.state["accounts"]; at = [a["uuid"] for a in accts].index(F.uid("ga.immo")) + 1
+        accts[at:at] = [F.acc("ga.hof", "Immobilie Hofgasse", 3, "Offline-Konto", balance=200000.0), F.acc("ga.anz", "Anzahlungen", 3, "Offline-Konto", balance=0.0)]
+        MockBridge.state["txs"].extend(home); app.do_run(False, True)
+        cfg = copy.deepcopy(app.config)
+        cfg.setdefault("balance", {}).setdefault("roles", {})[F.uid("ga.anz")] = "tangibles"
+        cfg["real_estate"] = [{"id": "h1", "name": "Hofgasse", "area": F.uid("ga"), "category": "Vermietung\\Hofgasse", "property_account": F.uid("ga.hof") + " | Immobilie Hofgasse",
+                               "depreciation": {"completed": 1980, "share": 80}}]
+        app.save_config(cfg); app.rebuild_report(wait=True, grund="t")
+        text = lambda one, sel: one.inner_text(sel).replace("\u00a0", " ").replace("\u202f", " ")
+        tx = lambda: (app.config["real_estate"][0].get("depreciation") or {}).get("tx") or {}
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#properties/h1?tab=result'"); pg.wait_for_selector("[data-ex='properties.result.moved']"); quiet(pg)
+                self.assertIn("20.000 € kamen aus „Anzahlungen“ in ihr Konto, zählen aber nicht als gezahlt.", text(pg, "[data-ex='properties.result.moved']"))
+                pg.evaluate("location.hash = '#properties/h1?tab=afa'"); pg.wait_for_selector(".af-once"); quiet(pg)
+                self.assertEqual((pg.locator(".af-once").count(), pg.locator(".af-tx .pill.warn").all_inner_texts()), (1, ["doppelt?"]))
+                self.assertIn("1 Buchung steht vielleicht doppelt", text(pg, "#main"))
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, color_scheme="dark").new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph); ph.evaluate("location.hash = '#properties/h1?tab=afa'"); ph.wait_for_selector(".af-once"); quiet(ph)
+                self.assertTrue(ph.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                which = pg.get_attribute(".af-once", "data-id"); row = ".af-tx tr[data-id='%s']" % which
+                self.assertEqual(which, str(home[3]["id"]))             # (moved on into the property's account)
+                pg.click(".af-once"); until(pg, "!document.querySelector('.af-once')")
+                self.assertEqual(tx(), {which: {"parts": [{"kind": "twice", "amount": -30000.0}]}})
+                self.assertEqual(pg.input_value(row + " .af-kind"), "twice"); self.assertNotIn("vielleicht doppelt", text(pg, "#main"))
+                pg.click(row + " .af-reset"); pg.wait_for_selector(".af-once"); self.assertEqual(tx(), {})
+                pg.click(row + " .af-ok"); until(pg, "!document.querySelector('.af-once')")
+                self.assertEqual((tx(), pg.input_value(row + " .af-kind")), ({which: {"ok": True}}, "price"))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_property_worth_by_its_rent(self):
         """A property's page: a multiple set in its settings proposes its worth (last year's net rent × 21 against its account at the
         end of that year), also under Offen; left as it is for the year: gone, and back at a click; the button opens the booking by

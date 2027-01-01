@@ -32,11 +32,11 @@ from fractions import Fraction
 from itertools import combinations
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-KINDS = ("price", "acq", "land", "building", "inventory", "repair", "expense", "sale")
+KINDS = ("price", "acq", "land", "building", "inventory", "repair", "expense", "sale", "twice")      # (twice: counted already, here nothing)
 CAPITAL = ("price", "acq", "land", "building", "inventory")      # what is written off (land: never) -- no expense of the year
 SHARED = ("price", "acq")                                         # split between building and land by the building's share
 OPEN = ("mixed", "into")                                              # (a row's "purchase": put into it, its category does not say as what)
-ASIDE = CAPITAL + ("sale",)                                       # no income or expense of letting it (sale: § 23 EStG)
+ASIDE = CAPITAL + ("sale", "twice")                                       # no income or expense of letting it (sale: § 23 EStG)
 HAND = CAPITAL                                                    # what can be entered by hand (bought before the bookings begin)
 GWG = Fraction(800)                                               # § 6 Abs. 2 EStG, net
 INVENTORY_YEARS = 10                                              # a fitted kitchen (BFH IX R 14/15), furniture
@@ -269,6 +269,42 @@ def said(text: str) -> str:
 HAND_MONTHS = 12                                                 # an asset by hand and the payment for it: at most so far apart
 
 
+SAME_DAYS = 31                                                   # a payment and the same amount once more: at most so far apart
+
+
+def moved_on(rows: List[dict], txs: Dict[str, dict]) -> Dict[int, dict]:
+    """A booking beside the bank (row["beside"]: "asset", in an account that holds what something is worth, or "other") whose amount
+    stands once more among what buying the property cost, at most a month apart -> that other one. Money paid into an account for down
+    payments and moved on from there may stand in the register twice; two instalments of one amount look the same: asked, never
+    decided. Each booking in one pair, of two beside the bank the later one is asked about; not where you said of either what it is
+    ("twice"), or of this one. Money into such an account under the category of the purchase, beside the payment of that amount: too."""
+    by: Dict[Fraction, List[dict]] = defaultdict(list)
+    for r in rows:
+        if r["amount"] and r.get("purchase") and r["purchase"] not in ("sale", "sale_costs"):
+            by[abs(money(r["amount"]))].append(r)
+    counted_once = lambda r: any(p["kind"] == "twice" for p in (txs.get(str(r["id"])) or {}).get("parts") or [])
+    out: Dict[int, dict] = {}
+    for lst in by.values():
+        if len(lst) < 2 or not any(r.get("beside") for r in lst):
+            continue
+        paid = [r for r in lst if r["amount"] < 0]
+        used: Set[int] = {r["id"] for r in paid if counted_once(r)}
+        far = lambda x, r: abs((date.fromisoformat(x["date"]) - date.fromisoformat(r["date"])).days)
+        for r in sorted((r for r in paid if r.get("beside")), key=lambda r: (r["date"], r["id"]), reverse=True):
+            near = [x for x in paid if x["id"] != r["id"] and x["id"] not in used and far(x, r) <= SAME_DAYS]
+            if r["id"] in used or not near:
+                continue
+            x = min(near, key=lambda x: (bool(x.get("beside")), far(x, r), x["id"]))
+            used |= {r["id"], x["id"]}
+            if str(r["id"]) not in txs:
+                out[r["id"]] = x
+        for r in lst:
+            near = [x for x in paid if far(x, r) <= SAME_DAYS]
+            if r["amount"] > 0 and r.get("beside") == "asset" and near and str(r["id"]) not in txs:
+                out[r["id"]] = min(near, key=lambda x: (far(x, r), x["id"]))
+    return out
+
+
 def _fits(kind: str, text: str) -> bool:
     """An asset of this kind by hand may be what a payment with this text paid for: its words name that kind, or none."""
     says = said(text)
@@ -433,7 +469,7 @@ def _degressive(adds: List[Tuple[int, Fraction]], last: int, switch: Optional[in
 def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int], business: bool = False) -> dict:
     """The register of one property. raw: its settings (real_estate[i].depreciation); calc: calc_facts of its active calculation;
     rows: the payments of its branch that are costs or part of its purchase -- each {id, date, amount, path, rel, text, purchase
-    (report.purchase_kind, or OPEN), first (its account began with it), rate (VAT % in it: 0, 7, 19), deduct (its input tax comes back)}; years: the years asked for (the tax's); business: held by
+    (report.purchase_kind, or OPEN), first (its account began with it), beside (moved_on), rate (VAT % in it: 0, 7, 19), deduct (its input tax comes back)}; years: the years asked for (the tax's); business: held by
     a business (a company, a trading partnership) -- no upkeep spread over years (§ 82b EStDV: only outside one).
     Returns its settings as they count, assets, AfA and spread upkeep per year, its bookings with their parts, what goes into
     the tax per booking (parts) and the hints."""
@@ -457,6 +493,7 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
     twice, doubt = entered(s["items"], [r for r in rows if str(r["id"]) not in txs])
     if twice:
         hints.append({"kind": "hand_same", "level": "info"})
+    again = moved_on([r for r in rows if r["id"] not in twice], txs)
     for r in rows:
         at = month(r["date"][:7])
         amount = money(r["amount"])
@@ -505,7 +542,8 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
             text = r.get("text") or ""
             # (against what was paid by then; a calculation's price counts only for less than that: one far off makes no sale a refund)
             small = not any(w in " " + text for w in SOLD_WORDS) and (any(w in text for w in REFUND_WORDS) or 10 * amount < put_in or (10 * amount < planned and amount < put_in))
-            kind, unclear = ("acq", True) if small else ("sale", unclear)
+            # (into an account that holds what something is worth, one for down payments: hardly what a buyer paid -- asked)
+            kind, unclear = ("acq", True) if small else ("sale", unclear or (r.get("beside") == "asset" and r.get("purchase") == "price" and r["id"] not in again))
         ov = txs.get(str(r["id"]))
         eff = [(kind, amount)]
         mismatch = False
@@ -531,6 +569,8 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
         for k in ("years", "life", "near"):
             if ov and ov.get(k) is not None:
                 entry[k] = ov[k]
+        if r["id"] in again:
+            entry["again"] = again[r["id"]]["date"]    # (the day the same amount stands there once more)
         bookings.append(entry)
         if mismatch:
             hints.append({"kind": "mismatch", "ids": [r["id"]], "level": "warn"})
@@ -541,7 +581,7 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
             # where the input tax comes back, an asset costs its net amount; the VAT in it is an expense when paid (§ 9b EStG)
             ak = cents(n) if r.get("deduct") and k in CAPITAL else c
             spread_n = ov.get("years") if ov and k == "repair" else None
-            if r["id"] not in twice:                      # (else the asset by hand counts)
+            if r["id"] not in twice and k != "twice":     # (else the asset by hand counts, or the payment it repeats)
                 parts.append(_Part(r["id"], k, ak, n, at, "booked", r.get("name") or r["path"].split(" / ")[-1],
                                    life=(ov or {}).get("life"), years=spread_n, near=bool(ov and ov.get("near")), gross=c))
             tp.append([k, float(-ak), False])
@@ -723,6 +763,8 @@ def build(raw: Any, calc: Optional[dict], rows: List[dict], years: Iterable[int]
                 "ids": pending, "estimated": gross_only}
         if total > limit and pending:
             hints.append({"kind": "near", "ids": pending, "level": "warn", "sum": float(cents(total)), "limit": float(limit)})
+    if again:
+        hints.append({"kind": "again", "ids": sorted(again), "level": "warn"})
     unclear = [b["id"] for b in bookings if b["unclear"]]
     if unclear:
         hints.append({"kind": "unclear", "ids": unclear, "level": "warn"})

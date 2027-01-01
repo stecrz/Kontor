@@ -1109,7 +1109,7 @@ class Sequence:
         elif kind == "afa_tx":
             books = reg.get("bookings") or []
             b = rnd.choice(books) if books else {"id": -1, "amount": 0, "parts": [{"kind": "repair", "amount": 0}]}
-            k = lambda: rnd.choice(["price", "acq", "land", "building", "inventory", "repair", "expense", "sale", "x"] if odd else ["building", "repair", "inventory", "expense", "acq"])
+            k = lambda: rnd.choice(["price", "acq", "land", "building", "inventory", "repair", "expense", "sale", "twice", "x"] if odd else ["building", "repair", "inventory", "expense", "acq", "twice"])
             half = round(b["amount"] / 3, 2)
             body.update(tx_id=b["id"], override=rnd.choice([None, {"parts": [{"kind": k(), "amount": b["amount"]}]}, {"parts": [{"kind": k(), "amount": half}, {"kind": k(), "amount": round(b["amount"] - half, 2)}]},
                                                             {"parts": [{"kind": k(), "amount": half}]}, {"parts": [{"kind": "repair", "amount": b["amount"]}], "years": rnd.randint(2, 6)}]))

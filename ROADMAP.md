@@ -2581,6 +2581,15 @@ anhängen – nie löschen.
 - **„Rechnung“, „Jahrestabelle“ und „Ergebnis“ einer Immobilie bleiben getrennte Reiter** (Nutzer, 2027-01-01): Vorgelegt waren zwei Ideen,
   der Wertvorschlag (oben) und eine gemeinsame Tabelle „Rechnung“ mit „Ergebnis“ als Block darunter; seine Antwort: „Nur Wertvorschlag“.
   Die Zusammenlegung ist damit abgelehnt, einen Grund nannte er nicht – nicht von selbst wieder vorschlagen, nur wenn er darauf zurückkommt.
+- **Immobilie, seltene Buchungswege: fragen statt umrechnen** (Empfehlung aus „Offen“, gebaut auf den Auftrag des Nutzers vom 2027-01-01)
+  (umgesetzt in 3.19.6): Trägt bei einem Konto für Anzahlungen nur dessen eigene Buchung die Kategorie des Kaufs, oder beim
+  Verkauf direkt an einen Gesellschafter nur die Buchung im Objektkonto, fehlte der Betrag still auf der Seite oder zählte im
+  Anlagenverzeichnis doppelt. Jetzt sagt die Seite, was in das Konto der Immobilie kam oder es verließ, ohne zu zählen; das Verzeichnis
+  fragt bei gleichem Betrag binnen eines Monats „doppelt?“ (Einmal zählen / Beide zählen). Bewusst nicht von selbst umgerechnet: Zwei
+  Anläufe, beide Seiten nach Betrag und Tag zu paaren, machten nach je einer unabhängigen Prüfung über zehn heute richtige Fälle still
+  falsch (Erstattung oder Verkauf auf das Zwischenkonto; Vorsteuer und gespeicherte Wahl hängen an der Buchung; ein Anzahlungskonto für
+  zwei Immobilien; ein Darlehen nur zum Teil für die Immobilie; Ausschüttungen; zwei gleiche Raten). Immer richtig ist der Weg der Hilfe
+  („Anzahlung über ein eigenes Konto“).
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
@@ -2788,16 +2797,6 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0 und 3.19.0, bewusst nicht meh
   Privatsphäre-Prüfung findet keine IBAN, die direkt an einem Wort klebt, kein `/home/<name>`, keine Namen, Anschriften, Telefonnummern.
 - Die Änderungsliste unter Updates ist nur deutsch (im Englischen so gekennzeichnet).
 - Am iPhone verlangt die Offline-Ansicht nach jeder Sperre wieder das Passwort.
-- Immobilie, seltene Buchungswege: Geht der Verkaufserlös vom Objektkonto direkt an einen Gesellschafter und trägt nur die Buchung im
-  Objektkonto die Kategorie, oder trägt bei einem Konto für Anzahlungen nur dessen eigene Buchung sie, fehlen Verkauf bzw. Anzahlung auf
-  der Seite und im Anlagenverzeichnis; stehen dort alle Buchungen in der Kategorie, zählt die Anzahlung im Verzeichnis zweimal. Immer
-  richtig ist der Weg der Hilfe („Anzahlung über ein eigenes Konto“: Kategorie an der Zahlung vom Bankkonto; beim Verkauf an der Buchung
-  im Kapitalkonto) – `test_notations.PaidByAPartner`. Größer als gedacht: Zwei Anläufe, beide Seiten nach Betrag und Tag zu paaren und je
-  Betrag zu verfolgen, was schon zählte, machten fast alle erfundenen Wege richtig, aber nach je einer unabhängigen Prüfung über zehn
-  heute richtige Fälle still falsch (Erstattung oder Verkauf auf das Zwischenkonto; Vorsteuer und gespeicherte Wahl hängen an der Buchung;
-  ein Anzahlungskonto für zwei Immobilien; ein Darlehen nur zum Teil für die Immobilie; Ausschüttungen; Laufzeit). Empfehlung: nicht
-  umrechnen, sondern fragen – im Verzeichnis eine Buchung neben der Bank als fraglich zeigen, wenn derselbe Betrag binnen eines Monats noch
-  einmal unter dem Kauf derselben Immobilie steht, und auf ihrer Seite sagen, wenn mehr in ihr Konto kam, als als bezahlt zählt.
 - Offene Posten mit laufendem Saldo, Spalte „Gezahlt“ und Seitenwechsel mitten im Kunden: eine Gutschrift am Seitenanfang kann mit dem
   Saldo statt mit ihrem Betrag gelesen werden (3 von 2.000 Zufallslisten).
 

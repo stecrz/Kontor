@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.19.6 (2027-01-01 17:11)
+- Immobilien: Steht derselbe Betrag kurz nacheinander zweimal im Kaufpreis – etwa eine Anzahlung, die nur umgebucht wurde –, fragt Kontor unter „Abschreibung“ nach (doppelt?); ein Klick zählt ihn einmal oder beide Male
+- Immobilien: Was in das Konto der Immobilie kam, ohne als gezahlt zu zählen, steht jetzt unter „Ergebnis“
+
 ## 3.19.5 (2027-01-01 16:47)
 - Entwicklung: Fahrplan – der Wertvorschlag nach der Miete ist bestätigt, die gemeinsame Tabelle je Immobilie abgelehnt
 
