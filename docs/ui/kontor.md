@@ -41,7 +41,6 @@ Booking rules (Buchungsregeln) let Kontor book into the user's offline (manual) 
 (share × value), account mirrors; marked like "#kontor-zins-2026-10", listed under Auto-Buchungen. Kontor never transfers money and
 writes into MoneyMoney only what the user approved (and the category of transactions the user assigns).
 
-Pages marked "Alpha" (Investitionen, Steuer) are still being finished.
 
 ## kontor.search — Schnellsuche
 The quick search (⌥Leertaste, option and the space bar, or "Suchen" at the top of the menu; on the iPhone in the menu): one field over the page, like Spotlight. It finds

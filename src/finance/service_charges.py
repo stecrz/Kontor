@@ -184,12 +184,6 @@ def settings(raw: Any) -> dict:
 
 
 # -- periods -----------------------------------------------------------------------------------------------------------------
-def period_of(start: int, year: int) -> Tuple[int, int]:
-    """The months (as leases.month_key counts them) of the period beginning in the given year."""
-    a = year * 12 + start - 1
-    return a, a + 11
-
-
 def key_of(a: int) -> str:
     return leases.month_of(a)
 

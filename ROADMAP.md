@@ -1,10 +1,9 @@
 # Fahrplan
 
 Reihenfolge = Priorität. Jeder Punkt ist fertig, wenn alle Kriterien erfüllt sind, die Tests grün sind und die Version
-veröffentlicht ist (Skill `release`). Geprüfte Seiten verlieren die Markierung „Alpha“.
+veröffentlicht ist (Skill `release`).
 
-Geprüft: Bilanz, Synchronisierung, Einrichtung, Einstellungen, Updates, Protokoll, Hilfe, Auto-Buchungen, Buchungsregeln (3.13),
-Kategorien und Cashflow (3.13.4: jeder Monat stimmt mit der Bilanz überein, Abweichungen mit Grund; 3.13.6: feste Positionen für alle Bereiche, ohne Kategorie geschätzt); 3.13.10: Kontenspiegel als eigene Regel zwischen beliebigen Konten; 3.13.11: Cashflow in drei Stufen mit Diagrammen, Cashflow-Positionen unter Verwaltung; 3.13.13: Kapitalflussrechnung mit Brücke); Übersicht (3.15.0: vier Grafiken aus Bilanz und Cashflow, ohne eigene Rechnung; 3.15.1: offene Punkte darunter); Kategorisieren (3.15.1: ohne Schalter, Eingetragenes rückgängig machbar; 3.15.2: umbenannt, anfangs nur private Bereiche); Drucken (3.15.1); Übersicht in drei Spalten mit Bilanz-Kacheln (3.15.2); Gesamtprüfung 3.17.0: Schritte 3.16.1–3.16.100 gegen Changelog, Regeln und die Aufträge aller Chats geprüft, fünf unabhängige Sicherheitsprüfungen, 1000 Zufallsfälle, Hilfe und Bilder neu.
+Alle Seiten sind geprüft (Gesamtprüfung 3.19.0); keine trägt mehr „Alpha“.
 
 ## Ziel: dein digitaler CFO
 Kontor ist eine Finanzplattform für eine Person, deren Vermögen zu großen Teilen aus Beteiligungen besteht: ein Überblick über
@@ -2545,14 +2544,18 @@ anhängen – nie löschen.
 - **Projekt zu einem Abschluss bringen** (Nutzer, 2026-12-26): letzte Fehler beheben und alles umsetzen, was noch sinnvoll ist. Umgesetzt
   in 3.18.400 bis 3.18.423: der Fahrplan ist abgearbeitet, bis auf das, was unter „Offen“ eine Entscheidung oder einen Vordruck braucht und
   was nur am echten Gerät prüfbar ist.
-  Den Schlusspunkt setzt der große Sprung mit der
-  Gesamtprüfung (Skill `major`) – nach der Zustimmung des Nutzers.
+  Den Schlusspunkt setzt der große Sprung 3.19.0 mit der Gesamtprüfung (Skill `major`): vom Nutzer am 2026-12-26 freigegeben, über Nacht und
+  ohne Rückfragen; Geschmacks- und Produktfragen nach diesem Fahrplan, was nur er entscheiden kann, steht unter „Offen“.
+  „Alpha“ ist damit an Investitionen, Steuer (samt Buchhaltung) und der Eigenkapitalquote weg. (umgesetzt in 3.19.0)
 
 - **Laufenden Nachtlauf nicht abbrechen** (Nutzer, 2026-12-28): Vor dem großen Sprung einen laufenden Nachtlauf zu Ende laufen lassen, auch
   wenn er einen älteren Stand prüft, und erst alle Fehler beheben, bevor ein neuer startet – auch über mehrere Runden, und während der Nutzer
   in anderen Chats an Kontor weiterarbeitet. Grund: Was er findet, gilt meist auch für den neuen Stand. (umgesetzt in 3.18.454)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
+- Umsatzsteuer, Gutschrift auf Papier oder als PDF: Kontor kürzt die Vorsteuer im Monat, der auf der Gutschrift steht bzw. den du einträgst. Nach § 17 Abs. 1
+  Satz 8 UStG zählt der Monat, in dem das Geld zurückkommt (BFH V R 56/06). Empfehlung: den Monat des Geldeingangs vorschlagen, dein
+  eingetragenes Datum weiter vorgehen lassen – aber daneben sagen, wenn es abweicht.
 - Reiter einer Immobilie: „Rechnung“ (Ist und Plan je Jahr als Spalten), „Jahrestabelle“ (der Plan, Jahre als Zeilen) und „Ergebnis“
   (was hineinging und zurückkam) zeigen Verwandtes an drei Stellen; „Erste Jahre“ unter Kalkulation ein viertes Mal. Empfehlung: eine
   Tabelle „Rechnung“ als erster Reiter (Jahre als Spalten wie in seiner Tabellenkalkulation, der Plan darin, die Zusatzspalten der
@@ -2596,6 +2599,8 @@ Gebaut und auf GitHub getestet, aber nur mit echter Hardware, echten Modellen od
 - Mac-App: Diagnosedatei, Export des Gedächtnisses, Excel und Einstellungspaket landen unter „Downloads“, ein Hinweis nennt dort
   die Datei (seit alle Downloads über die Seite geholt werden: ein Link auf die Adresse tat dort nichts); „Importieren …“ öffnet das Dateifenster.
 - PDF-Tabellen mit echten Auswertungen (BWA, SuSa, Wertenachweis).
+- Kategorie einer Buchungsregel: nimmt MoneyMoney beim Buchen die Kennung einer Kategorie an? Kontor schickt sie nur, wo weder Name noch
+  Pfad eindeutig sind (etwa „Zinsen“ ganz oben neben „Zinsen“ in einem Ordner).
 - Data-Warehouse: Schlüssel, Rollen und alle drei Abfragen mit echtem BigQuery (getestet mit einem Stand-in nach Googles Beschreibung der Schnittstelle; die
   Abfragen nur auf ihre Schreibweise geprüft), Kosten je Abruf, Abschirmung des Lesers dabei am Mac.
 - „Sync“ mit seinen Daten: geht das komplette Lesen in Teilen durch (Protokoll: „reading in pieces“), wie lange dauert es, und
@@ -2677,7 +2682,7 @@ und Kalkulation, Ist-Zahlen und Steuer passen zusammen.
 Gebaut (`docs/ui/properties.md`, `docs/ui/tax.md`); was die Voranmeldung noch nicht kann, steht unter „Offen“.
 
 Fertig, wenn
-- die Gesamtprüfung des nächsten großen Sprungs die Seiten abgenommen hat: ohne „Alpha“.
+- erledigt: abgenommen mit der Gesamtprüfung 3.19.0, ohne „Alpha“; Neues auf Wunsch.
 
 ## 4. Gesellschaften: Bewertung und Buchhaltungsdaten
 Ziel: Jede Gesellschaft mit sauberer Bilanz, Kennzahlen und einem nachvollziehbaren Firmenwert, der anteilig ins Privatvermögen
@@ -2692,8 +2697,8 @@ Was auf keinem Bankkonto steht (`statement.beside`): in Bilanz und Übersicht de
 MoneyMoney am selben Tag, mit Stand und Quelle – daneben, nicht im Nettovermögen.
 
 Fertig, wenn
-- die Gesamtprüfung des nächsten großen Sprungs die Seite abgenommen hat: ohne „Alpha“; das Data-Warehouse mit echtem BigQuery steht
-  unter „Am echten Gerät prüfen“.
+- das Data-Warehouse mit echtem BigQuery geprüft ist
+  („Am echten Gerät prüfen“).
 
 ## Investitionen (Nutzer, 2026-12-13)
 Ziel: Jede Anlage – Immobilie, Beteiligung – auf einer Seite mit derselben Rechnung: was hineinging, was zurückkam, was sie wert ist.
@@ -2737,8 +2742,8 @@ Was von selbst veraltet, obwohl niemand etwas ändert – ein Chat macht es, wen
   Skriptfehler, ein echter Rechtsklick; in der App selbst Menü, jedes Kürzel, Scrollen, Tippen und Zwischenablage. Weiter:
   Diktieren ohne Nachfrage (Playwright mit der Safari-Engine unter Linux bildet das nicht nach).
 
-## Offen nach der Gesamtprüfung 3.18.0
-Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert – mit Empfehlung, wenn der Punkt dran ist:
+## Offen nach der Gesamtprüfung 3.19.0
+Gefunden von den unabhängigen Prüfern vor 3.18.0 und 3.19.0, bewusst nicht mehr geändert – mit Empfehlung, wenn der Punkt dran ist:
 - Prüfung vor dem Update: engt untergeschobene Änderungen ein, schließt sie nicht aus; nächster Schritt wäre der Dienst selbst in
   macOS' Sandbox ohne ausgehendes Netz.
 - Filter der Internetsuche: Ziffern statt Buchstaben, rückwärts Geschriebenes und Umlaut-Schreibweisen erkennt er erst ab sechs
@@ -2760,8 +2765,7 @@ Gefunden von den unabhängigen Prüfern vor 3.18.0, bewusst nicht mehr geändert
   unbenannten Zahlenspalten (Soll, Haben) liest nichts (die Meldung sagt, was fehlt).
 - Prüfung vor dem Update, Grenzen: ein Attribut, das ein Teil setzt und ein anderer beschreibt; ein Pfad, den ein Objekt unter
   einem unbekannten Namen hält; Löschen und Anlegen von Ordnern; die 14 Namen, die `pyboot`/`pyruntime` nach außen geben;
-  `sys.argv[1:]`, an Ort und Stelle geändert (bewirkt nur Kontor-Befehle). Ein Update aus 3.17 auf 3.18.0 zeigt mehrere Funde
-  zu Kontors eigenem Python (umbenanntes Attribut) – erwartet.
+  `sys.argv[1:]`, an Ort und Stelle geändert (bewirkt nur Kontor-Befehle).
 - Guard (Entwicklung): liest nicht, was nur ein Skript oder die Shell weiß – eine ausgeführte Datei (am Mac auch
   `osascript x.scpt`), eine Pipe an eine Shell, `$G push`, ein Alias; für den Push nach main hält Gits Hook. Die
   Privatsphäre-Prüfung findet keine IBAN, die direkt an einem Wort klebt, kein `/home/<name>`, keine Namen, Anschriften, Telefonnummern.

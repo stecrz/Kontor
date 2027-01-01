@@ -80,12 +80,9 @@ if (SHELL) {
   new MutationObserver(() => { if (!menu) menu = requestAnimationFrame(() => { menu = 0; keysShow(); }); })
     .observe(document.body, {subtree: true, attributes: true, attributeFilter: ['disabled']});
 }
-// pages not fully tested yet: usable, but marked "Alpha" in the menu and next to the page title
-const ALPHA_TABS = new Set(['properties', 'tax', 'accounting']);
 // a page without an entry of its own in the menu: its tabs stand in the row of the one it belongs to (Steuer: #tax out of the
 // transactions, #accounting out of the accountant's files) -- same title, same symbol
 const PART_OF = {accounting: 'tax'};
-const alphaTag = (cls = 'alpha-tag') => `<em class="${cls}" title="${t('alpha_tip')}">${t('alpha')}</em>`;
 // appearance, per device: dark (the default), light, or like the system
 const dockGet = () => { try { return LS.get('kontor.dock') === 'off' ? 'off' : 'count'; } catch (e) { return 'count'; } };      // the number on the app's icon in the Dock
 const themeGet = () => { try { return ['light', 'auto'].includes(LS.get('kontor.theme')) ? LS.get('kontor.theme') : 'dark'; } catch (e) { return 'dark'; } };
@@ -121,7 +118,6 @@ try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () =
 function applyStatic() {
   document.documentElement.lang = LANG;
   $$('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
-  $$('#nav a').forEach(a => { if (ALPHA_TABS.has(a.getAttribute('href').slice(1)) && !a.querySelector('.alpha-tag')) { a.classList.add('alpha'); a.querySelector('span').insertAdjacentHTML('afterend', alphaTag()); } });
   $$('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
   $$('[data-i18n-aria]').forEach(el => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
   const ls = $('#lang-sel'); if (ls) ls.innerHTML = langOpts();
@@ -3669,7 +3665,7 @@ function openEkqDrawer(mk) {
   h += row(t('ekq_schulden'), e.debts, 'total') + row(t('ekq_vermoegen'), e.equity_value + e.debts)
     + `<tr class="total"><td>${t('ekq_quote')}</td><td class="num">${e.quote == null ? t('unbekannt') : pctQ(e.quote)}</td></tr>`;
   const ohne = EQ.without_lookthrough || [];
-  d.innerHTML = `${CLOSE_BTN}<h2>${t('ekq')} ${alphaTag()}</h2><div data-ex="drawer.ekq"><div class="muted">${MONATE_LANG[+mk.slice(5) - 1]} ${mk.slice(0, 4)}</div>
+  d.innerHTML = `${CLOSE_BTN}<h2>${t('ekq')}</h2><div data-ex="drawer.ekq"><div class="muted">${MONATE_LANG[+mk.slice(5) - 1]} ${mk.slice(0, 4)}</div>
     <div class="note">${t('ekq_note')}</div><div class="wrap auto"><table class="plain small ekq-tbl"><tbody>${h}</tbody></table></div>
     <div class="note">${t('ekq_regeln')}</div>`
     + (ohne.length ? `<div class="note warn">${t(ohne.length === 1 ? 'ekq_ohne_1' : 'ekq_ohne_n', ohne.map(esc).join(', '))}</div>` : '')
@@ -3810,13 +3806,13 @@ function vBilanz() {
     if (pr && r.role === 'participations' && proj.contributions && accs.length && !skip(accs[accs.length - 1]))
       h += row({id: 'contributions', name: t('einlagen_entnahmen_kumuliert_plan'), amounts: {}}, 'ind1 muted', t('einlagen_entnahmen_beteiligungen_kumul'), 'data-ex="balance.table.contributions"');
   }
-  // key figures under net worth (equity ratio, alpha): folded by default, the name of net worth opens them like a position
+  // key figures under net worth (equity ratio): folded by default, the name of net worth opens them like a position
   const EQ = D.balance.equity_ratio, kpi = !!(EQ && Object.keys(EQ.months || {}).length), kOpen = kpi && !!S.posOpen._kennzahlen;
   h += `<tr class="total${kpi ? ' fold' : ''}" data-ex="balance.table.nw"><td${kpi ? ` title="${t(kOpen ? 'kennzahlen_zu' : 'kennzahlen_auf')}"` : ''}>${kpi ? `<span class="caret">${kOpen ? '▾' : '▸'}</span>` : ''}<i class="nw-sw"></i>${t('nettovermoegen')}</td>${cells(C, c => lastOf(nw, c.months))}</tr>`;
-  // equity ratio (alpha): looking through the companies; actual months only, a click shows the calculation
+  // equity ratio: looking through the companies; actual months only, a click shows the calculation
   if (kOpen) {
     const at = c => { if (c.plan) return null; for (let k = c.months.length - 1; k >= 0; k--) if (EQ.months[c.months[k]]) return c.months[k]; return null; };
-    h += `<tr class="ekq ind1" data-ex="balance.table.ekq"><td title="${esc(t('ekq_tip'))}">${t('ekq')} ${alphaTag()}</td>${C.map(c => { const mk = at(c), e = mk && EQ.months[mk];
+    h += `<tr class="ekq ind1" data-ex="balance.table.ekq"><td title="${esc(t('ekq_tip'))}">${t('ekq')}</td>${C.map(c => { const mk = at(c), e = mk && EQ.months[mk];
       return `<td class="${cls(1, c).replace(' pos', '')}"${mk ? ` data-m="${mk}"` : ''}>${!e ? '' : e.quote == null ? `<span title="${esc(t('unbekannt'))}">?</span>` : pctQ(e.quote)}</td>`; }).join('')}</tr>`;
   }
   // outside net worth (guarantees, capital accounts as equity): one collapsible row per kind with its sum, accounts on click
@@ -15121,7 +15117,6 @@ async function route() {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + ({log: 'settings', deadlines: 'overview', ...PART_OF}[S.tab] || S.tab)));          // (not in the menu: where they are reached from)
   { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup' && !setupUnseen().length)); }
   $('#page-title').innerHTML = `<span class="pt">${esc(S.tab === 'properties' && S.sub ? invKind(S.sub.startsWith('investment:') ? ((S.CFG.investments || []).find(x => 'investment:' + x.id === S.sub) || {}).kind : S.sub.startsWith('account:') ? 'participation' : 'property') : TITLES[S.tab])}</span>`;
-  if (ALPHA_TABS.has(S.tab)) $('#page-title').insertAdjacentHTML('beforeend', alphaTag('alpha-tag big'));
   $('#page-title').insertAdjacentHTML('beforeend', pageHq(S.tab, S.sub));       // what this page is (a click: its help section)
   walkRoute();
   bereichSeg();          // (shown or not -- and measured once the title stands: buttons or a menu)
@@ -17739,7 +17734,7 @@ function refLabel(el) {          // a name as the page shows it -- the same part
   if (el.tagName === 'DETAILS' && $(':scope > summary', el)) el = $(':scope > summary', el);          // folded: its title line, not all inside
   // left out: help marks, counts, tags, the grey line below a name (path, kind), fields and the row's own buttons (✓ in the plan),
   // and a date's short form (.d-s: a transaction's date stands in both, the page shows one) -- the full date, on every device
-  const c = el.cloneNode(true); c.querySelectorAll('.hq, .cnt, .cf-abbr, .tag, .pill, .caret, .disc, svg, small, .small, select, input, textarea, .lc-mode, .alpha-tag, .edit, .d-s').forEach(x => x.remove());
+  const c = el.cloneNode(true); c.querySelectorAll('.hq, .cnt, .cf-abbr, .tag, .pill, .caret, .disc, svg, small, .small, select, input, textarea, .lc-mode, .edit, .d-s').forEach(x => x.remove());
   return refOne(c.textContent).replace(/\s*›$/, '');
 }
 function refChartTitle(box) {

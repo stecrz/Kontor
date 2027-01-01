@@ -4,6 +4,14 @@ Was eine Hauptversion gegenüber der vorigen bringt: die Unterversionen davor (3
 die nach der Gesamtprüfung erscheint. Nur die großen Themen, höchstens sechs Punkte – Einzelheiten in CHANGELOG.md.
 Einstellungen → Updates zeigt den Überblick vor den einzelnen Versionen; die kommende Hauptversion als „in Arbeit“.
 
+## 3.19
+- Investitionen: je Immobilie und Beteiligung eine Rechnung nach Jahren – was hineinging, zurückkam, sie wert ist; Kalkulation mit Szenarien
+- Immobilien verwalten: Mietverträge, Zahlungen, Index- und Staffelmiete, Rechnungen, Nebenkostenabrechnung, Mahnung, genaue Abschreibung
+- Steuer: Anlage V je Objekt, Umsatzsteuer-Voranmeldung, Ausschüttung, Paket für den Steuerberater; Fristen mit Erinnerung
+- Gesellschaften: SuSa und BWA einlesen oder aus dem Data-Warehouse; Bilanz, Kennzahlen und Firmenwert, anteilig in deinem Vermögen
+- Umsätze & Belege neu: Kontenliste mit Verlauf, genaue Suche, Buchung von Hand, E-Rechnungen; Schnellsuche über alles (⌥Leertaste)
+- KI-Assistent zeigt, woran er arbeitet, und arbeitet gesperrt weiter; Hinweise auf Auffälliges; Regeln kategorisieren von selbst
+
 ## 3.18
 - KI-Assistent kennt jede Stelle jeder Seite, sucht Ursachen über Konten und Beteiligungen, liest Bilder und PDFs als Ganzes; fragt auf Wunsch Claude
 - Kategorisieren: Vorschläge mit Stufen (wahrscheinlich, möglich, unsicher), „Auffällig“, Konflikte mit MoneyMoney, Zeitraum, Rückgängig

@@ -120,8 +120,6 @@ const I18N = {
 "ansicht_gespeichert_m":["Ansicht für Monate gespeichert (auf diesem Gerät)", "View saved for months (on this device)"],
 "ansicht_gespeichert_j":["Ansicht für Jahre gespeichert (auf diesem Gerät)", "View saved for years (on this device)"],
 "ansicht_zurueckgesetzt":["Standard von Kontor wiederhergestellt", "Kontor's default restored"],
-"alpha":["Alpha", "Alpha"],
-"alpha_tip":["Noch nicht vollständig geprüft – nutzbar, aber Zahlen bitte gegenprüfen", "Not fully tested yet – usable, but please double-check the figures"],
 "tbl_hoch":["Tabelle nach oben verschieben", "Move the table up"],
 "cf_grafik_hoch":["Grafik nach vorn verschieben", "Move the chart forward"],
 "cf_ansicht_reset_tip":["Reihenfolge der Grafiken auf den Standard von Kontor zurücksetzen", "Reset the order of the charts to Kontor's default"],

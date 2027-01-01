@@ -11,7 +11,7 @@ sender wrote), portfolios, accounts set to "nicht bilanzieren" and guarantees, b
 bookings are no income) and on loan accounts (only their interest counts, as Schuldzinsen; and what somebody else paid for the
 entity, booked in a capital account or another account of what is owed under what it was for: it counts on that day as if the bank
 had paid it, giving the money back does not), and accounts kept in another currency
-(Kontor does not convert: a note below the cards names them). Alpha: still being finished.
+(Kontor does not convert: a note below the cards names them).
 
 ## tax.cards — Kennzahlen des Jahres
 "Einnahmen (kategorisiert)": the sum of all categories whose total for the year is positive (each category netted first).

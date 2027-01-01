@@ -973,8 +973,8 @@ class PageTests(unittest.TestCase):
             at = lambda h: T.until(pg, "SCROLL.key === '%s' && !document.querySelector('#main .loading')" % self.key(h))
             self.assertEqual((pg.query_selector("#nav a[href='#accounting']"), pg.inner_text("#nav a[href='#tax'] span")), (None, "Steuer"))
             box = pg.evaluate("(() => { const a = document.querySelector('#nav a[href=\"#tax\"]'), b = document.querySelector('#nav a[href=\"#balance\"]'); return [a.offsetHeight, b.offsetHeight, a.scrollWidth <= a.clientWidth + 1]; })()")
-            self.assertEqual(box, [box[1], box[1], True])          # (on one line, its mark whole)
-            self.assertEqual(pg.evaluate("[...document.querySelectorAll('#nav a.alpha .alpha-tag')].map(e => [e.textContent, e.className])"), [["Alpha", "alpha-tag"]] * 2)
+            self.assertEqual(box, [box[1], box[1], True])          # (on one line)
+            self.assertEqual(pg.evaluate("document.querySelectorAll('.alpha-tag').length"), 0)          # (tested: no mark any more)
             pg.click("#nav a[href='#tax']"); at("#tax")
             for to in self.ROW:
                 pg.click("#main .tabs button[data-next='%s']" % to); at(to)

@@ -173,7 +173,7 @@ The net worth of the area at each month end: the sum of all positions above (ass
 gold line in the charts. Plan columns: the planned net worth. The rows below it (guarantees, foreign currency) are not in it.
 ▸ before it (only where Kontor has the equity ratio) opens the key figures (balance.table.ekq).
 
-### balance.table.ekq — Eigenkapitalquote (Alpha)
+### balance.table.ekq — Eigenkapitalquote
 Share of the assets that belongs to the owner free of debt, looking through the companies: equity ÷ (equity + debts), one
 decimal ("45,3 %"). Equity = net worth (in a company area plus the partners' capital and shareholder accounts). Debts = accounts
 with a negative balance – not participations, not capital or shareholder accounts – plus, for each company linked to a

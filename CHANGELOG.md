@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.19.0 (2027-01-01 08:48)
+- Investitionen, Steuer und Buchhaltung: Nach der Gesamtprüfung trägt keine Seite mehr „Alpha“
+- Hilfe: auf Englisch wieder vollständig, neue Bilder in Hilfe und README
+- Updates: Der Überblick nennt die großen Themen seit 3.18
+
 ## 3.18.486 (2027-01-01 03:01)
 - Einstellungen: Ein markiertes Zahlenfeld bleibt markiert, auch wenn Kontor die Seite im Hintergrund neu zeichnet – sonst wurde aus einer neuen 34 eine 3434
 - Umsätze & Belege: Die Zeile der geöffneten Buchung bleibt zu sehen, wenn die Liste erst danach kürzer wird

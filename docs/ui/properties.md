@@ -6,7 +6,7 @@ Calculations of real-estate objects: per object any number of scenarios (one act
 projection, not figures from MoneyMoney – and, against MoneyMoney, a plan-vs-actual comparison. Rows are calendar years from the
 month of transfer (the first may be partial: "(n Mon.)"). Simplified: tax per partner = share × result × tax rate (no
 progression, no loss offset), depreciation linear. Amounts are signed from the object's view: income positive, costs and payments
-negative; remaining debt and value positive. Alpha: still being finished.
+negative; remaining debt and value positive.
 
 ## properties.investments — Alle Investitionen
 One row per investment, whole €, grouped by area (a heading per area when there are several; its cash flow holds the

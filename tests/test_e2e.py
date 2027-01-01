@@ -11667,11 +11667,8 @@ class BrowserTest(unittest.TestCase):
                 # Bilanz: Positionen/Gruppen, inaktive, Konto-Klick -> Verlauf
                 pg.click("#nav a[href='#balance']"); pg.wait_for_selector("tr.pos")
                 self.assertIn("Zahlungsmittel", pg.query_selector("#main").inner_text())
-                # pages not fully tested yet carry "Alpha" in the menu and at the title; the balance sheet does not
-                self.assertTrue(pg.query_selector("#nav a.alpha[href='#tax'] .alpha-tag")); self.assertIsNone(pg.query_selector("#nav a[href='#planning'] .alpha-tag")); self.assertIsNone(pg.query_selector("#nav a[href='#balance'] .alpha-tag"))
-                self.assertIsNone(pg.query_selector("#nav a[href='#transactions'] .alpha-tag"))          # (tested: no longer alpha)
-                self.assertIsNone(pg.query_selector("#nav a[href='#cashflow'] .alpha-tag")); self.assertIsNone(pg.query_selector("#nav a[href='#categories'] .alpha-tag"))
-                self.assertIsNone(pg.query_selector("#page-title .alpha-tag")); self.assertIsNone(pg.query_selector("#nav a[href='#accounts'] .alpha-tag"))
+                # every page is tested: no page and no figure carries "Alpha" any more
+                self.assertEqual(pg.evaluate("document.querySelectorAll('.alpha, .alpha-tag').length"), 0); self.assertNotIn("Alpha", pg.inner_text("#nav"))
                 self.assertEqual(pg.inner_text("#nav a[href='#accounts'] span"), "Konten & Regeln"); self.assertIsNone(pg.query_selector("#nav a[href='#rules']")); self.assertEqual(pg.inner_text("#nav a[href='#bookings'] span"), "Auto-Buchungen")
                 # eine Tabelle: Positionen zugeklappt, aufklappbar; Plan-Spalten rechts in derselben Tabelle
                 self.assertEqual(len(pg.query_selector_all("#main table")), 1); self.assertIsNone(pg.query_selector("tr.acct"))
@@ -24316,19 +24313,17 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 self.assertEqual(pg.evaluate("tn('kz_sicher', 1, F0(1), F0(0), 0)"), "0 of 1 transaction categorised · 0% of the amount")
                 pg.evaluate("location.hash = '#settings/updates'"); pg.wait_for_selector("[data-ex='settings.updates.changes'] h2"); quiet(pg)
                 self.assertTrue(pg.inner_text("[data-ex='settings.updates.changes'] h2").startswith("Changes by major version (in German)"))
-                # --- iPhone: the title's text shortened, the mark and the "?" whole (on a page that still carries the mark:
-                # Umsätze & Belege has none since 3.18.77)
+                # --- iPhone: the title's text shortened, the "?" whole
                 ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
                 ctx.add_init_script("try { localStorage.setItem('kontor.lang', 'en'); } catch (e) {}")
                 ph = ctx.new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
                 ph.goto(url); self._sign_in(ph)
                 ph.evaluate("location.hash = '#transactions'"); ph.wait_for_selector("#ums-table tbody tr"); quiet(ph)
-                self.assertIsNone(ph.query_selector("#page-title .alpha-tag"))
-                ph.evaluate("location.hash = '#tax'"); ph.wait_for_selector("#page-title .alpha-tag"); quiet(ph)
+                ph.evaluate("location.hash = '#tax'"); ph.wait_for_selector("[data-ex^='tax.']"); quiet(ph)
                 got = ph.evaluate("""(() => { const h = document.querySelector('#page-title'), r = h.getBoundingClientRect(), pt = h.querySelector('.pt'), whole = el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= r.right + 0.5;
                     pt.textContent += ' – a name longer than the bar';          // (with the assistant's button beside it, the English title is cut as it is)
-                    return [LANG, pt.scrollWidth > pt.clientWidth, getComputedStyle(pt).textOverflow, whole(h.querySelector('.alpha-tag')), whole(h.querySelector('.page-hq'))]; })()""")
-                self.assertEqual(got, ["en", True, "ellipsis", True, True])
+                    return [LANG, pt.scrollWidth > pt.clientWidth, getComputedStyle(pt).textOverflow, whole(h.querySelector('.page-hq'))]; })()""")
+                self.assertEqual(got, ["en", True, "ellipsis", True])
                 self.assertEqual(errors, [])
                 b.close()
         finally:

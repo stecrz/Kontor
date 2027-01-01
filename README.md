@@ -11,8 +11,8 @@ Ein kleiner Dienst, der dauerhaft auf dem Mac läuft, mit einer Oberfläche unte
 
 - **Alles bleibt auf dem Mac:** verschlüsselt, lesbar erst nach deiner Anmeldung (Passwort oder Touch ID) – auch für jemanden am entsperrten Mac.
 - **Vom iPhone mit Face ID:** über dein privates Tailscale-Netz; jedes iPhone einmal am Mac hinzugefügt, jede Änderung von dort mit Face ID bestätigt, „Entfernen“ sperrt es sofort ([Zugriff vom iPhone](docs/help.de.md#iphone-devices)).
-- **Ins Netz nur, wo du es zulässt:** von selbst fragt Kontor nur nach neuen Versionen (abschaltbar) – für sich und, wenn eingerichtet, für den Assistenten – holt bei eingeschalteter „Kaufkraft“ den Preisindex der Bundesbank und, mit Zugriff vom iPhone, das Zertifikat über Tailscale; alles andere – Wertpapiernamen per ISIN, das erste Laden des Assistenten, seine Internetsuche zum Lesen – erst nach deinem Klick, nie mit deinen Daten. Jede Verbindung steht im Protokoll ([Sicherheit](docs/help.de.md#security)).
-- **In MoneyMoney nur der enge Rahmen:** Buchungen der Buchungsregeln in Offline-Konten und die Kategorie eines Umsatzes, den du zuordnest – nie Überweisungen.
+- **Ins Netz nur, wo du es zulässt:** von selbst fragt Kontor nur nach neuen Versionen (abschaltbar) – für sich und, wenn eingerichtet, für den Assistenten – holt bei eingeschalteter „Kaufkraft“ oder für eine Indexmiete den Preisindex der Bundesbank, wenn du es einrichtest, die Salden deiner Gesellschaften aus deinem Data-Warehouse und, mit Zugriff vom iPhone, das Zertifikat über Tailscale; alles andere – Wertpapiernamen per ISIN, das erste Laden des Assistenten, seine Internetsuche zum Lesen – erst nach deinem Klick, nie mit deinen Daten. Jede Verbindung steht im Protokoll ([Sicherheit](docs/help.de.md#security)).
+- **In MoneyMoney nur der enge Rahmen:** neue Buchungen in Offline-Konten (nach deinen Buchungsregeln oder von Hand) und die Kategorie eines Umsatzes, den du zuordnest oder den eine von dir bestätigte Regel trifft – nie Überweisungen.
 
 ## Installation
 
@@ -38,14 +38,25 @@ Sie lädt Kontor und ein aktuelles [Python](docs/help.de.md#python) dazu, richte
 
 **Cashflow** – Überschuss (CFO), Investitionen (CFI) und Finanzierung (CFF) je Monat, Quartal oder Jahr, bis zu den Kategorien aus MoneyMoney:
 
-- Jede Zahl führt zu den Umsätzen dahinter (Seitenfenster), auch zusammengefasste Zeilen wie „Unklar“; Monat für Monat gegen die Bilanz abgestimmt (Bankguthaben und Nettovermögen), Abweichungen mit Grund.
+- Jede Zahl führt zu den Umsätzen dahinter (Seitenfenster), auch zusammengefasste Zeilen wie „Unklar“; Monat für Monat gegen die Bilanz abgestimmt (Zahlungsmittel und Nettovermögen), Abweichungen mit Grund.
 - Liquiditäts- und Vermögensbrücke, Monatlicher Cashflow (zoombar), Gesamtcashflow als Sankey (Mittelherkunft und -verwendung), Vorjahresvergleich und Ausgaben je Monat – für einen frei wählbaren Zeitraum, auch in den Plan hinein.
 - Umbuchungen zwischen eigenen Konten werden gepaart (Gegen-IBAN, Kategorie, Betrag), Umsätze ohne Kategorie sichtbar geschätzt – ohne etwas in MoneyMoney einzutragen.
 - Feste Positionen für jeden Bereich, darunter deine Kategorien; erhaltene Zinsen, Dividenden und Ausschüttungen als Kapitalerträge unter Investitionen (DRS 21).
 
-**Kategorisieren** – Umsätze ohne Kategorie mit Vorschlag und Stufe (sehr wahrscheinlich, möglich, unsicher), gelernt aus deinen bisherigen Zuordnungen; dein Klick trägt die Kategorie in MoneyMoney ein, zurücknehmbar. „Auffällig“ zeigt Kategorien, die nicht zu den Vorschlägen passen, „Konflikte“, was du in MoneyMoney inzwischen anders kategorisiert hast.
+**Kategorisieren** – Umsätze ohne Kategorie mit Vorschlag und Stufe (sehr wahrscheinlich, möglich, unsicher), gelernt aus deinen bisherigen Zuordnungen; dein Klick trägt die Kategorie in MoneyMoney ein, zurücknehmbar; eine einmal bestätigte Regel tut es künftig von selbst. „Auffällig“ zeigt Kategorien, die nicht zu den Vorschlägen passen, „Konflikte“, was du in MoneyMoney inzwischen anders kategorisiert hast.
 
-**Planung** (Alpha) – Regeln je Bereich, Position und Kategorie, Modelle mit einem Klick, geplante Ereignisse, Darlehen und Wertentwicklung; jede Planzahl zeigt, wie sie entsteht.
+**Planung** – Regeln je Bereich, Position und Kategorie, Modelle mit einem Klick, geplante Ereignisse, Darlehen und Wertentwicklung; jede Planzahl zeigt, wie sie entsteht.
+
+**Investitionen** – jede Immobilie und Beteiligung wie ein Depot: je Jahr, was hineinging, zurückkam und sie wert ist, dazu die Rendite.
+
+- Immobilien verwalten: Mietverträge mit Index- und Staffelmiete, Zahlungen und Rückstände je Mieter, Rechnungen, Nebenkostenabrechnung und Mahnung als Brief in deinem Briefkopf, Anlagenverzeichnis mit Abschreibung.
+- Kalkulation vor dem Kauf: beliebig viele Szenarien nebeneinander, Rendite vor und nach Steuern, Sensitivität; auf Wunsch in der Planung.
+
+**Steuer** – die Zahlen für die Steuererklärung je Bereich: Anlage V je Objekt (bei Gesellschaften mit dem Anteil je Gesellschafter), Umsatzsteuer-Voranmeldung, was eine Gesellschaft ausschütten kann, ein Paket für den Steuerberater; Fristen stehen in der Übersicht. Keine Steuerberatung.
+
+**Gesellschaften** – Summen- und Saldenliste, BWA und offene Posten als Datei oder die Salden aus einem Data-Warehouse: Bilanz, Gewinn- und Verlustrechnung und Kennzahlen; der Firmenwert fließt anteilig in dein Vermögen.
+
+**Umsätze & Belege** – alle Umsätze mit Kontenliste, Kontoverlauf und genauer Suche; Belege am Umsatz, E-Rechnungen (XRechnung, ZUGFeRD) lesbar und auf Wunsch von selbst verknüpft; Buchungen von Hand in Offline-Konten. Die Schnellsuche (⌥Leertaste) findet Seiten, Konten, Mieter, Umsätze und Hilfe.
 
 **Übersicht** – die wichtigsten Grafiken auf einer Bildschirmseite: Nettovermögen, Vermögensstruktur, monatlicher Cashflow, Vermögensbrücke und Vermögensaufbau; ein Klick führt an ihre Stelle in Bilanz oder Cashflow.
 
@@ -60,14 +71,12 @@ Sie lädt Kontor und ein aktuelles [Python](docs/help.de.md#python) dazu, richte
 
 **[Demo](docs/help.de.md#demo)** – zum Vorzeigen: eine eigene Umgebung mit erfundenen Beispieldaten (Privatperson, UG, GbR) statt deiner, geöffnet mit deiner Anmeldung unten auf der Anmeldeseite.
 
-**Stand:** Übersicht, Bilanz, Cashflow, Kategorisieren, Auto-Buchungen, KI-Assistent, Einrichtung, Konten & Regeln (mit den Buchungsregeln), Einstellungen (mit MoneyMoney-Sync, Updates und Protokoll) und Hilfe sind geprüft. Planung, Immobilien, Steuer sowie Umsätze & Belege sind nutzbar, aber noch als „Alpha“ markiert – Zahlen dort bitte gegenprüfen; ebenso die Eigenkapitalquote in der Bilanz.
-
 **Anleitung: [Hilfe](docs/help.de.md)** · English: [help](docs/help.en.md) – dieselbe Hilfe steht in Kontor unter „Hilfe“ (durchsuchbar). Dort steht alles Weitere: was MoneyMoney und was Kontor macht, die Einrichtung, jede Seite, [Sicherheit](docs/help.de.md#security), Kommandozeile und Datenordner, Hilfe bei Fehlern. Alle Bilder zeigen frei erfundene Daten.
 
 | | |
 |:---:|:---:|
 | ![Übersicht](docs/img/de/overview.png)<br>[Übersicht](docs/help.de.md#overview) | ![Cashflow](docs/img/de/cash_flow.png)<br>[Cashflow](docs/help.de.md#cash-flow) |
-| ![Planung](docs/img/de/planning.png)<br>[Planung](docs/help.de.md#planning) | ![Immobilien](docs/img/de/property.png)<br>[Immobilien](docs/help.de.md#properties) |
+| ![Planung](docs/img/de/planning.png)<br>[Planung](docs/help.de.md#planning) | ![Investitionen](docs/img/de/property.png)<br>[Investitionen](docs/help.de.md#properties) |
 | ![Kategorisieren](docs/img/de/assign_categories.png)<br>[Kategorisieren](docs/help.de.md#categories) | ![Einrichtung](docs/img/de/setup.png)<br>[Einrichtung](docs/help.de.md#setup) |
 | ![KI-Assistent](docs/img/de/assistant.png)<br>[KI-Assistent](docs/help.de.md#assistant) | ![KI-Assistent einrichten](docs/img/de/assistant_settings.png)<br>[KI-Assistent einrichten](docs/help.de.md#assistant-setup) |
 | ![Zugriff vom iPhone](docs/img/de/access.png)<br>[Zugriff vom iPhone](docs/help.de.md#iphone) | <img src="docs/img/de/iphone.png" alt="Kontor auf dem iPhone" width="220"><br>[Auf dem iPhone](docs/help.de.md#iphone) |
