@@ -896,10 +896,32 @@ class ColourSchemes(unittest.TestCase):
         light, dark = of(".cf-tbl"), of(':root[data-theme="dark"] .cf-tbl')
         self.assertEqual(sorted(light), ["main", "plan", "plan-year", "total", "year"]); self.assertEqual(sorted(dark), sorted(light))
         problems = []
-        for mode, g in (("light", light), ("dark", dark)):
-            self.assertTrue(0 < g["main"] < g["total"] and 0 < g["plan"] < g["year"] < g["plan-year"], (mode, g))
+        # (a scheme's own steps over neutral's: every scheme's in light, one's in dark ...)
+        own = [(name, "dark" if mode == '[data-theme="dark"]' else "light", {k: float(v) / 100 for k, v in re.findall(r"--g-([a-z-]+):([\d.]+)%", body)})
+               for name, mode, body in re.findall(r'^:root\[data-palette(?:="([a-z]+)")?\](:not\(\[data-theme="dark"\]\)|\[data-theme="dark"\]) \.cf-tbl \{([^}]*)\}', css, re.M)]
+        steps = lambda name, mode: dict(light if mode == "light" else dark, **{k: v for w, m, g in own if name != "neutral" and m == mode and w in ("", name) for k, v in g.items()})
+        rgb = lambda h: [int(h[i:i + 2], 16) for i in (1, 3, 5)]
+        mix = lambda a, b, share: [x * share + y * (1 - share) for x, y in zip(a, b)]          # (as the browser does: not rounded in between)
+        lum = lambda c: sum(w * (v / 255 / 12.92 if v / 255 <= 0.04045 else ((v / 255 + 0.055) / 1.055) ** 2.4) for w, v in zip((0.2126, 0.7152, 0.0722), c))
+        ratio = lambda a, b: (max(lum(a), lum(b)) + 0.05) / (min(lum(a), lum(b)) + 0.05)
+        ref = {}
+        for mode in ("light", "dark"):
             n = self.base[mode]
             for name, t in [("neutral", n)] + [(k, v[mode]) for k, v in self.schemes.items()]:
+                g = steps(name, mode)
+                self.assertTrue(0 < g["main"] < g["total"] and 0 < g["plan"] < g["year"] < g["plan-year"], (name, mode, g))
+                # what is readable in neutral (4.5:1) is in the scheme too, also faded (the running month and year), on the cash flow's
+                # grounds; where neutral is below, the scheme is at most a tenth less (test_colour_schemes measures the page itself)
+                for rank, a in (("Teile", 0), ("Hauptzeilen", g["main"]), ("Ergebnisse", g["total"])):
+                    for col in ("", "year"):
+                        ground = mix(rgb(t["fg"]), mix(rgb(t["fg"]), rgb(t["head"]), a), g[col] if col else 0)
+                        for what, c, faded in (("plus", n["pos"], 0.74), ("minus", n["neg"], 0.7)):
+                            for share in (1, faded):
+                                q, k = ratio(mix(rgb(c), ground, share), ground), (mode, rank, col, what, share)
+                                if name == "neutral":
+                                    ref[k] = q
+                                elif q < 4.5 and (ref[k] >= 4.495 or q < ref[k] * 0.9):
+                                    problems.append("%s %s: %.2f, in Neutral %.2f" % (name, k, q, ref[k]))
                 for rank, a in (("Teile", 0), ("Hauptzeilen", g["main"]), ("Ergebnisse", g["total"])):
                     for col in ("", "plan", "year", "plan-year"):
                         ground = _mix(t["fg"], _mix(t["fg"], t["head"], a), g[col] if col else 0)

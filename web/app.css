@@ -1208,6 +1208,10 @@ a.more { white-space:nowrap; }
    from a month in the main rows and results too, not only in their parts. The weight of a figure is its row's, never its column's */
 /* (as strong as money in green and red stays readable on them, results in a year's column too: test_tour, ColourSchemes) */
 .cf-tbl { --g-main:2%; --g-total:4%; --g-year:4%; --g-plan:2%; --g-plan-year:5.5%; } :root[data-theme="dark"] .cf-tbl { --g-main:3%; --g-total:6%; --g-year:5%; --g-plan:2%; --g-plan-year:6.5%; }
+/* a colour scheme's own grounds are tinted, money in green and red stands out less on them: there the steps are a little smaller, so what
+   is readable in neutral is in every scheme (light: all of them; dark: Messing, the lightest of the dark grounds) */
+:root[data-palette]:not([data-theme="dark"]) .cf-tbl { --g-main:1.6%; --g-year:2.8%; --g-plan-year:4.8%; }
+:root[data-palette="brass"][data-theme="dark"] .cf-tbl { --g-main:1.7%; --g-total:5.2%; --g-year:3.8%; --g-plan-year:5.3%; }
 .cf-tbl tr { --row:var(--head); } .cf-tbl tr.sec { --row:color-mix(in srgb, var(--fg) var(--g-main), var(--head)); } .cf-tbl tr.sec2 { --row:var(--head); } .cf-tbl tr.total { --row:color-mix(in srgb, var(--fg) var(--g-total), var(--head)); }
 .cf-tbl tr td, .cf-tbl tr td:first-child { background-color:var(--row); }
 .cf-tbl th.year, .cf-tbl td.year { background-color:color-mix(in srgb, var(--fg) var(--g-year), var(--row)); } .cf-tbl td.year { font-weight:400; }

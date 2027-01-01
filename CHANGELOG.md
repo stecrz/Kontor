@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.19.9 (2027-01-01 18:02)
+- Cashflow und Planung: In den Farbschemata sind grüne und rote Beträge in den Jahresspalten wieder gut lesbar – der Grund dahinter war dort zu kräftig
+
 ## 3.19.8 (2027-01-01 17:47)
 - Auswertung: bei sehr vielen Umsätzen schneller neu berechnet – nach einer Zuordnung um gut ein Viertel, nach einer Einstellung um gut ein Drittel
 
