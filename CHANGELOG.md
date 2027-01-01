@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.19.2 (2027-01-01 15:03)
+- Umsatzsteuer: Zählt eine Erstattung in einem anderen Monat, als das Geld floss, sagt es die Voranmeldung – ein Klick auf „Im … zählen“ stellt es richtig (§ 17 UStG)
+- KI-Assistent: nennt solche Erstattungen, wenn du nach der Voranmeldung fragst
+- Entwicklung: Tempo-Messung bricht beim ersten Abgleich nicht mehr ab
+
 ## 3.19.1 (2027-01-01 09:27)
 - Übersicht: Fehlende Belege des Vorjahres bleiben bis 31. Juli unter „Offen“, in einer eigenen Zeile – am 1. Januar waren sie verschwunden
 - Steuer: öffnet bis 31. Juli mit dem Vorjahr, die Umsatzsteuer nur im Januar (mit Dauerfristverlängerung bis Februar)

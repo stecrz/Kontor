@@ -115,7 +115,7 @@ class Service:
     def held(self):
         """The background waits: what follows a step (the report) is measured as a step of its own."""
         a = self.app
-        a.request_rebuild = lambda grund="": None
+        a.request_rebuild = lambda grund="", rules=False: None
         a.warm_categories = lambda: None
 
     def free(self):

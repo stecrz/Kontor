@@ -8715,6 +8715,39 @@ class VatReturn(unittest.TestCase):
         got = self.einv([(1, date(2026, 3, 20), -1070.0), (2, date(2026, 5, 6), 107.0)], {1: [seven], 2: [seven]}, marks={"2": "17u"})[0]
         self.assertEqual((got[2]["day"], got[2]["by"], got[2]["vat"], got[2]["also"], got[2]["einvoice"]), ("2026-05-06", "17", -7.0, "37", {"numbers": ["R1"]}))
 
+    def test_money_back_counted_away_from_its_payment_is_said(self):
+        """Money back belongs in the month it is paid (§ 17 Abs. 1 S. 8 UStG, BFH V R 56/06). Dated by you (an invoice on paper), or a
+        sale's by the month its purpose names, it stays where you put it -- and both periods name it, until it is marked as a
+        correction: then it counts when it was paid, at the same rate. In one period, a returned debit, a plain late invoice: nothing."""
+        cost, late = (999, "kk", date(2025, 6, 1), -90000.0, {"cat": self.REPAIR}), lambda r: {p["key"]: [x["id"] for x in p["late"]] for p in r["periods"] if p["late"]}
+        back = (1, "kk", date(2026, 3, 6), 119.0, {"cat": self.REPAIR, "name": "Dachdecker"})
+        r = self.vat([cost, back], invoices={1: ["2026-01-20"]})
+        self.assertEqual(late(r), {"2026-01": [1], "2026-03": [1]})
+        self.assertEqual(r["periods"][0]["late"], [{"id": 1, "date": "2026-03-06", "name": "Dachdecker", "amount": 119.0, "by": "invoice", "in": "2026-01", "paid_in": "2026-03", "fix": True}])
+        self.assertEqual([(p["key"], p["kz"]["66"]) for p in r["periods"] if p["rows"]], [("2026-01", -19.0)])
+        r = self.vat([cost, back], invoices={1: ["2026-01-20"]}, st={"vat_of": {"1": "17"}})
+        self.assertEqual((late(r), [(p["key"], p["kz"]["66"]) for p in r["periods"] if p["rows"]]), ({}, [("2026-03", -19.0)]))
+        # over the turn of the year: each year names it in its own period; the year before counts it
+        over = {1: ["2025-12-20"]}
+        self.assertEqual((late(self.vat([cost, back], 2026, invoices=over)), late(self.vat([cost, back], 2025, invoices=over))), ({"2026-03": [1]}, {"2025-12": [1]}))
+        self.assertEqual(sum(len(p["rows"]) for p in self.vat([cost, back], 2026, invoices=over)["periods"]), 0)
+        # nothing to say: the same period (also a quarter), no date at all, what was paid and not given back, a debit that came back
+        for what, tx, inv, kw in (("one month", back, ["2026-03-01"], {}), ("one quarter", back, ["2026-01-20"], {"mode": "quarterly"}), ("no date", back, [""], {}),
+                                  ("a cost", (1, "kk", date(2026, 3, 6), -119.0, {"cat": self.REPAIR}), ["2026-01-20"], {}),
+                                  ("a debit returned", (1, "kk", date(2026, 3, 6), 119.0, {"cat": self.REPAIR, "purpose": "Rücklastschrift mangels Deckung"}), ["2026-01-20"], {})):
+            self.assertEqual(late(self.vat([cost, tx], invoices={1: inv}, **kw)), {}, what)
+        self.assertEqual(late(self.vat([cost, back], invoices={1: ["2026-01-20"]}, mode="quarterly")), {})
+        # a sale's: the month its purpose names -- only where what was agreed counts (Soll)
+        rents = [(2, "kk", date(2026, 1, 3), 11900.0, {"cat": self.RENT}), (3, "kk", date(2026, 2, 20), -1190.0, {"cat": self.RENT, "purpose": "Erstattung Miete Januar 2026"})]
+        self.assertEqual((late(self.vat(rents)), late(self.vat(rents, basis="ist"))), ({"2026-01": [3], "2026-02": [3]}, {}))
+        r = self.vat(rents, st={"vat_of": {"3": "17"}})
+        self.assertEqual((late(r), [p["kz"]["81"] for p in r["periods"][:2]]), ({}, [10000, -1000]))
+        self.assertEqual(late(self.vat(rents[:1] + [(3, "kk", date(2026, 2, 20), -1190.0, {"cat": self.RENT, "purpose": "Rücklastschrift Miete Januar 2026"})])), {})
+        # no VAT in it: no matter; its own rate beside the category's: said, but a correction would take the category's rate
+        self.assertEqual(late(self.vat([cost, back], invoices={1: ["2026-01-20"]}, st={"vat_rates": {self.REPAIR.replace("\\", " / "): "none"}})), {})
+        fix = lambda mark, cat=self.REPAIR: [x["fix"] for x in self.vat([cost, back[:4] + ({"cat": cat},)], invoices={1: ["2026-01-20"]}, st={"vat_of": {"1": mark}})["periods"][0]["late"]]
+        self.assertEqual((fix("in:7"), fix("in:19"), fix("in:19", "")), ([False], [True], [False]))
+
     def test_input_tax_before_the_first_payment(self):
         """An invoice of January, the area's first payment in February: January has a figure, so it is a return to file."""
         import vat
@@ -8832,6 +8865,30 @@ class VatReturn(unittest.TestCase):
                 self.assertAlmostEqual(kz, round(sum(x["vat"] for x in got.values()), 2), 2)
                 early = sorted(txs, key=lambda x: (x[1], x[0]))[:rnd.randrange(0, len(txs) + 1)]
                 self.assertEqual({i: x["vat"] for i, x in self.einv(early, ers)[0].items()}, {i: got[i]["vat"] for i, _, _ in early})
+
+    def check_money_back(self, rows, kw, chosen, inv, today, marks, seen):
+        """Money back that counts in another period than the one it was paid in (by its invoice's date, the month it names) is named in
+        both, nothing else is -- and marked as a correction it counts when it was paid, at the same tax, every other payment as before."""
+        import vat
+        sett = {"mode": kw["mode"], "basis": kw["basis"], "extension": kw["extension"]}
+        of = lambda d: d[:7] if kw["mode"] == "monthly" else "%s-Q%d" % (d[:4], (int(d[5:7]) + 2) // 3)
+        by_id, want, got = {t.id: t for t, _, _ in rows}, {}, {}
+        for i, x in seen.items():
+            if x["by"] in ("invoice", "text") and (x["kz"] in ("66", "73")) == (by_id[i].amount > 0) and of(x["day"]) != of(x["date"]):
+                want[i] = {of(x["day"]), of(x["date"])}
+        for year in range(2024, 2029):
+            for p in vat.build_vat(rows, year, sett, chosen, inv, {}, today, marks)["periods"]:
+                for x in p["late"]:
+                    self.assertEqual((x["in"], x["paid_in"], x["amount"]), (of(seen[x["id"]]["day"]), of(seen[x["id"]]["date"]), seen[x["id"]]["amount"]))
+                    got.setdefault(x["id"], set()).add(p["key"])
+        self.assertEqual(got, want)
+        fixed = {x["id"] for year in range(2024, 2029) for p in vat.build_vat(rows, year, sett, chosen, inv, {}, today, marks)["periods"] for x in p["late"] if x["fix"]}
+        if not fixed:
+            return
+        after = {x["id"]: x for year in range(2024, 2029) for p in vat.build_vat(rows, year, sett, chosen, inv, {}, today, {**marks, **{str(i): "17" for i in fixed}})["periods"] for x in p["rows"]}
+        self.assertEqual(set(after), set(seen))
+        for i, x in after.items():
+            self.assertEqual((x["kz"], x["net"], x["vat"], x["day"]), (seen[i]["kz"], seen[i]["net"], seen[i]["vat"], x["date"] if i in fixed else seen[i]["day"]))
 
     def test_random_vat_returns(self):
         """Random payments of an area over three years -- sales and costs at random rates (yours or proposed), invoices with and
@@ -8951,6 +9008,7 @@ class VatReturn(unittest.TestCase):
                         tenth = date((n_ - 1) // 12, (n_ - 1) % 12 + 1, 10)
                         self.assertTrue(due >= tenth and due.weekday() < 5 and due not in vat.holidays(due.year), p)
                         self.assertTrue(all(d.weekday() >= 5 or d in vat.holidays(d.year) for d in (tenth + timedelta(days=i) for i in range((due - tenth).days))))
+                self.check_money_back(rows, kw, chosen, inv, today, mine_, seen)
                 # each payment of a category with VAT in exactly one period, on the day its rule gives; the rest in none
                 for t, what, path in rows:
                     mark = mine_.get(str(t.id), "") if what != "interest" else ""

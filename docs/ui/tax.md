@@ -135,6 +135,13 @@ deposit by its purpose ("Miete … und Kaution": not taxed; "Zahlung ansehen" op
 Kontor (damages, not a sale: UStAE 1.3): in no figure of the return, by agreed and by received amounts alike; the property's net
 account and the form for letting count it without VAT.
 
+### tax.vatnotes.back — Erstattung in einem anderen Zeitraum
+"<Name>, <Betrag>: zählt im <Zeitraum>, das Geld floss aber im <Zeitraum>" = money back (a refund of a cost, a sale paid back; not a
+returned debit) that counts by the date the user entered for its invoice or the month its purpose names, in another period than the
+one it was paid in – where the law puts it (§ 17 Abs. 1 S. 8 UStG, BFH V R 56/06). Named in both periods, the figures unchanged
+until "Im <Zeitraum> zählen" marks it as a correction (§ 17, tax.vat_of; undone in the payment's side panel, "Umsatzsteuer"). Where
+the payment has a VAT of its own that differs from its category's: a link to the payment instead.
+
 ## tax.vatrent — Miete nach Mietvertrag
 Only for an area taxed by what was agreed (Soll) with leases (properties, tab Mieter): per lease of the period opened Soll = the
 rent its lease states for these months, gross (net rent, utilities, heating and VAT; the balance a service charge statement made in

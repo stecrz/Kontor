@@ -4180,7 +4180,9 @@ class Assistant:
         rows = sorted(by.values(), key=lambda e: -abs(e["vat"] or e["net"]))
         look = {"payments_without_category": p["uncategorized"], "input_tax_without_an_invoice": _num(p["no_invoice"]["vat"]) if p["no_invoice"]["count"] else 0,
                 "payments_that_do_not_fit_their_electronic_invoice": p["unfit"], "tax_the_user_owes_as_the_customer_not_in_the_figures": p["reverse"],
-                "input_tax_by_the_day_paid_no_invoice_date_known": p["no_date"]}
+                "input_tax_by_the_day_paid_no_invoice_date_known": p["no_date"],
+                "money_back_not_counted_in_the_month_it_was_paid_as_the_law_wants": [
+                    {"paid": x["date"], "name": x["name"], "amount": _num(x["amount"]), "counts_in": x["in"], "belongs_in": x["paid_in"]} for x in p["late"][:10]]}
         return {**out, **head(p), "from": p["from"], "to": p["to"], "lines": of(p["kz"]), "vat_on_sales": _num(sum(p["tax"].values()) + p["kz"]["74"]),
                 "behind_it": [dict(e, net=_num(e["net"]), vat=_num(e["vat"])) for e in rows[:40]], **({"behind_it_more": len(rows) - 40} if len(rows) > 40 else {}),
                 "to_look_at": {k: v for k, v in look.items() if v}, "note": "lines are net sales in whole euros and tax to the cent, as the form wants them. " + states}

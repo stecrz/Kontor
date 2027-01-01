@@ -33,6 +33,9 @@ Kontors Vorschlag) und dem Rechnungsdatum der Belege. Kontor rechnet nur; abgege
   Zahlung (Abs. 1 Satz 7: wann sich die Bemessungsgrundlage ändert), nie im Monat, den der Zweck nennt, oder dem einer Rechnung;
   uneinbringlich zusätzlich in Kz 50 (Umsatz) bzw. Kz 37 (Vorsteuer) -- beide in den Zeilen darüber schon enthalten, dort mit
   Minus; hier als Minderung, also positiv (ELSTER nimmt in beiden nichts Negatives an).
+* Geld zurück (gegen die Richtung seiner Kategorie, keine Rücklastschrift), das nach deinem Rechnungsdatum oder dem Monat im Zweck in
+  einem anderen Zeitraum zählt als dem der Zahlung: bleibt dort -- was du eingetragen hast, gilt --, aber beide Zeiträume nennen es
+  ("late") und die Seite bietet die Berichtigung nach § 17 an (Abs. 1 Satz 8, BFH V R 56/06: erst, wenn das Geld zurück ist).
 * Je Zahlung lässt sich auch Satz und Seite wählen (tax.vat_of, einer der CHOICES) oder "ohne" -- statt dem ihrer Kategorie; eine
   Zahlung ohne Kategorie zählt so gekennzeichnet mit.
 * Das Formular des Jahres (FORMS): Zeile und Name jeder Kennzahl, wie das amtliche Vordruckmuster sie nennt -- nur Daten, ein
@@ -397,6 +400,11 @@ def periods(year: int, mode: str) -> List[Tuple[str, date, date]]:
     return out
 
 
+def _period(d: date, mode: str) -> str:
+    """The key of the period d is in (periods)."""
+    return "%d-Q%d" % (d.year, (d.month + 2) // 3) if mode == "quarterly" else "%d-%02d" % (d.year, d.month)
+
+
 def _text_month(t: Tx) -> Optional[date]:
     """The month a sale's purpose names it for, where it names one alone, before the month paid and at most two months before
     ("Miete Januar" paid on 03.02.) -- the month of the service (Soll). Paid in advance it counts in the month paid (§ 13 Abs. 1
@@ -686,7 +694,10 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
     date is the one that counts; backed: the payments with a receipt of their own or under a contract (with_receipt) -- the others'
     input tax has no invoice yet (§ 15 Abs. 1 S. 1 Nr. 1 UStG): counted all the same, and said ("no_invoice"; None: not looked at);
     beside: the interest and costs of a reminder in what a tenant paid (leases.beside) -- damages, no consideration (UStAE 1.3): no
-    sale, and named in the period they came in ("beside")."""
+    sale, and named in the period they came in ("beside"). Money back that counts by the date of its invoice or the month its purpose
+    names, in another period than the one it was paid in: named in both ("late": {"id", "date", "name", "amount", "in", "paid_in": the
+    periods, "by", "fix": a correction under § 17 would count it at the same rate})."""
+    from vat_rent import _returned
     soll_in = lambda d: basis_in(sett, d.year * 12 + d.month - 1) == "soll"
     side: Dict[str, float] = {}
     for t, what, path in rows:
@@ -696,7 +707,7 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
     first_paid = min((t.booking_date for t, _, _ in rows), default=None)      # (before it: no return to file -- "before")
     key_of = lambda d: next((k for k, a, b in plan if a <= d <= b), None)
     per: Dict[str, dict] = {k: {"rows": [], "exact": {n: 0.0 for n in ("81", "86", "48", "73", "50", "66", "37", "39")}, "no_date": 0,
-                                "uncategorized": 0, "by_payment": 0, "unfit": 0, "reverse": 0, "no_invoice": [], "beside": []} for k, _, _ in plan}
+                                "uncategorized": 0, "by_payment": 0, "unfit": 0, "reverse": 0, "no_invoice": [], "beside": [], "late": []} for k, _, _ in plan}
     cats: Dict[str, dict] = {}
     of_path = {k: choice_of(k, chosen, x > 0) for k, x in side.items()}          # (a category's choice, worked out once: the same for each of its payments)
     by_er = einvoice_payments(rows, chosen, marks, einvoices)
@@ -749,15 +760,26 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
                         day, by = t.booking_date, "refund"
             if by_er.get(t.id, {}).get("advance") and t.booking_date > day:          # (paid before the service: once paid)
                 day, by = t.booking_date, "advance"
-        k = key_of(day)
-        if k is None:
+        k, paid = key_of(day), None
+        if by in ("invoice", "text") and (t.amount > 0) != out and _period(day, sett["mode"]) != _period(t.booking_date, sett["mode"]) and not _returned(t):
+            paid = key_of(t.booking_date)                     # money back: the law counts it in the month it is paid
+            back = {"id": t.id, "date": t.booking_date.isoformat(), "name": t.name, "amount": round(t.amount, 2), "by": by, "in": _period(day, sett["mode"]),
+                    "paid_in": _period(t.booking_date, sett["mode"]), "fix": what == "cat" and (not mark or of_path[path][:2] == (sd, rate))}
+        else:
+            back = None
+        if k is None and paid is None:
             continue
-        if what == "cat" and mark not in CHOICES:             # (a category's list: the payments its choice counts)
+        if k and what == "cat" and mark not in CHOICES:             # (a category's list: the payments its choice counts)
             c = cats.setdefault(path, {"path": path, "side": "out" if out else "in", "rate": rate, "proposed": proposed, "count": 0, "amount": 0.0})
             c["count"] += 1; c["amount"] += t.amount
         if proposed and not out:
             rate = not_in(t, rate)
         if rate == "none" or (rate == "free" and not out):
+            continue
+        for p in (k, paid) if back else ():
+            if p:
+                per[p]["late"].append(back)
+        if k is None:
             continue
         row = {"id": t.id, "date": t.booking_date.isoformat(), "day": day.isoformat(), "by": by, "name": t.name, "path": path,
                "amount": round(t.amount, 2), "rate": rate, "mark": mark}
@@ -824,7 +846,7 @@ def build_vat(rows: List[Tuple[Tx, str, str]], year: int, sett: dict, chosen: di
         out_periods.append({"key": k, "from": first.isoformat(), "to": last.isoformat(), "due": due.isoformat(), "state": state,
                             "filed_at": mine.get("at", "") if was is not None else "", "filed": was, "changed": changed, "kz": kz, "tax": tax, "exact": ex,
                             "rows": p["rows"], "no_date": p["no_date"], "uncategorized": p["uncategorized"],
-                            "unfit": p["unfit"], "beside": p["beside"], "reverse": p["reverse"],          # (payments their e-invoices do not fit; those whose tax you owe: not in the figures)
+                            "unfit": p["unfit"], "beside": p["beside"], "late": p["late"], "reverse": p["reverse"],          # (payments their e-invoices do not fit; those whose tax you owe: not in the figures)
                             "no_invoice": {"count": len(p["no_invoice"]), "vat": round(sum(r["vat"] for r in p["no_invoice"]), 2)},
                             "special": sett["extension"] and sett["mode"] == "monthly" and last.month == 12 and not ex["39"], **more})   # (Kz 39: none marked)
     rates = sorted(({**c, "amount": round(c["amount"], 2)} for c in cats.values()), key=lambda c: (c["side"] != "out", -abs(c["amount"])))

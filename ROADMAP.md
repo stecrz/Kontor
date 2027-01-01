@@ -2562,10 +2562,15 @@ anhängen – nie löschen.
   Dauerfristverlängerung bis Februar). Unverändert: der Zeitraum unter Kategorisieren geht am 1. Januar ins neue Jahr (oben, „Zeitraum
   statt ‚Ignorieren vor‘ und Jahr“). (umgesetzt in 3.19.1)
 
+- **Erstattung zählt, wenn das Geld fließt – gesagt statt still verschoben** (Auftrag des Nutzers, 2027-01-01: „baue die nächsten Features ein,
+  die du für sinnvoll erachtest“; Zuschnitt selbst entschieden nach der Empfehlung unter „Offen“, zurückzunehmen auf Wunsch): Nach § 17
+  Abs. 1 Satz 8 UStG (BFH V R 56/06) mindert eine Erstattung Vorsteuer bzw. Umsatz in dem Monat, in dem das Geld fließt. Ohne
+  Rechnungsdatum und bei E-Rechnungen war das schon so; ein von Hand eingetragenes Datum (Gutschrift auf Papier) oder der Monat im Zweck
+  („Erstattung Miete Januar“) gilt weiter – sonst stünden schon abgegebene Zeiträume plötzlich auf „geändert“ –, aber beide Zeiträume
+  nennen die Zahlung, und „Im … zählen“ macht sie mit einem Klick zur Berichtigung. Rücklastschriften nicht: Da kam das Geld nie an.
+  (umgesetzt in 3.19.2)
+
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
-- Umsatzsteuer, Gutschrift auf Papier oder als PDF: Kontor kürzt die Vorsteuer im Monat, der auf der Gutschrift steht bzw. den du einträgst. Nach § 17 Abs. 1
-  Satz 8 UStG zählt der Monat, in dem das Geld zurückkommt (BFH V R 56/06). Empfehlung: den Monat des Geldeingangs vorschlagen, dein
-  eingetragenes Datum weiter vorgehen lassen – aber daneben sagen, wenn es abweicht.
 - Reiter einer Immobilie: „Rechnung“ (Ist und Plan je Jahr als Spalten), „Jahrestabelle“ (der Plan, Jahre als Zeilen) und „Ergebnis“
   (was hineinging und zurückkam) zeigen Verwandtes an drei Stellen; „Erste Jahre“ unter Kalkulation ein viertes Mal. Empfehlung: eine
   Tabelle „Rechnung“ als erster Reiter (Jahre als Spalten wie in seiner Tabellenkalkulation, der Plan darin, die Zusatzspalten der

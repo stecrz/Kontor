@@ -7654,6 +7654,9 @@ async function steuerUst(box, r) {
   if ((r.not_converted || []).length) notes.push(esc(t('steuer_nicht_umgerechnet', r.not_converted.map(x => `${x.account} (${x.currency})`).join(', '))));
   if (cur.special) notes.push(`${t('ust_sonder')} <a href="#transactions?year=${cur.key.slice(0, 4)}&entity=${encodeURIComponent(S.steuerEnt)}">${t('ust_sonder_suchen')}</a>`);
   for (const x of cur.beside || []) notes.push(`${t('ust_verzug', esc(x.name), FD(x.date), F(x.amount) + ' €')} <a href="#" class="ust-tx" data-id="${x.id}">${t('ust_rv_zahlung')}</a>`);
+  // money back counted by its invoice's date or the month it names, not when it was paid (§ 17 UStG): one click marks it as a correction
+  for (const x of cur.late || []) notes.push(`<span data-ex="tax.vatnotes.back">${t('ust_zurueck', esc(x.name || t('ust_erstattung')), F(x.amount) + ' €', vatLabel(x.in), vatLabel(x.paid_in))} `
+    + (x.fix ? `<button type="button" class="small secondary ust-17" data-id="${x.id}" title="${esc(t('ust_zurueck_tip'))}">${t('ust_zurueck_knopf', vatLabel(x.paid_in))}</button>` : `<a href="#" class="ust-tx" data-id="${x.id}">${t('ust_rv_zahlung')}</a>`) + '</span>');
   if (cur.rent) notes.push(...vatRentNotes(cur.rent));
   const byLease = cur.rows.some(x => VAT_ROW[x.by]);
   const was = kz => cur.filed && cur.changed.includes(kz) ? `<div class="small muted">${t('ust_vorher', vatShown(kz, cur.filed[kz] || 0))}</div>` : '';
@@ -7710,6 +7713,9 @@ async function steuerUst(box, r) {
   $$('.ust-lose, .ust-keep', box).forEach(b => b.addEventListener('click', () => { b.disabled = true;
     const off = b.classList.contains('ust-keep'), x = cur.rent[off ? 'lost' : 'owed'][+b.dataset.i];
     lose(x, off ? '' : x.at).finally(() => { b.disabled = false; }); }));
+  $$('.ust-17', box).forEach(b => b.addEventListener('click', () => { b.disabled = true;
+    const cfg = JSON.parse(JSON.stringify(S.CFG)), st = cfg.tax = cfg.tax || {}; st.vat_of = Object.assign({}, st.vat_of, {[b.dataset.id]: '17'});
+    saveConfig(cfg, $('#ust-fe', box), false, null, true, () => steuerUst(box)).finally(() => { b.disabled = false; }); }));
   const fb = $('#ust-filed', box); if (fb) fb.addEventListener('click', () => { fb.disabled = true; mark(true).finally(() => { fb.disabled = false; }); });
   const ub = $('#ust-undo', box); if (ub) ub.addEventListener('click', () => { ub.disabled = true; mark(false).finally(() => { ub.disabled = false; }); });
 }

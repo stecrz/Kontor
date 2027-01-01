@@ -23789,6 +23789,53 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_vat_money_back_counted_when_paid(self):
+        """Steuer → Umsatzsteuer: money back dated by its invoice on paper counts there -- the page says so in both periods, and one
+        click counts it in the month it was paid (a correction under § 17, kept in Kontor). iPhone: nothing wider than the screen."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import service as SV
+        import receipts as RC
+        repair = "Haus\\Instandhaltung"
+        txs = [F.tx("ga.kk", date(2026, 2, 10), -5950.0, "Dachdecker Muster", "Rechnung 17", repair), F.tx("ga.kk", date(2026, 9, 14), 119.0, "Dachdecker Muster", "zu viel berechnet", repair)]
+        d, store, app, srv = self._open(ALL_NEW, txs)
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        ga, back = F.uid("ga"), txs[1]["id"]
+        cfg = copy.deepcopy(app.config)
+        cfg.setdefault("tax", {}).update(vat={ga: {"mode": "monthly", "basis": "soll", "extension": False}}, vat_rates={"Haus / Instandhaltung": "in:19"})
+        app.save_config(cfg)
+        tax66 = lambda: {p["key"]: p["kz"]["66"] for p in SV.vat_return(app, ga, 2026)["periods"] if any(x.get("id") == back for x in p["rows"])}
+        say = "zählt im August 2026, das Geld floss aber im September 2026 – dort gehört eine Erstattung hin (§ 17 UStG)."
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True); quiet(pg)
+                bl = RC.Belege(app.store, app.config)          # (the data open now: the credit note on paper, its date yours)
+                e = bl.add_bytes(next(t for t in app.umsatzliste() if t["id"] == back), "gutschrift.pdf", b"%PDF-1.4 G")
+                bl.update(e["id"], kind="invoice", invoice_date="2026-08-20")
+                self.assertEqual(tax66(), {"2026-08": -19.0})
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph)
+                for one in (pg, ph):
+                    one.evaluate("location.hash = '#tax/vat'"); one.wait_for_selector("#st-vat .ust-kz"); quiet(one)
+                    for key, name in (("2026-08", "August"), ("2026-09", "September")):
+                        one.click('#st-vat a.ust-p[data-k="%s"]' % key); until(one, "document.querySelector('#st-vat h2').textContent.includes('%s 2026')" % name)
+                        self.assertIn("Dachdecker Muster, 119,00 €: " + say, one.inner_text('[data-ex="tax.vatnotes"]').replace("\u00a0", " "))
+                        self.assertEqual(one.inner_text("#st-vat .ust-17"), "Im September 2026 zählen")
+                self.assertTrue(ph.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                pg.click("#st-vat .ust-17")
+                stored(pg, lambda: (app.config["tax"].get("vat_of") or {}) == {str(back): "17"})
+                until(pg, "!document.querySelector('#st-vat .ust-17')")
+                self.assertEqual(tax66(), {"2026-09": -19.0})
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_vat_form_order_and_a_payment_of_its_own(self):
         """Steuer → Umsatzsteuer: above the numbers the form of the year (its own, checked) and the link to ELSTER -- opened outside
         Kontor (a new tab, no referrer); the numbers in the order of the form, each with its line and its name as the form prints
