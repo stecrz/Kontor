@@ -41,7 +41,8 @@ Zwei Arten auf GitHub, je ein Workflow (schlank, nichts verloren): `tests.yml` j
   (`.github/all_cores.py`: derselbe Zufallstest viermal zugleich, jeder mit seinem Teil der festen und gefundenen und mit eigenen
   neuen Fällen – `KONTOR_FUZZ_PART`, `fixtures.fuzz_seeds`; `minutes` gilt für einen Kern, auf vier gut ein Drittel davon). Feste Listen in einem
   Zufallstest teilt `fixtures.share`. Allein auf seinem Rechner (`cores: "1"`) läuft nur, was mit Wartezeiten prüft: Browser und
-  Angriffe. `test_workflows.NightJobs` und `AllCores` halten es fest. Dazu Klickpfade durch die Oberfläche (`tests/test_clickpaths.py`, 40 feste und neue, in Chromium und der
+  Angriffe. `test_workflows.NightJobs` und `AllCores` halten es fest. Hängt dort
+  eine Seite, beendet `fixtures.watched` sie nach 20 min und nennt Fall, Seite und ob der Browser rechnete (`Hangs`). Dazu Klickpfade durch die Oberfläche (`tests/test_clickpaths.py`, 40 feste und neue, in Chromium und der
   Safari-Engine – nur nachts, je Push kosteten drei 4 min) und Bearbeitungsfolgen (`tests/test_sequences.py`, 20 feste mit je 60
   Schritten und neue; je Push 3 kurze) und jeder Wert jeder Einstellung (`tests/test_settings_values.py`, drei Jobs zu je einem
   Drittel, danach neue Welten; je Push 30 Werte) und jeder Wert, den die Seiten selbst speichern (dort `EveryForm`, zwei Jobs, danach

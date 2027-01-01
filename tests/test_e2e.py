@@ -16441,6 +16441,41 @@ class PageFlowsBrowserTest(unittest.TestCase):
             self.assertEqual((cfg()["schedule"]["full_read_days"], pg.evaluate("[window.__puts, DIRTY.on]"), dialogs), (22, [1, False], []))
         self._page(check)
 
+    def test_a_number_marked_stays_marked_while_the_page_is_drawn_anew(self):
+        """A number reached with Tab, or marked with ⌘A, and the page drawn anew in the background: marked still, what is typed takes its
+        place ("34" typed over 34 became 3434, saved as 0: New Year's night). The cursor somewhere in it, or in a day: no browser tells
+        where -- the page waits until the field is left."""
+        def check(pg, app, store, dialogs):
+            months = lambda: store.load("config.json")["balance"]["months_back"]
+            pg.evaluate("location.hash = '#settings/moneymoney'"); pg.wait_for_selector("#e-monate"); quiet(pg)
+            n = 11
+            for how in ("softRoute", "quietRoute", "redrawQuiet"):
+                for reach in ("Tab", "ControlOrMeta+a"):
+                    n += 11
+                    if reach == "Tab":
+                        pg.evaluate("document.querySelector('#e-monate').focus()"); pg.keyboard.press("Shift+Tab"); pg.keyboard.press("Tab")
+                    else:
+                        pg.focus("#e-monate"); pg.keyboard.press("ArrowRight"); pg.keyboard.press(reach)
+                    self.assertEqual(pg.evaluate("document.activeElement.id"), "e-monate", (how, reach))
+                    pg.evaluate("async how => { window.__old = document.querySelector('#e-monate'); await ({softRoute, quietRoute, redrawQuiet})[how](); }", how)
+                    self.assertEqual(pg.evaluate("[document.querySelector('#e-monate') !== window.__old, document.activeElement.id, String(getSelection()) === document.querySelector('#e-monate').value]"), [True, "e-monate", True], (how, reach))
+                    pg.keyboard.type(str(n)); self.assertEqual(pg.input_value("#e-monate"), str(n), (how, reach))
+                    pg.keyboard.press("Tab"); until(pg, "!DIRTY.on"); quiet(pg)
+                    self.assertEqual(months(), n, (how, reach))
+            for how in ("softRoute", "redrawQuiet"):          # the cursor in the number: it waits, and comes once the field is left
+                pg.focus("#e-monate"); pg.keyboard.press("ArrowRight"); pg.keyboard.press("End")
+                pg.evaluate("async how => { window.__old = document.querySelector('#e-monate'); BER.redraw = true; await ({softRoute, redrawQuiet})[how](); }", how)
+                self.assertEqual(pg.evaluate("[document.querySelector('#e-monate') === window.__old, document.activeElement.id, BER.redraw]"), [True, "e-monate", True], how)
+                pg.keyboard.press("Backspace"); n //= 10
+                self.assertEqual(pg.input_value("#e-monate"), str(n) if n else "", how)
+                pg.keyboard.press("Tab"); until(pg, "document.querySelector('#e-monate') && document.querySelector('#e-monate') !== window.__old && !BER.redraw && !DIRTY.on", 8); quiet(pg)
+                self.assertEqual(months(), n, how)
+            # a day: never known; a text knows its cursor, a field nobody stands in holds nothing up
+            self.assertEqual(pg.evaluate("""() => { const add = (type, value) => { const e = document.createElement('input'); e.type = type; e.value = value; document.querySelector('#main').append(e); e.focus(); const on = !!typedOn(); e.remove(); return on; };
+                return [add('date', '2026-05-04'), add('text', 'Haus'), add('number', ''), !!typedOn()]; }"""), [True, False, False, False])
+            self.assertEqual(dialogs, [])
+        self._page(check)
+
     def test_typed_on_while_the_field_before_is_saved(self):
         """A property's page: its address left, its note typed at once -- the page drawn anew with the address meanwhile let the rest of
         the word go nowhere and saved the part typed so far. The note stays as it is, the cursor in it, and is saved whole once it is

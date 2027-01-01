@@ -3147,8 +3147,21 @@ class Tools(_Assist):
             self.assertEqual(self.tool("get_status")["automatic_sync"], "off")
         finally:
             sched.clear(); sched.update(keep)
-        year = time.strftime("%Y")
+        # ... of the year it is: a year just begun has none of it yet, and no line saying 0 (the world's bookings are of 2026)
+        class Day(A.date):
+            @classmethod
+            def today(cls):
+                return cls(*day)
+        day = (2031, 1, 1)
+        with mock.patch.object(A, "date", Day):
+            new = self.tool("get_status")
+        self.assertEqual(new["today"], "2031-01-01")
+        self.assertEqual([x["what"] for x in new["open"] if x["what"].startswith(("transactions of", "expenses"))], [])
+        day, year = (2026, 12, 31), "2026"
+        with mock.patch.object(A, "date", Day):
+            st = self.tool("get_status")
         unc = MA.filter_transactions(self.app, {"year": year, "uncategorized": "1"})[0]
+        self.assertTrue(unc)
         todo = {x["what"].split(" of ")[0].split(" whose")[0]: x for x in st["open"]}
         self.assertEqual(todo["transactions"]["count"], len(unc))
         self.assertEqual(sum(todo["transactions"]["by_area"].values()), len(unc))

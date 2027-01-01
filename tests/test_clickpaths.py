@@ -4918,7 +4918,7 @@ class ClickPathTest(_Kontor, unittest.TestCase):
                     ctx.clock.install(time=datetime.datetime(day.year, day.month, day.day, 10, 0))
                 pg = ctx.new_page()
                 pg.set_default_timeout(15000)
-                walk = Walk(self, c, pg, store, app)
+                walk = self.walk = Walk(self, c, pg, store, app)
                 self.sign_in(pg, base, c, walk.errors)
                 walk.log.append("0. angemeldet")
                 walk.check()
@@ -4950,7 +4950,10 @@ class ClickPathTest(_Kontor, unittest.TestCase):
                 # (Safari's engine not installed here: Chromium only)
             try:
                 for seed in F.fuzz_seeds("Klickpfade", "KONTOR_CLICK_SEEDS", 3, FOUND_CLICKS):
-                    with self.subTest(seed=seed), F.case(seed):
+                    for name in [x for x, b in browsers.items() if not b.is_connected()]:
+                        browsers[name] = getattr(p, name).launch()          # (ended for a way that hung: F.watched)
+                    self.walk = None
+                    with self.subTest(seed=seed), F.case(seed), F.watched(lambda: self.walk.log[-1][:300] if self.walk and self.walk.log else "Anmeldung"):
                         c, walk = self.run_case(browsers, seed)
                         cases += 1; steps += walk.n
                         for k, v in walk.count.items():
@@ -5558,12 +5561,16 @@ class FoundAtNightTest(_Kontor, unittest.TestCase):
                         self.sign_in(pg, base, c)
                         pg.evaluate("location.hash = '#transactions'"); T.until(pg, ready); TT.settle(pg)
                         pg.evaluate("(w => { w.scrollTop = w.scrollHeight; })(document.querySelector('#ums-table').closest('.wrap'))"); TT.settle(pg); T.until(pg, ready); TT.settle(pg)
+                        T.until(pg, "(t => !!t && +t.dataset.i === UMS.hits - 1)([...document.querySelectorAll('#ums-rows tr[data-id]')].pop())", 15); still()          # (its end drawn: on a busy machine a moment after the scrolling)
                         last = pg.locator("#ums-rows tr[data-id]").last
                         self.assertEqual(int(last.get_attribute("data-i")), pg.evaluate("UMS.hits") - 1, say)
                         last.locator("td").nth(1).click(); T.until(pg, DRAWER_READY, 6); pg.wait_for_timeout(500); still()
                         self.assertEqual(pg.evaluate(sees), "", say)
                         pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(100)
                         self.assertEqual(pg.evaluate(sees), "", say + ", ↓")
+                        # what stands above the list grows once the row is in view (the filters wrapped late, a busy machine): it stays in it
+                        pg.evaluate("() => { document.querySelector('#ums-table').closest('.wrap').insertAdjacentHTML('beforebegin', '<div style=\"height:70px\"></div>'); umsVirt(); }"); still()
+                        self.assertEqual(pg.evaluate(sees), "", say + ", the list shorter")
                         self.assertEqual(errors, [], say)
                         ctx.close()
                     b.close()
@@ -6066,15 +6073,19 @@ class SettingsOrderTest(LeaseOrderTest):
         there = lambda: (pg.evaluate("h => { location.hash = h; }", self.PAGE), pg.wait_for_selector(self.MARK))
         pg.evaluate("window.__ways = []; window.__back = []"); there(); pg.evaluate(rest); pg.evaluate("w => { window.__gone = 0; window.__ways = w; }", [rnd.choice([0, 0, 30, 120, 350, 600]) for _ in range(40)])
         late = random.Random(rnd.random()); pg.evaluate("w => { window.__back = w; }", [late.choice([0, 0, 0, 60, 400, 900]) for _ in range(40)])
-        want, way = {k: pg.input_value(k) for k in self.FIELDS}, []
+        want, way, marked = {k: pg.input_value(k) for k in self.FIELDS}, [], random.Random("marked %s" % late.random())
         for _ in range(rnd.randint(4, 9)):
             s = rnd.choice(["type", "type", "type", "again", "again", "away"])
             if s == "type":
                 k = rnd.choice(sorted(self.FIELDS)); want[k] = self.value(rnd, k); leave = rnd.random() < 0.6
-                pg.focus(k); pg.keyboard.press("ControlOrMeta+a"); pg.keyboard.type(want[k], delay=rnd.choice([0, 0, 40]))
+                pg.focus(k); pg.keyboard.press("ControlOrMeta+a")
+                anew = marked.random() < 0.3 and pg.evaluate("typeof DIRTY === 'object' && !DIRTY.on")          # (drawn anew between marking it and typing: a stream of its own)
+                if anew:
+                    pg.evaluate("async () => { await softRoute(); }")
+                pg.keyboard.type(want[k], delay=rnd.choice([0, 0, 40]))
                 if leave:
                     pg.keyboard.press("Tab")
-                way.append("%s=%s%s" % (k, want[k], " Tab" if leave else ""))
+                way.append("%s%s=%s%s" % ("neu gezeichnet, " if anew else "", k, want[k], " Tab" if leave else ""))
             elif s == "again":
                 how = rnd.choice(["softRoute", "redrawQuiet"]); way.append(how)
                 pg.evaluate("how => { (how === 'softRoute' ? softRoute : redrawQuiet)(); }", how)          # (in the background: not waited for)

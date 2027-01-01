@@ -9,7 +9,12 @@ from __future__ import annotations
 import itertools
 import os
 import random
+import re
+import signal
+import sys
+import threading
 import time
+import traceback
 import uuid as _uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -213,6 +218,69 @@ def case(seed: int):
         if "seed %d" % seed in str(e):
             raise
         raise AssertionError("seed %d: %s" % (seed, e if isinstance(e, AssertionError) else repr(e))) from e
+
+
+def browsers_below(pid: int) -> dict:
+    """The browser's processes started by this one (also by what it started): number -> seconds of the processor used so far."""
+    kids, out, hz = {}, {}, os.sysconf("SC_CLK_TCK")
+    for d in os.listdir("/proc") if os.path.isdir("/proc") else []:
+        if d.isdigit():
+            try:
+                with open("/proc/%s/stat" % d) as f:
+                    name, rest = f.read().split("(", 1)[1].rsplit(")", 1)
+            except OSError:
+                continue
+            rest = rest.split()
+            kids.setdefault(int(rest[1]), []).append((int(d), name, (int(rest[11]) + int(rest[12])) / hz))
+    todo = [pid]
+    while todo:
+        for p, name, used in kids.get(todo.pop(), []):
+            todo.append(p)
+            if re.search(r"chrom|headless|webkit|MiniBrowser|WPE", name, re.I):
+                out[p] = used
+    return out
+
+
+@contextmanager
+def watched(where, minutes: float = 20, last: float = 60):
+    """Nothing in here hangs for good: a call into the page waits without an end (Playwright's evaluate knows no time limit), and a
+    part of the night that hung was ended by GitHub after five hours without a word (3.18.485). After `minutes` the browser is ended,
+    the call fails, and the failure says where it stood (where(): the page just looked at), in which line, and whether the browser was
+    at work (a loop in the page) or waited."""
+    said, over = [], threading.Event()
+
+    def look():
+        if over.wait(60 * minutes):
+            return
+        before = browsers_below(os.getpid())
+        if over.wait(3):
+            return
+        now = browsers_below(os.getpid())
+        busy = max([now[p] - before[p] for p in now if p in before] or [0]) / 3
+        said.append("hängt seit %g min: %s, Browser %s" % (minutes, where(), "rechnet (%d %%)" % (100 * busy) if busy > 0.3 else "wartet"))
+        for p in now:
+            try:
+                os.kill(p, signal.SIGKILL)
+            except OSError:
+                pass
+        if not over.wait(last):          # (not the page, then: Python itself -- ended as by Ctrl-C, pytest shows where)
+            sys.__stderr__.write(said[0] + "\n")
+            os.kill(os.getpid(), signal.SIGINT)
+
+    t = threading.Thread(target=look, daemon=True)
+    t.start()
+    try:
+        yield
+    except Exception as e:
+        if said:
+            lines = ["%s:%d" % (os.path.basename(f.filename), f.lineno) for f in traceback.extract_tb(e.__traceback__) if os.path.basename(f.filename).startswith("test_")]
+            raise AssertionError("%s, in %s" % (said[0], " > ".join(lines))) from e
+        raise
+    finally:
+        over.set()
+        t.join(10)
+    if said:
+        raise AssertionError(said[0])
 
 
 def browser_wanted(name: str) -> bool:

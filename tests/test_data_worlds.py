@@ -26,6 +26,7 @@ import os
 import random
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -2989,6 +2990,43 @@ SEEK_ALL = r"""(async () => { const out = [], its = seekItems(), ids = new Set()
   return out.slice(0, 12); })()"""
 
 
+class Hangs(unittest.TestCase):
+    """A page that never answers ends the world it is in, not the night (F.watched): said where it stood, and whether the page was
+    at work (a loop) or waited."""
+
+    def test_a_page_that_never_answers_is_ended_and_named(self):
+        from test_tour import _playwright
+        with _playwright()() as p:
+            for js, said in (("while (true) {}", "rechnet"), ("new Promise(() => {})", "wartet")):
+                b = p.chromium.launch()
+                try:
+                    pg = b.new_page()
+                    with self.assertRaises(AssertionError) as e, F.watched(lambda: "#probe", minutes=0.05):
+                        pg.evaluate("() => { %s }" % js if "while" in js else "() => " + js)
+                    self.assertRegex(str(e.exception), r"^hängt seit 0\.05 min: #probe, Browser %s.*, in test_data_worlds\.py:\d+" % said)
+                    self.assertFalse(b.is_connected())          # (the loops over the worlds start another one)
+                finally:
+                    b.close()
+            b = p.chromium.launch()
+            try:
+                pg = b.new_page()
+                with F.watched(lambda: "", minutes=0.05):          # (nothing hangs: nothing ended, now or later)
+                    self.assertEqual(pg.evaluate("1 + 1"), 2)
+                pg.wait_for_timeout(4000)
+                self.assertEqual(pg.evaluate("1 + 1"), 2)
+                with self.assertRaisesRegex(AssertionError, "^anders$"), F.watched(lambda: "", minutes=5):          # (its own failures stay as they are)
+                    self.fail("anders")
+            finally:
+                b.close()
+
+    def test_python_that_never_ends_is_ended_as_by_ctrl_c(self):
+        r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); import fixtures as F\nwith F.watched(lambda: 'Rechnung', minutes=0.02, last=0.5):\n    while True: pass"
+                            % os.path.dirname(os.path.abspath(__file__))], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("KeyboardInterrupt", r.stderr)
+        self.assertIn("hängt seit 0.02 min: Rechnung, Browser wartet", r.stderr)
+
+
 class Pages(unittest.TestCase):
     """Every page in the browser on the world's day."""
 
@@ -2998,9 +3036,16 @@ class Pages(unittest.TestCase):
         cls.browsers = staticmethod(_playwright())
 
     def tour(self, browser, w, views):
+        problems, reached, at = [], set(), ["Start"]
+        with F.watched(lambda: at[0]):
+            self.toured(browser, w, views, problems, reached, at)
+        self.assertGreater(len(reached), 10, "too few pages: %s" % sorted(reached))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def toured(self, browser, w, views, problems, reached, at):
+        """The world's pages in each view -> problems, the pages reached; at: the page looked at now (said when it hangs)."""
         from test_tour import CHECKS, DEVICES, settle
         run = Running(w)
-        problems, reached = [], set()
         try:
             for device, theme, lang in views:
                 run.app.config.setdefault("ui", {})["language"] = lang
@@ -3026,7 +3071,7 @@ class Pages(unittest.TestCase):
                     h = todo.pop(0)
                     if h in seen:
                         continue
-                    seen.add(h); errors.clear()
+                    seen.add(h); errors.clear(); at[0] = "%s %s" % (view, h)
                     pg.evaluate("h => { location.hash = h; }", h)
                     try:
                         settle(pg, timeout=40)
@@ -3062,6 +3107,7 @@ class Pages(unittest.TestCase):
                             problems.append("%s %s: ein Name mit HTML wurde als HTML gelesen %s" % (view, h, got))
                 # the quick search: everything this world holds is found by its own name -- short, long, odd names, dozens of areas,
                 # names twice -- , each item once, none leading nowhere; the names are text in it, too
+                at[0] = "%s Schnellsuche" % view
                 problems += ["%s Schnellsuche: %s" % (view, x) for x in pg.evaluate(SEEK_ALL)]
                 # ... and shown as typed: the booking's text with its "{0}" and "%s" (nothing filled in) -- where the world has it (a
                 # "bare" one builds no odd bookings: a night, 3.17.148)
@@ -3089,8 +3135,6 @@ class Pages(unittest.TestCase):
                 ctx.close()
         finally:
             run.close()
-        self.assertGreater(len(reached), 10, "too few pages: %s" % sorted(reached))
-        self.assertEqual(problems, [], "\n".join(problems))
 
     # every fixed world, in three tests: side by side on GitHub's four cores they take a third of the time (.github/side_by_side.py)
     def test_fixed_worlds(self):
@@ -3111,6 +3155,8 @@ class Pages(unittest.TestCase):
                         continue
                     if name in NIGHT_PAGES and not at_night():
                         continue                    # (its figures, requests and tools on every push: Figures)
+                    if not b.is_connected():
+                        b = p.chromium.launch()          # (ended for a world that hung: F.watched)
                     w = D.World(name)
                     views = VIEWS if at_night() else [VIEWS[i % len(VIEWS)]]
                     with self.subTest(world=name):
@@ -3128,6 +3174,8 @@ class Pages(unittest.TestCase):
             b = p.chromium.launch()
             try:
                 for i, seed in enumerate(seeds("Datenwelten (Seiten)")):
+                    if not b.is_connected():
+                        b = p.chromium.launch()          # (ended for a world that hung: F.watched)
                     w = D.World(seed=seed)
                     with self.subTest(seed=seed), F.case(seed):
                         try:

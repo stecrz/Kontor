@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.18.486 (2027-01-01 03:01)
+- Einstellungen: Ein markiertes Zahlenfeld bleibt markiert, auch wenn Kontor die Seite im Hintergrund neu zeichnet – sonst wurde aus einer neuen 34 eine 3434
+- Umsätze & Belege: Die Zeile der geöffneten Buchung bleibt zu sehen, wenn die Liste erst danach kürzer wird
+- Entwicklung: Hängt im Nachtlauf eine Seite, wird sie nach 20 Minuten beendet und gemeldet – Testfall, Seite, ob der Browser rechnete oder wartete
+- Entwicklung: Test zu offenen Umsätzen hing am Jahr 2026, die Prüfung der Hilfe-Tabellen am iPhone maß gelegentlich in der falschen Schrift
+
 ## 3.18.485 (2026-12-31 18:34)
 - Entwicklung: Klickpfade beurteilen Chat, wieder geöffnete Seiten und den Kategorienfilter genauer – sechs Fälle, in denen der Test irrte und Kontor richtig war
 

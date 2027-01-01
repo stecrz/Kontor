@@ -192,12 +192,12 @@ class PageFinds(unittest.TestCase):
 # every word (up to a hyphen or slash, where a line may break) of the help's tables wider than the column it stands in
 BROKEN_WORDS = r"""(() => {
   const out = [], m = document.createElement('span'); m.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap';
-  document.body.appendChild(m);
   for (const c of document.querySelectorAll('#help-body table td, #help-body table th')) {
     if (!c.getClientRects().length) continue;
     const s = getComputedStyle(c), room = c.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
-    m.style.font = s.font; m.style.letterSpacing = s.letterSpacing;
-    for (const w of c.textContent.split(/\s+/).flatMap(x => x.split(/(?<=[-\/‑–])/)).filter(Boolean)) {
+    const words = c.textContent.split(/\s+/).flatMap(x => x.split(/(?<=[-\/‑–])/)).filter(Boolean);
+    c.appendChild(m);          // (in the cell: its own font -- getComputedStyle(c).font is empty as soon as one part of it has no short form)
+    for (const w of words) {
       m.textContent = w; const need = m.getBoundingClientRect().width;
       if (need > room + 1) out.push(w + ' (' + Math.round(need) + ' px in ' + Math.round(room) + ')');
     }

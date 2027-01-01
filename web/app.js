@@ -2250,14 +2250,17 @@ function typedField(typed) {
   const a = document.activeElement, f = a && $('#main').contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|number|date)$/.test(a.type))) ? a : null;
   return f && (!typed || f.__typed) ? f : null;
 }
+// in a number or a day no browser tells where the cursor stands (selectionStart: null). All of it marked -- reached with Tab, ⌘A -- is
+// told another way, and marked again once the page is drawn anew (textPut): unmarked, "34" typed over "34" became "3434". The
+// cursor anywhere else in it: the page is not drawn anew under it, as while it is typed in
+const allMarked = f => f.selectionStart === null && f.type === 'number' && (x => x === f.value.replace(/\D/g, ''))(String(getSelection()).replace(/\D/g, ''));
+const typedOn = () => { const f = typedField(); return f && (f.__typed || (f.selectionStart === null && !allMarked(f))) ? f : null; };
 // (going through a calculation's fields, each saved as it is left: the cursor stays in the next one, whatever is new)
 const immoAt = () => !!document.activeElement && document.activeElement.matches('[data-ex="properties.calc.inputs"] :is(input, select)');
 async function redrawQuiet() {
   if ($('#drawer').classList.contains('open') || DIRTY.on || HELD.btn) return false;          // (a button being held: drawn anew it would be gone from under the finger, the hold lost)
   if (DIRTY.self && $('#findings-e[data-autosave] > *')) return false;          // (what the last save has to say stands there: read first)
-  const f = typedField();
-  if (f && f.__typed) return false;
-  if (immoAt()) return false;
+  if (typedOn() || immoAt()) return false;
   await quietRoute();
   if (BER.redraw) return false;          // (typed in meanwhile: put off, route)
   return true;
@@ -10527,7 +10530,13 @@ function fillWin(wrap) {
   const sc = pageScroller(), r = wrap.getBoundingClientRect(), m = $('main'), own = sc === document.scrollingElement;
   const below = $('#main').getBoundingClientRect().bottom - r.bottom + parseFloat(getComputedStyle(m).paddingBottom);          // (what follows it in the page)
   const px = Math.max(300, Math.floor((own ? innerHeight : sc.clientHeight) - (r.top - pageTop() + pageY()) - below)) + 'px';
-  if (wrap.style.maxHeight !== px) wrap.style.maxHeight = px;
+  if (wrap.style.maxHeight === px) return;
+  // (the row of the open side panel stays in view as the list gets shorter: on a busy machine the filters above it wrapped only after
+  // the row had been brought into view, and it lay below the list's end)
+  const row = $('tr.dr-src', wrap), w = wrap.getBoundingClientRect(), at = row && row.getBoundingClientRect();
+  const keep = row && (performance.now() < (DRW.glide || 0) || (at.top >= w.top - 1 && at.bottom <= w.bottom + 1));
+  wrap.style.maxHeight = px;
+  if (keep) row.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
 // the rows a .. b: those loaded, place-holders for the others
 const umsTrs = (a, b) => { let h = ''; for (let i = a; i <= b; i++) { const u = UV.rows.get(i); h += u ? umsTr(u, i) : `<tr class="vs-wait" data-i="${i}" aria-hidden="true"><td colspan="${UV.cols.length + 1}"></td></tr>`; } return h; };
@@ -11866,7 +11875,7 @@ function drawerReveal() {
   // the narrower page (a chart drawn anew): the same figure, found again by its marks, in view
   // (another figure shown meanwhile -- ↑/↓ held in the list: not this one marked again, nor scrolled back to)
   setTimeout(() => { const el = document.contains(src) ? src : srcFind(DRW.key2); if (rv !== DRW.rv || !el || !$('#drawer').classList.contains('open')) return;
-    if (DRW.src === src) DRW.src = el; DRW.shown = el; mark(el); el.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: glides()}); }, 320);
+    if (DRW.src === src) DRW.src = el; DRW.shown = el; mark(el); DRW.glide = performance.now() + 800; el.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: glides()}); }, 320);
 }
 // a figure by what marks it (the nearest element with an id, its tag and data marks) -- to find it again after a redraw
 function srcKey(el) {
@@ -15057,10 +15066,10 @@ function keyPut(main, sel) {
 }
 // a text field entered while the page was on its way to being drawn anew: the new one of it has the cursor -- lost, the first letters
 // went nowhere
-function textHeld() { const f = typedField(); return f && f.id ? [f.id, f.selectionStart, f.selectionEnd] : null; }
+function textHeld() { const f = typedField(); return f && f.id ? [f.id, f.selectionStart, f.selectionEnd, allMarked(f)] : null; }
 function textPut(at) {
   const n = at && document.getElementById(at[0]), now = document.activeElement;
-  if (n && $('#main').contains(n) && !n.disabled && (!now || now === document.body)) { n.focus({preventScroll: true}); try { n.setSelectionRange(at[1], at[2]); } catch (e) { /* (a field without a selection) */ } }
+  if (n && $('#main').contains(n) && !n.disabled && (!now || now === document.body)) { n.focus({preventScroll: true}); try { if (at[3]) n.select(); else n.setSelectionRange(at[1], at[2]); } catch (e) { /* (a field without a selection) */ } }
 }
 async function route() {
   const pop = NAV.pop; NAV.pop = null;          // (the place a step back or forward left, popstate: this route's, or none)
@@ -15161,7 +15170,7 @@ async function route() {
     // typed in while the page was fetched: the same page stays as it is and is drawn anew once that is saved or left (BER.redraw:
     // bind's autosave, pollStatus) -- it was lost, and what stood there before saved in its place; another page: saved first, as
     // on leaving. (The planning takes what is typed along: planHeld; so does the search: ufqHeld)
-    if (S.tab !== 'planning' && ((DIRTY.on && !typed0) || (soft && !ufqHeld() && typedField(true)))) {
+    if (S.tab !== 'planning' && ((DIRTY.on && !typed0) || (soft && !ufqHeld() && typedOn()))) {
       if (sameTab) { unbusy(); BER.redraw = true; return; }
       if (DIRTY.on && DIRTY.leave) { await DIRTY.leave(); if (ROUTE_SEQ !== myRoute) return; }
     }
@@ -15224,7 +15233,7 @@ function routeDrop() { if (ROUTE_LIVE) { ROUTE_SEQ++; ROUTE_LIVE = 0; } }
 // completed with undelivered notifications" (three click paths of one night, 3.17.105; drawn anew, bind() starts them again)
 function mainSet(html) { [BCH, LC, CF, PLO, NAMES_PX].forEach(o => { if (o.ro) { o.ro.disconnect(); o.ro = null; } }); const m = $('#main'); m.classList.remove('busy'); PLU.drawing = true; try { m.innerHTML = html; } finally { PLU.drawing = false; } }          // (drawing: a field of the planning taken off the page is not left by you, planLeft)
 // redraw unless something on the page is not saved yet or being typed in: then once it is (BER.redraw)
-const softRoute = () => { if (DIRTY.on || immoAt() || (typedField(true) && !ufqHeld())) { BER.redraw = true; return statusMini(); } NAV.soft = true; return route(); };
+const softRoute = () => { if (DIRTY.on || immoAt() || (typedOn() && !ufqHeld())) { BER.redraw = true; return statusMini(); } NAV.soft = true; return route(); };
 // figures new in the background (a report rebuilt): the page on screen stays as it is, without a note, until the new one is
 // ready -- then it takes its place
 const quietRoute = () => { NAV.quiet = true; return route(); };
