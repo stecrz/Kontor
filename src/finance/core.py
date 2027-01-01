@@ -33,6 +33,7 @@ import leases
 import letters
 import made as made_file
 import price_index
+import property_worth
 import property_years
 import realestate
 import service_charges
@@ -178,6 +179,10 @@ def _shape(cfg: dict) -> dict:
         for f in ("accounts", "loans", "categories"):   # more of what belongs to it: texts each
             if f in im:
                 im[f] = [x for x in texts(im[f]) if x.strip()]
+        if "worth_factor" in im and property_worth.factor_of(im["worth_factor"]) is None:      # (its worth by its rent: a multiple, the year left as it is)
+            im.pop("worth_factor")
+        if "worth_skipped" in im and (not isinstance(im["worth_skipped"], int) or isinstance(im["worth_skipped"], bool)):
+            im.pop("worth_skipped")
     ids = set()
     for iv in cfg.get("investments") or []:            # an investment of yours: its texts, its lists of texts, its documents
         for f in ("id", "name", "kind", "area", "notes"):
@@ -3094,6 +3099,11 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
     except Exception:  # pragma: no cover
         log.exception("Leases failed")
         pacht, fremd = {}, {}
+    try:                                             # what a property is worth by its rent, where you set a multiple: a proposal
+        wert = property_worth.overview(ledger, config, today, fremd, lambda pid: investments.sold_in(steuer, pid, today))
+    except Exception:  # pragma: no cover
+        log.exception("Property worth failed")
+        wert = {}
     for bid, ds in datasets.items():
         if "error" not in ds:
             log.debug("Area %s: %d months (%s to %s), %d accounts, %d inactive, %d warning(s), %d bookings, %.1f s", str(bid)[:8],
@@ -3134,6 +3144,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
         "valuations": werte,
         "leases": pacht,
         "rent_unclaimed": fremd,
+        "property_worth": wert,
         "budgets": budgets,
         "warnings": warnings,
         "categories": dict((step(0.86, "Kategorienstatistik"), _cached(ledger, "categories", (ledger._kat_sig, tuple(sorted(bank_accounts(roles))), transfer_sig, tuple(sorted(assign_skipped(config, bereiche))), assign_period(config)),

@@ -308,7 +308,7 @@ class Forms(Settings):
             ("calculate", P + "/calculate", {"id": pid, "inputs": inputs, "sensitivity": True, "without_months": True}),
             prop("calc_save", calc={"id": "k1", "name": "Basis", "inputs": inputs, "active": True}), prop("calc_activate", calc_id="k1"), prop("calc_delete", calc_id="k1"),
             prop("update", name="Haus", area=im["area"], category=im["category"], notes="Notiz", address="Musterweg 2", property_account=im["property_account"], loan_accounts={"Darlehen": ""},
-                 in_planning=True, accounts=[], loans=[], categories=[im["category"]]),
+                 in_planning=True, accounts=[], loans=[], categories=[im["category"]], worth_factor=22.5, worth_skipped=year - 1),
             ("create", P, {"action": "create", "name": "Neu", "area": im["area"], "category": "", "property_account": "", "notes": "", "wait": True}),
             prop("lease_save", lease=lease), prop("lease_apply", lease_id=lid, what="index"), prop("lease_delete", lease_id=lid),
             prop("afa_settings", settings={"completed": 1990, "share": 70, "rate": 2, "life": 40, "from": "%d-01" % (year - 1), "sold": "", "housing": True, "degressive": True,

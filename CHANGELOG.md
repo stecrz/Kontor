@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.19.3 (2027-01-01 16:07)
+- Immobilien: Einmal im Jahr schlägt Kontor den Wert nach der Miete vor – Jahresnettomiete × dein Vielfaches (in den Einstellungen der Immobilie) – und öffnet die Wertanpassung fertig ausgefüllt; eingetragen wird sie erst nach deiner Bestätigung
+- KI-Assistent: findet einen Abschnitt der Hilfe, nach dessen Überschrift du fragst, immer zuerst
+
 ## 3.19.2 (2027-01-01 15:03)
 - Umsatzsteuer: Zählt eine Erstattung in einem anderen Monat, als das Geld floss, sagt es die Voranmeldung – ein Klick auf „Im … zählen“ stellt es richtig (§ 17 UStG)
 - KI-Assistent: nennt solche Erstattungen, wenn du nach der Voranmeldung fragst

@@ -2569,6 +2569,14 @@ anhängen – nie löschen.
   („Erstattung Miete Januar“) gilt weiter – sonst stünden schon abgegebene Zeiträume plötzlich auf „geändert“ –, aber beide Zeiträume
   nennen die Zahlung, und „Im … zählen“ macht sie mit einem Klick zur Berichtigung. Rücklastschriften nicht: Da kam das Geld nie an.
   (umgesetzt in 3.19.2)
+- **Wert einer Immobilie nach der Miete** (Idee des Nutzers, 2026-12-28: „vielleicht kriegen wir das sogar in Kontor umgesetzt, dass da
+  automatische Wertberechnungen stattfinden“; gebaut auf seinen Auftrag vom 2027-01-01, „baue die nächsten Features ein, die du für
+  sinnvoll erachtest“ – die Einzelheiten wählte der Chat, sie sind änderbar) (umgesetzt in 3.19.3): Einmal im Jahr
+  Nettomieten des letzten Kalenderjahres laut Mietverträgen × ein Vielfaches, das er je Immobilie einträgt (leer: aus; Kontor rät
+  keins), gegen den Stand ihres Objektkontos am 31.12.; der Unterschied ist ein Vorschlag, gebucht nur über die Buchung von Hand nach
+  seinem Klick – kein neuer Weg nach MoneyMoney. Nettokaltmiete allein, wie beim Kaufpreisfaktor üblich; vereinbart, nicht gezahlt (ein
+  Rückstand ändert den Wert nicht). Die zwölf Monate statt „Dezember × 12“: vorsichtiger, und ein Auszug im Dezember macht das Haus
+  nicht wertlos. Ein Monat ganz ohne Mietvertrag: unbekannt. Kein Schalter unter den Hinweisen: das leere Vielfache ist der Schalter.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Reiter einer Immobilie: „Rechnung“ (Ist und Plan je Jahr als Spalten), „Jahrestabelle“ (der Plan, Jahre als Zeilen) und „Ergebnis“
@@ -2580,11 +2588,6 @@ anhängen – nie löschen.
   „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die
   Vorsteuer aus § 13b gilt als voll abziehbar): die Berichtigung der Vorsteuer nach § 15a (Wechsel der Nutzung in den zehn Jahren nach
   dem Kauf), Reverse-Charge sonst und Geschäfte in der EU. Empfehlung: erst, wenn ein Fall da ist.
-- Wert einer Immobilie von Kontor rechnen lassen (Idee des Nutzers, 2026-12-28: „vielleicht kriegen wir das sogar in Kontor umgesetzt, dass da
-  automatische Wertberechnungen stattfinden“, sonst „einfach mal so stehen lassen“) – für Beteiligungen gibt es das schon. Empfehlung: einmal
-  im Jahr Jahresnettomiete × ein Vielfaches, das er festlegt, als Vorschlag für eine Wertanpassung im Konto der Immobilie, gebucht erst nach
-  seinem Klick, mit Herleitung; kein Vielfaches geraten, ohne volle zwölf Monate Miete unbekannt. Für die Steuer ohne Folgen (AfA von den
-  Anschaffungskosten).
 - Unabhängig von MoneyMoney: woher dann die Bankdaten kommen.
 - Zukunft: eine gemeinsame KI für Nutzer und Geschäftspartner (später Mitarbeiter) auf einem eigenen Rechner mit starker
   Grafikkarte, Zugang je Konto über einen sicheren Kanal, gemeinsames Gedächtnis; widerspricht heute „alles auf diesem Mac“ –

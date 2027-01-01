@@ -787,6 +787,8 @@ class World:
         ends = self.today.year * 12 + self.today.month - 1 + int(price) // 1000 % 25 - 3
         return {"id": "dw%d" % i, "name": name, "area": uid(p["area"]), "category": "Vermietung\\Objekt", "property_account": self.ref(p["account"]),
                 "loan_accounts": {}, "in_planning": False, "documents": [], "notes": "", "leases": self._leases(p),
+                # (its worth by its rent: a multiple for two in three, one of them left as it is last year)
+                **([{}, {"worth_factor": 14.5}, {"worth_factor": 22.0, "worth_skipped": self.today.year - 1}][int(price) // 1000 % 3] if i % 2 else {"worth_factor": 16.25}),
                 "calcs": [{"id": "k1", "name": self.nm("Basis", "Basisrechnung mit vorsichtigen Annahmen zur Mietentwicklung"), "created": p["buy"].isoformat() + " 10:00",
                            "active": True, "inputs": {
                                "name": name, "kind": "commercial", "purchase_price": price, "transfer_date": p["buy"].isoformat(), "horizon_years": 20,

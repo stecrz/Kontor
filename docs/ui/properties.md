@@ -41,6 +41,19 @@ properties.unlinked; for its worth: a property's first becomes its Objektkonto, 
 participation: its worth from the company's area, rule under Konten & Regeln → Beteiligungen), Kategorien für Einlagen und
 Rückflüsse. Nothing counts before Übernehmen.
 
+## properties.worth — Wert nach der Miete
+On a property's page above its settings, only while its multiple is set ("Jahresnettomiete ×" in the settings) and there is a change
+in value to book or something is missing. Wert Ende <last year> = net rent of that calendar year as agreed in its leases (tab Mieter:
+each month its rent stage, net rent alone -- no service charges, heating, other, no VAT; agreed, not paid) × the multiple the user
+set (Kontor never proposes one); "im Konto standen" = what its property account and further accounts held on 31 December of that
+year; the button's amount = worth − that. Payers of rent no lease claims in that year are named as not included. The button opens
+the form for a booking by hand, filled in (property account, 31 December, "Wertanpassung", the derivation as purpose): booked only
+when the user confirms it there; what was booked since stays on top. "Für <year> so lassen" = no proposal for that year, nothing
+booked. "unbekannt": no property account, one in another currency or nothing in it yet on that day; no rent in the leases, a lease
+that cannot be read, or a month of that year without any lease (named: empty or not entered, Kontor cannot tell). Below the field
+instead: the account shows that worth (less than 1 € off), or left as it is. Sold: nothing. No influence on tax or depreciation.
+Also on the overview under "Offen" while there is one to book.
+
 ## properties.parts — Woraus eine Investition besteht
 On an investment's page (and, as "Weitere …", on a property's): Name, Art (only its name and sorting -- every kind has the same
 account), Bereich (whose cash flow and balance sheet it is taken from), Notizen, and three lists, each changed at once:
@@ -228,7 +241,8 @@ branch in MoneyMoney, e.g. Vermietung \ Objekt -- everything below it counts as 
 planning and its asset register (properties.afa) with the AfA under Steuer; empty: nothing linked -- a row "Vorschlag" names the category under a rental context that a
 word of the name names, with **Übernehmen**; it never counts before. Without any, rent and property costs without a category
 count as estimates for the property their purpose names, else the area's only one); Objektkonto (Wert) (the
-offline account that carries its value in the balance sheet); Weitere Konten, Weitere Darlehen, Weitere Kategorien (more of what
+offline account that carries its value in the balance sheet); Jahresnettomiete × (the user's multiple for its worth, above 0 up to
+100; empty: no proposal -- properties.worth); Weitere Konten, Weitere Darlehen, Weitere Kategorien (more of what
 belongs to it, as properties.parts); Anschrift (the property's address, on the letters for its tenants; empty: its name); "In Planung übernehmen" (on: rent, costs, interest, repayment,
 remaining debt, value and distributions of the active scenario are planned for the area); Notizen -- each saved at once. Tabs below: Kalkulation,
 Jahrestabelle, Soll/Ist, Ergebnis (the property's account from booked figures: properties.result), Abschreibung (N = open hints: properties.afa), Mieter (N = leases: properties.leases), Dokumente (N = documents linked).

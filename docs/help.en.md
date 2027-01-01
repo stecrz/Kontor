@@ -776,6 +776,11 @@ Links to MoneyMoney: category (the property's branch) and loan accounts for the 
 
 “Add to plan” feeds the plan of the area; the depreciation in the tax overview comes from the property's [asset register](#properties-depreciation) (without a booked purchase from the active calculation) as long as no annual value has been entered there by hand. Excel export per calculation. Under **Documents** you link single files (purchase contract, appraisal…), all optional – no folders: your filing on the Mac stays as it is and may change. The files stay where they are (in iCloud Drive, too). If one is moved or renamed – also on the iPhone in iCloud Drive –, Kontor finds it again as soon as you open the documents, like an alias in the Finder; nothing runs in the background for this. A file deleted or taken to another drive is shown as **not found**: then link it anew. **View** shows PDFs and pictures right in Kontor, Office files are downloaded, everything else you open on the Mac. On the Mac you choose any file; on the iPhone you tap **Choose file…** and take one from iCloud Drive: the iPhone sends only name, size and a fingerprint of the content (the file stays there), Kontor looks for the same file on the Mac and links it, confirmed with Face ID. A file that is only on the iPhone or has not reached the Mac yet it does not find – then link it on the Mac. You can view them all from the iPhone, too – as long as they are in your home folder or on a drive, not hidden, not in the Library (except iCloud Drive and other cloud folders, nor in that of a backup) and not in Kontor's data folder. The page of every other investment you have created (an equity stake, say) offers the same; files for a booking you attach as a [receipt](#receipts). Simplified: tax per shareholder = share × result × tax rate (no progression, no loss offset), straight-line depreciation.
 
+<a id="properties-worth"></a>
+### Value of a property by its rent
+
+With a multiple set under **Annual net rent ×** in a property's settings, Kontor proposes the change in value once a year: last year's net rents from the leases times your multiple, against the property account on 31 December – booked only once you confirm it.
+
 <a id="properties-account"></a>
 ### Statement of a property: result by year, plan against actual
 

@@ -370,6 +370,7 @@ const H = {
   immo_planung: t('uebernimmt_miete_kosten_zinsen_tilgung'),
   immo_kategorie: t('vermietungskategorie_des_objekts_in_mo'),
   immo_objektkonto: t('das_offline_konto_das_den'),
+  immo_faktor: t('im_faktor_tip'),
   iy: t('h_iy'), iy_result: t('h_iy_result'), iy_cash: t('h_iy_cash'), iy_money: t('h_iy_money'), iy_wealth: t('h_iy_wealth'),
   inv_rechnung: t('h_inv_rechnung'),
   inv_steuer: t('h_inv_steuer'),
@@ -559,6 +560,7 @@ window.addEventListener('popstate', () => {
 $('#hist-back').addEventListener('click', () => navStep(-1));
 $('#hist-fwd').addEventListener('click', () => navStep(1));
 HELP_AT.ki_gedaechtnis = 'assistant-memory';
+HELP_AT.immo_faktor = 'properties-worth';
 Object.assign(HELP_AT, {iy: 'properties-account', iy_result: 'properties-account', iy_cash: 'properties-account', iy_money: 'properties-account', iy_wealth: 'properties-account', abschreibung: 'properties-depreciation', afa_satz: 'properties-depreciation', afa_anteil: 'properties-depreciation', afa_uebergang: 'properties-depreciation', afa_wohnen: 'properties-depreciation', afa_degressiv: 'properties-depreciation', afa_near: 'properties-depreciation', afa_buchungen: 'properties-depreciation', afa_art: 'properties-depreciation', afa_netto: 'properties-depreciation', afa_82b: 'properties-depreciation', afa_hand: 'properties-depreciation',
   lc_grafiken: 'balance-sheet-charts', cf_zeitraum: 'cash-flow-charts', steuer_auswahl: 'tax', afa_manuell: 'tax',
   steuer_erklaerungen: 'deadlines',
@@ -2449,6 +2451,8 @@ async function openItems(D) {
   if (afo.n) items.push(['warn', tn('inv_ov_afa', afo.n), afo.href, '']);
   const nko = nkOpen();          // (service charge statements due: a period ended, none made)
   if (nko.n) items.push(['warn', tn(nko.late ? 'inv_ov_nk_spaet' : 'inv_ov_nk', nko.n), nko.href, '']);
+  const wo = worthOpen();          // (a property's worth by its rent: a change in value to book)
+  if (wo.length) items.push(['warn', tn('inv_ov_wert', wo.length, (invList().find(x => String(x.property) === wo[0][0]) || {}).name || (immoOf(wo[0][0]) || {}).name || '', FS0(wo[0][1].diff), wo[0][1].year), wo.length === 1 ? `#properties/${wo[0][0]}` : '#properties', '']);
   // what Kontor points out by itself, each kind with its switch (Einstellungen → Allgemein): VAT returns, fixed rates that end, the plan's bank balance
   for (const v of rem.vat || []) for (const k of ['overdue', 'changed', 'open']) { const l = v[k] || [];
     if (l.length) items.push(['warn', tn(`rem_vat_${k}`, l.length, v.name, vatLabel(l[0].key), FD(l[0].due)), `#tax/vat?area=${encodeURIComponent(v.area)}&period=${l[0].key}`, '']); }
@@ -8739,6 +8743,43 @@ function immoSummary(d) {
   return `<div class="kpis im-kpis im-sum" data-ex="properties.summary">${h}</div>`;
 }
 const immoTabs = im => [['calc', t('kalkulation')], ['compare', t('im_vergleich')], ['years', t('jahrestabelle')], ['account', t('iy_tab')], ['result', t('ergebnis')], ['afa', afTabLabel(im)], ['leases', t('ls_tab', (im.leases || []).length)], ['charges', nkTabLabel(im)], ['documents', t('dokumente') + (im.documents || []).length + ')']];          // a property's tabs (the quick search finds them, too)
+// What a property is worth by its rent (property_worth.py, report "property_worth"): the year's net rent × the multiple you set,
+// against its account at the end of that year -- above its settings while there is something to book or something is missing. The
+// button opens the booking by hand, filled in: booked only there, by your click
+const worthOf = id => ((S.DATA && S.DATA.property_worth) || {})[id];
+const worthX = w => `${F0(w.rent)} € × ${NF(w.factor, {maximumFractionDigits: 2})}`;
+function worthWhy(w) {
+  if (w.why === 'months') return t('im_wert_w_months', mlRuns(w.missing));
+  return t(`im_wert_w_${['account', 'currency', 'before', 'leases', 'unread'].includes(w.why) ? w.why : 'leases'}`);
+}
+function imWorthHtml(im) {
+  const w = worthOf(im.id); if (!w || w.skipped || w.state === 'fits') return '';
+  const st = S.STATUS || {}, offer = w.state === 'offer', book = offer && w.manual && st.trusted && !st.demo;
+  const leave = `<button type="button" class="small secondary" id="im-worth-skip" title="${esc(t('im_wert_lassen_tip'))}">${esc(t('im_wert_lassen', w.year))}</button>`;
+  return `<div class="inv-setup im-worth" data-ex="properties.worth"><h3>${esc(t('im_wert_titel', w.year))}${hq('immo_faktor')}</h3>
+    <div class="inv-step${offer ? '' : ' warn-fg'}">${offer ? esc(t('im_wert_vorschlag', worthX(w), F0(w.worth), F0(w.held))) : `${esc(t('unbekannt'))}: ${esc(worthWhy(w))}`}</div>
+    ${offer && w.unclaimed ? `<div class="inv-step warn-fg">${esc(tn('im_wert_los', w.unclaimed))}</div>` : ''}
+    <div class="row tight">${book ? `<button type="button" class="small" id="im-worth-book" title="${esc(t('im_wert_buchen_tip'))}">${esc(t('im_wert_buchen', FS0(w.diff)))}</button>` : ''}${leave}</div></div>`;
+}
+// (beside its field: that the account shows it, or that you leave it as it is)
+function imWorthNote(im) {
+  const w = worthOf(im.id); if (!w || !(w.skipped || w.state === 'fits')) return '';
+  return `<div class="small muted im-worth-n">${w.skipped ? `${esc(t('im_wert_gelassen', w.year))} <button type="button" class="ghost small" id="im-worth-again">${esc(t('im_wert_doch'))}</button>` : esc(t('im_wert_passt', w.year, worthX(w), F0(w.worth)))}</div>`;
+}
+function bindWorth(main, im) {
+  const w = worthOf(im.id), on = (sel, f) => { const b = $(sel, main); if (b) b.addEventListener('click', () => f(b)); };
+  on('#im-worth-skip', b => { b.disabled = true; invSave(im.id, {worth_skipped: w.year}); });
+  on('#im-worth-again', b => { b.disabled = true; invSave(im.id, {worth_skipped: ''}); });
+  on('#im-worth-book', async b => {
+    b.disabled = true;
+    const r = await handLoad(); b.disabled = false;          // (confirmed already, MoneyMoney closed: it waits -- never a second one beside it)
+    if (!S.csrf) return;
+    if (r && r.items.some(x => x.account === w.account && x.date === w.day && x.name === w.booking.name)) return toast(t('im_wert_wartet'), 6000);
+    openByHand({title: 'im_wert_form', account: w.account, currency: 'EUR', date: w.day, name: w.booking.name, purpose: w.booking.purpose, amount: w.diff});
+  });
+}
+// (the properties with a change in value to book, for Offen)
+const worthOpen = () => Object.entries((S.DATA && S.DATA.property_worth) || {}).filter(([, w]) => w.state === 'offer' && !w.skipped);
 function vImmobilie(id) {
   const im = immoOf(id); if (!im) return `<div class="banner err">${t('immobilie_nicht_gefunden')}</div>`;
   const d = immoData(id) || {};
@@ -8757,12 +8798,13 @@ function vImmobilie(id) {
   if (IM.named === '#properties/' + im.id) KEEP_OPEN.add(keep);
   const linked = [BN(im.area), im.category ? catText(im.category) : '', im.property_account ? (ka ? ka.name : refName(im.property_account)) : ''].filter(Boolean).map(esc).join(' · ');
   let h = `<div class="toolbar"><a href="#properties" class="small">${t('alle_objekte')}</a><h2 style="margin:0">${esc(im.name)}</h2><span class="sp"></span>${xlsxBtn('property', `data-immo="${esc(im.id)}" data-kalk="${esc(IM.kalk || '')}"`)}<button id="im-del" class="danger small">${t('objekt_loeschen')}</button></div>
-  ${immoSummary(d)}<div class="card im-set" style="margin-bottom:12px" data-ex="properties.object">${invSetupHtml(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}<details data-keep="${esc(keep)}"${keepOpen(keep)}><summary title="${esc(t('im_set_tip'))}">${t('im_set')}${linked ? ` <span class="muted">${linked}</span>` : ''}</summary><div class="immo-form">
+  ${immoSummary(d)}<div class="card im-set" style="margin-bottom:12px" data-ex="properties.object">${invSetupHtml(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}${imWorthHtml(im)}<details data-keep="${esc(keep)}"${keepOpen(keep)}><summary title="${esc(t('im_set_tip'))}">${t('im_set')}${linked ? ` <span class="muted">${linked}</span>` : ''}</summary><div class="immo-form">
     <label>${t('name')}</label><input type="text" id="im-name" value="${esc(im.name)}">
     <label>${t('bereich_0', hq('area'))}</label><select id="im-bereich">${Object.entries((S.DATA && S.DATA.area_names) || {}).map(([bid, n]) => `<option value="${esc(bid)}" ${im.area === bid ? 'selected' : ''}>${esc(n)}</option>`).join('') || (S.CFG.areas || []).map(b => `<option value="${esc(b.id)}" ${im.area === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
     <label>${t('vermietungskategorie_0', hq('immo_kategorie'))}</label><input type="text" id="im-kat" list="im-kats" value="${esc(im.category || '')}" placeholder="${esc(t('vermietung_objekt'))}"><datalist id="im-kats">${kats.map(c => `<option value="${esc(c.raw)}">`).join('')}</datalist>
     ${!im.category && d.category_suggested ? `<label>${t('vorschlag')}</label><div class="im-sug">${esc(catText(d.category_suggested))} <button type="button" class="small" id="im-take" data-cat="${esc(d.category_suggested)}" aria-label="${esc(t('inv_vorschlag_nehmen', catText(d.category_suggested)))}" title="${esc(t('inv_vorschlag_tip'))}">${t('uebernehmen')}</button></div>` : ''}
     <label>${t('objektkonto_wert_0', hq('immo_objektkonto'))}</label><select id="im-konto">${acctOptions(im.property_account, x => !x.group)}</select>
+    <label for="im-faktor">${t('im_faktor_0', hq('immo_faktor'))}</label><div><input type="text" inputmode="decimal" id="im-faktor" maxlength="8" value="${im.worth_factor ? esc(NF(im.worth_factor, {maximumFractionDigits: 2})) : ''}" placeholder="${esc(t('im_faktor_ph'))}">${imWorthNote(im)}</div>
     <label>${t('in_planung_uebernehmen_0', hq('immo_planung'))}</label><label class="switch"><input type="checkbox" id="im-plan" ${im.in_planning ? 'checked' : ''}><i></i></label>
     ${invParts({accounts: im.accounts || [], loans: im.loans || [], categories: im.categories || []}, im.area, 'property:' + im.id, im.id, invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}
     <label for="im-adresse">${t('objektanschrift_0', hq('objektanschrift'))}</label><input type="text" id="im-adresse" maxlength="300" value="${esc(im.address || '')}" placeholder="${esc(t('objektanschrift_ph'))}">
@@ -9788,7 +9830,8 @@ function bindImmo(main) {
     // (another area: perhaps other partners -- the result anew)
     const el = $(sel, main); if (el) el.addEventListener('change', () => { invSave(id, {[f]: el.type === 'checkbox' ? el.checked : el.value}); });
   }
-  bindParts(main, id);
+  bindParts(main, id); bindWorth(main, im);
+  const fk = $('#im-faktor', main); if (fk) fk.addEventListener('change', () => { const v = numIn(fk.value); invSave(id, {worth_factor: v == null ? '' : Number.isNaN(v) ? fk.value : v}); });
   const ks = $('#im-kalk', main); if (ks) ks.addEventListener('change', async () => { const to = ks.value; if (!await immoSaved()) { ks.value = IM.kalk; return; } IM.kalk = to; IM.edit = null; route(); });
   const kn = $('#im-kalk-new', main); if (kn) kn.addEventListener('click', async () => {
     if (!await immoSaved()) return;
@@ -10950,19 +10993,20 @@ function umsAccounts() {
 // form in the side panel, its key made once when it opens (the same form books once, however often it is sent: App.book_by_hand)
 const byHandAccounts = () => (S.DATA && S.DATA.accounts || []).filter(k => !k.group && k.manual);
 // fill: what to fill in -- a counter-booking from a row's menu: its date, name, purpose, the amount the other way round, and an
-// offline account other than the row's (the one chosen in the list first, if it is one)
+// offline account other than the row's (the one chosen in the list first, if it is one); or a proposal's (a property's worth): its
+// own account and title
 function openByHand(fill = null) {
   const accs = byHandAccounts(), f = S.uf, key = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
   const own = k => accs.some(x => x.uuid === k) && !(fill && fill.not === k);
   // a counter-booking: an offline account other than the row's, in its currency if there is one (the amount only then)
   const cur = k => ((k && k.currency) || 'EUR').toUpperCase(), fits = k => own(k.uuid) && (!fill || cur(k) === fill.currency);
-  const pre = fill ? ((accs.find(k => k.uuid === f.account && fits(k)) || accs.find(fits) || accs.find(k => own(k.uuid)) || {}).uuid || '') : own(f.account) ? f.account : '';
+  const pre = fill && fill.account && own(fill.account) ? fill.account : fill ? ((accs.find(k => k.uuid === f.account && fits(k)) || accs.find(fits) || accs.find(k => own(k.uuid)) || {}).uuid || '') : own(f.account) ? f.account : '';
   const sum = fill && fill.amount != null && cur(accs.find(k => k.uuid === pre)) === fill.currency ? fill.amount : null;
   const areas = [...new Set(accs.map(k => k.area || ''))], lab = acctLabels(accs);          // (two of the same name: told apart)
   const val = v => v ? ` value="${esc(v)}"` : '';
   const opt = k => `<option value="${esc(k.uuid)}" ${k.uuid === pre ? 'selected' : ''}>${esc(lab.get(k.uuid))}</option>`;
   const d = $('#drawer');
-  d.innerHTML = `${CLOSE_BTN}<h2>${t(fill ? 'hand_gegen_titel' : 'hand_titel')}${hq('hand')}</h2><div data-ex="transactions.book"><div class="form hb-form">
+  d.innerHTML = `${CLOSE_BTN}<h2>${t(fill ? fill.title || 'hand_gegen_titel' : 'hand_titel')}${hq('hand')}</h2><div data-ex="transactions.book"><div class="form hb-form">
     <label for="hb-acc">${t('konto_2')}</label><select id="hb-acc">${areas.length > 1 ? areas.map(a => `<optgroup label="${esc(a || '–')}">${accs.filter(k => (k.area || '') === a).map(opt).join('')}</optgroup>`).join('') : accs.map(opt).join('')}</select>
     <label for="hb-date">${t('datum')}</label><input type="date" id="hb-date" value="${esc((fill && fill.date) || new Date().toLocaleDateString('sv'))}">
     <label for="hb-name">${t('name')}</label><input type="text" id="hb-name" maxlength="120" autocomplete="off"${val(fill && (fill.name || '').slice(0, 120))}>

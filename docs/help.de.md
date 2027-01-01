@@ -776,6 +776,18 @@ Verknüpfungen mit MoneyMoney: Kategorie (der Ast der Immobilie) und Darlehensko
 
 „In Planung übernehmen“ speist die Planung des Bereichs; die AfA für die Steuerübersicht kommt aus dem [Anlagenverzeichnis](#properties-depreciation) der Immobilie (ohne gebuchten Kauf aus der aktiven Kalkulation), solange dort kein Jahreswert von Hand steht. Excel-Export je Kalkulation. Unter **Dokumente** verknüpfst du einzelne Dateien (Kaufvertrag, Gutachten …), alles optional – keine Ordner: Deine Ablage am Mac bleibt, wie sie ist, und darf sich ändern. Die Dateien bleiben, wo sie sind (auch in iCloud Drive). Wird eine verschoben oder umbenannt – auch am iPhone in iCloud Drive –, findet Kontor sie wieder, sobald du die Dokumente öffnest, wie ein Alias im Finder; dafür läuft nichts im Hintergrund. Eine gelöschte oder auf ein anderes Laufwerk gebrachte Datei steht als **nicht gefunden** da: dann neu verknüpfen. **Ansehen** zeigt PDFs und Bilder direkt in Kontor, Office-Dateien lädt es herunter, alles andere öffnest du am Mac. Am Mac wählst du eine beliebige Datei; am iPhone tippst du auf **Datei wählen …** und nimmst eine aus iCloud Drive: Das iPhone schickt nur Name, Größe und einen Fingerabdruck des Inhalts (die Datei bleibt dort), Kontor sucht dieselbe Datei auf dem Mac und verknüpft sie, bestätigt mit Face ID. Eine Datei, die nur auf dem iPhone liegt oder noch nicht auf dem Mac angekommen ist, findet es nicht – dann am Mac verknüpfen. Ansehen kannst du alle auch vom iPhone – sofern sie in deinem Benutzerordner oder auf einem Laufwerk liegen, nicht versteckt, nicht in der Library (außer iCloud Drive und anderen Cloud-Ordnern, auch nicht die einer Sicherung) und nicht in Kontors Datenordner. Dasselbe gibt es auf der Seite jeder anderen Investition, die du angelegt hast (etwa einer Beteiligung); Dateien zu einer Buchung hängst du als [Beleg](#receipts) an. Vereinfacht gerechnet: Steuer je Gesellschafter = Anteil × Ergebnis × Steuersatz (keine Progression, kein Verlustausgleich), AfA linear.
 
+<a id="properties-worth"></a>
+### Wert einer Immobilie nach der Miete
+
+Damit der Wert in der Bilanz nicht beim Kaufpreis stehen bleibt: Trage in den Einstellungen der Immobilie unter **Jahresnettomiete ×** dein Vielfaches ein (den Kaufpreisfaktor, zu dem vergleichbare Häuser verkauft werden). Kontor rät keins; leer heißt: kein Vorschlag.
+
+- Einmal im Jahr, ab dem 1. Januar, berechnet Kontor den Wert der Immobilie: die Nettomieten des letzten Jahres laut [Mietverträgen](#properties-leases) – ohne Nebenkosten, Heizung, Sonstiges und Umsatzsteuer – mal dein Vielfaches, verglichen mit dem Objektkonto am 31. Dezember. Der Unterschied steht oben auf der Seite und unter „Offen“.
+- **… buchen** öffnet die Wertanpassung fertig ausgefüllt, mit der Herleitung im Verwendungszweck. Eingetragen wird sie erst, wenn du sie dort bestätigst; den Betrag kannst du vorher ändern, etwa auf einen runden Wert. Was du seit dem Jahreswechsel gebucht hast, bleibt obendrauf.
+- **Für … so lassen**: kein Vorschlag mehr für dieses Jahr, das Konto bleibt, wie es ist.
+- **unbekannt** steht, wenn ein Monat keinen Mietvertrag hat – ob das Haus leer stand oder der Vertrag nur fehlt, weiß Kontor nicht –, das Objektkonto fehlt oder Ende des Jahres noch nichts darin stand.
+
+Für die Steuer ändert das nichts: Die Abschreibung geht von dem aus, was du gezahlt hast. Gehört die Immobilie einer Gesellschaft, steigt oder fällt mit ihrem Wert auch der Wert deiner Beteiligung, wenn Kontor sie nach den Kontoständen der Gesellschaft bewertet.
+
 <a id="properties-account"></a>
 ### Rechnung je Immobilie: Ergebnis je Jahr, Soll/Ist
 

@@ -148,6 +148,9 @@ ROOMY = ("read_kontor_files", "get_vat", "get_distribution", "get_company_value"
 VAT_LINES = {"81": "sales at 19 % (line 81, net)", "86": "sales at 7 % (line 86, net)", "48": "tax-free sales such as rent (line 48)", "66": "input tax (line 66)",
              "73": "reverse charge on a property bought (line 73, net)", "74": "tax on it (line 74)", "67": "input tax from it (line 67)", "39": "special prepayment (line 39)",
              "50": "uncollectible, net (line 50)", "37": "input tax corrected (line 37)", "83": "to pay (line 83)"}
+WORTH_WHY = {"account": "its property account is missing or cannot be read", "currency": "its property account is kept in another currency",      # (property_worth.proposal)
+             "before": "its property account held nothing yet at the end of that year", "leases": "its leases show no rent for that year",
+             "unread": "one of its leases cannot be read", "months": "some months of that year have no lease"}
 ACTIONS = {"category": "category entered in MoneyMoney", "category_back": "category taken back in MoneyMoney", "booking": "booked by the booking rules into offline accounts",
            "by_hand": "booking typed in by the user", "rule": "category rule changed",
            "receipt": "electronic invoice linked to its transaction by the rule for it", "receipt_back": "a link that rule made taken away or changed", "receipt_rule": "rule that links electronic invoices by itself switched",
@@ -241,6 +244,7 @@ RECALL_FOUND = 12                                  # notes the tool recall hands
 RECALL_TALKS = 4                                   # ... and turns of earlier saved conversations
 HELP_FOUND = 4                                     # sections and places search_help hands over ...
 HELP_PLACES = 2                                    # ... of them at most this many places (what a page shows, docs/ui)
+ITS_TITLE = 100                                    # what a section counts more whose whole title was asked for: always before those that only hold its words
 # a question typed without a reference that names a place of the page on screen: its description given with it (_bearing) --
 # at most BEARING_FOUND, each cut at BEARING_EACH characters; only a name in at most BEARING_RARE of the help's sections and places
 BEARING_FOUND, BEARING_EACH, BEARING_RARE = 2, 900, 20
@@ -4307,6 +4311,12 @@ class Assistant:
             e: Dict[str, Any] = {"property": p_.get("name"), "area": names.get(p_.get("area")), "in_planning": bool(p_.get("in_planning")),
                                  "calculation": next((k.get("name") for k in p_.get("calcs") or [] if k.get("active")), None),
                                  "other_calculations": [k.get("name") for k in p_.get("calcs") or [] if not k.get("active")][:8]}
+            if by_rent := (ds.get("property_worth") or {}).get(str(p_.get("id"))):          # (its worth by its rent: property_worth.py)
+                e["worth_by_rent"] = {"end_of_year": by_rent["year"], "net_rent_of_the_year": by_rent["rent"], "multiple_set_by_the_user": by_rent["factor"],
+                                      **({"worth": by_rent["worth"], "in_its_account_then": by_rent["held"], "change_in_value_to_book": by_rent["diff"]}
+                                         if by_rent.get("worth") is not None else {"worth": "unknown", "why": WORTH_WHY.get(by_rent.get("why"), "")}),
+                                      "state": "left as it is by the user" if by_rent["skipped"] else {"offer": "proposed on the property's page, booked only by the user's click",
+                                                                                                       "fits": "its account shows it"}.get(by_rent["state"], "unknown")}
             if p_.get("error"):
                 e["error"] = str(p_["error"])[:200]
             else:
@@ -5370,12 +5380,15 @@ class Assistant:
         say = {w: v * len(say) / (sum(say.values()) or 1.0) for w, v in say.items()}
         # the query as written at the start of a word of the title ("E-Rechnung": its E alone says nothing, _search_words drops it)
         named = re.compile(r"(?<![a-z0-9])" + re.escape(_fold_text(query).strip())) if len(words) == 1 else None
+        asked = " ".join(_fold_text(query).split()).strip(" ?!.")
         scored = []
         for i, s in enumerate(secs):
             title, low = folded[i]
             parts = [(sum(say[w] * _hits(f, w) for w in words), p) for f, p in zip(low, s["parts"])]
             lit = sum(5 * say[w] for w in words if _hits(title, w)) + sum(min(n, 4) for n, _ in parts) + (5 if named and named.search(title) else 0)
             score = lit + 6 * ranked.get(str(i), 0.0) / top
+            if asked and " ".join(title.split()).strip(" ?!.") == asked:          # (its very title: before every longer one that says the words often)
+                score += ITS_TITLE
             if score:
                 scored.append((score, s, parts, not lit and not by_words.get(str(i))))
         scored.sort(key=lambda x: -x[0])

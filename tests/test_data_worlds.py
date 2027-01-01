@@ -50,6 +50,7 @@ import test_worlds                    # noqa: E402  (the module: its cases do no
 import core                           # noqa: E402
 import fake_llama                     # noqa: E402
 import leases                         # noqa: E402
+import property_worth                 # noqa: E402
 import made                           # noqa: E402
 import service                        # noqa: E402
 import categorize                     # noqa: E402
@@ -1659,6 +1660,57 @@ def check_rent_unclaimed(t, ledger, cfg, today):
     t.assertEqual([r for rows in left.values() for r in rows if r["iban"] or len(r["name"].strip()) >= 3], [])
 
 
+def check_property_worth(t, ledger, cfg, today):
+    """What each property is worth by its rent, reckoned a second way from the leases and bookings as they stand: each month of last
+    year its lease's last stage (net alone), the sum × the multiple exactly, its accounts on 31 December from today's balance
+    back; unknown wherever a month has no lease, a lease cannot be read, its account is none or held nothing yet; booked as
+    proposed it shows the worth, and nothing more is proposed."""
+    from decimal import ROUND_HALF_UP, Decimal
+    from model import Tx
+    dec, year, out = lambda x: Decimal(repr(float(x))), today.year - 1, 0
+    day, months = date(year, 12, 31), ["%d-%02d" % (year, m) for m in range(1, 13)]
+    got = property_worth.overview(ledger, cfg, today, leases.unclaimed(ledger, cfg, core.bereiche_for(ledger, cfg), today))
+    t.assertEqual(set(got), {str(im["id"]) for im in cfg.get("real_estate") or [] if im.get("worth_factor")})
+    for im in cfg.get("real_estate") or []:
+        w = got.get(str(im["id"]))
+        if w is None:
+            continue
+        rent, let = Decimal(0), set()
+        for lz in im.get("leases") or []:
+            for m in months:
+                if lz["start"] <= m and not (lz.get("end") and lz["end"] < m):
+                    let.add(m)
+                    rent += dec(max((r for r in lz["rents"] if r["from"] <= m), key=lambda r: r["from"])["net"])
+        accs = {}
+        for ref in [im.get("property_account")] + (im.get("accounts") or []):
+            try:
+                a = ledger.resolve(ref or ""); accs[a.uuid] = a
+            except KeyError:
+                accs[None] = None
+        fine = None not in accs and not any(a.group or (a.currency or "EUR") != "EUR" for a in accs.values())
+        held = None
+        if fine:
+            held = sum((dec(a.balance) - sum(dec(x.amount) for x in ledger.transactions(u) if x.booking_date > day) for u, a in accs.items()
+                        if not ledger.transactions(u) or any(x.booking_date <= day for x in ledger.transactions(u))), Decimal(0)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        known = fine and rent and len(let) == 12 and held > 0
+        t.assertEqual(w["state"] != "unknown", bool(known), (w, held, sorted(let)))
+        t.assertEqual(dec(w["rent"]), rent.quantize(Decimal("0.01"), ROUND_HALF_UP))
+        if not known:
+            t.assertTrue(w["why"] in ("account", "currency", "leases", "months", "before") and "worth" not in w, w)
+            continue
+        worth = (rent * dec(im["worth_factor"])).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        t.assertEqual((dec(w["worth"]), dec(w["held"]), dec(w["diff"])), (worth, held, worth - held), im["id"])
+        t.assertEqual(w["state"], "fits" if abs(worth - held) < 1 else "offer")
+        t.assertLessEqual(len(w["booking"]["purpose"]), 500)
+        if w["state"] == "offer":
+            out += 1
+            a = ledger.accounts[w["account"]]
+            led = type(ledger)({u: copy.copy(x) for u, x in ledger.accounts.items()}, list(ledger.txs) + [Tx(max([x.id for x in ledger.txs] + [0]) + 1, a.uuid, day, day, w["diff"], "EUR", **w["booking"])])
+            led.accounts[a.uuid].balance = float(dec(a.balance) + dec(w["diff"]))
+            t.assertEqual(property_worth.overview(led, cfg, today)[str(im["id"])]["state"], "fits")
+    return out
+
+
 def check_forms(t, run, rnd):
     """Steuer -> Anlage V on this world (each area, two of its years): the lines of every object add up to the tax page's result to
     the cent, what a line is made of to the line, the typed sums to the typed lines, a partnership's shares to its surplus; a
@@ -1679,6 +1731,14 @@ def check_forms(t, run, rnd):
         for lz in im["leases"]:
             lz["payers"] = []
     check_rent_unclaimed(t, app.ledger, nobody, run.w.today)
+    valued = copy.deepcopy(cfg)                  # (the same with a multiple, some of them let from last year on or later)
+    for im in valued.get("real_estate") or []:
+        im["worth_factor"] = rnd.choice([0.5, 12, 18.75, 22, 33.3])
+        if rnd.random() < 0.3:
+            im["leases"][0].update(start="%d-%02d" % (run.w.today.year - 1, rnd.randint(1, 12)))
+            im["leases"][0]["rents"][0]["from"] = im["leases"][0]["start"]
+    check_property_worth(t, app.ledger, valued, run.w.today)
+    check_property_worth(t, app.ledger, app.config, run.w.today)          # (the world's own)
     for area, e in sorted(ents.items()):
         for y in sorted({run.w.today.year, rnd.randint(run.w.start.year, run.w.today.year)}):
             check_distribution(t, run, area, y, e)

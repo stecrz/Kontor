@@ -1165,6 +1165,11 @@ class Sequence:
             accs = ["%s | %s" % (x["uuid"], x["name"]) for x in self.w.accounts if not x["group"]]
             body.update({k: v for k, v in (("name", rnd.choice(ODD_NAMES + ["Haus Süd"])), ("notes", rnd.choice(ODD_NAMES)), ("in_planning", rnd.random() < 0.5), ("address", "Musterweg 2"),
                                            ("property_account", rnd.choice(accs or [""]))) if rnd.random() < 0.5})
+            n = zlib.crc32(json.dumps(body, sort_keys=True, default=str).encode())          # (from the step itself: the other steps keep their chance)
+            if n % 3 == 0:                       # its worth by its rent: a multiple, none, one that is none; the year left as it is
+                body["worth_factor"] = (22, 17.5, "", None, 0, 101, "zwanzig", True)[n // 3 % 8]
+            if n % 5 == 0:
+                body["worth_skipped"] = (self.w.today.year - 1, "", 1, "2025")[n // 5 % 4]
         elif kind == "invoice":
             path, body = "/api/properties/invoice", {"id": im.get("id"), "lease_id": lid, "month": "%04d-%02d" % (self.w.today.year, rnd.randint(1, 12)), "reason": rnd.choice(["", "Neue Miete"])}
         elif kind == "letter":

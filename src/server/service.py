@@ -60,6 +60,7 @@ import kept
 import mac_app
 import mm_categories
 import mm_history
+import property_worth
 import property_years
 import realestate
 import reminders
@@ -12478,6 +12479,21 @@ def make_handler(app: App):
                         im[k] = body[k]
                 if "in_planning" in body:
                     im["in_planning"] = bool(body["in_planning"])
+                if "worth_factor" in body:              # its worth by its rent (property_worth.py): the multiple, empty: none
+                    if body["worth_factor"] in (None, ""):
+                        im.pop("worth_factor", None)
+                    elif (factor := property_worth.factor_of(body["worth_factor"])) is None:
+                        return 400, {"error": tr("s_immo_faktor") % int(property_worth.FACTOR_MAX)}, False
+                    else:
+                        im["worth_factor"] = factor
+                if "worth_skipped" in body:             # the year its account is left as it is, empty: proposed again
+                    year = body["worth_skipped"]
+                    if year in (None, "", 0):
+                        im.pop("worth_skipped", None)
+                    elif isinstance(year, int) and not isinstance(year, bool) and 2000 <= year <= 2200:
+                        im["worth_skipped"] = year
+                    else:
+                        return 400, {"error": tr("s_objekt_eingaben_ungueltig")}, False
                 if isinstance(body.get("loan_accounts"), dict):
                     im["loan_accounts"] = {str(k): v for k, v in body["loan_accounts"].items()}
                 try:                                    # more that belongs to it: accounts, loans, categories

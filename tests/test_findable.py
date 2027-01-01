@@ -141,6 +141,20 @@ class AssistantFinds(unittest.TestCase):
         with self.assertRaises(A.ToolError):
             self.find("und wie")
 
+    def test_a_title_finds_its_section_first(self):
+        """Whoever asks for a section by its very title gets it first, in both languages -- not a long one that says the words more often
+        ("Buchung von Hand": the one on bookings by rule); written small, with a question mark or a space too many the same."""
+        for lang in ("de", "en"):
+            i18n.set_lang(lang)
+            secs = [(s["title"], s["anchor"]) for s in self.a._help_sections() if not s.get("place") and A._search_words(s["title"])]
+            self.assertGreater(len(secs), 80)
+            for title, anchor in secs:
+                same = {a for t, a in secs if A._fold_text(t).strip(" ?!.") == A._fold_text(title).strip(" ?!.")}
+                for q in (title, "  %s? " % title.lower()):
+                    got = [x["anchor"] for x in self.find(q) if "anchor" in x]
+                    self.assertIn(got[0] if got else "", same, (lang, q, got))
+                    self.assertIn(anchor, got, (lang, q))
+
     def test_places_leave_room_for_the_help(self):
         """What the pages show (docs/ui) is found too, but at most HELP_PLACES of HELP_FOUND -- the section on how it works stays."""
         for q in ("Eigenkapitalquote", "Nettovermögen", "Vorjahresvergleich Ausgaben", "Cashflow Tabelle"):

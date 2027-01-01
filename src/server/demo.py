@@ -353,6 +353,7 @@ def config(world: World, real: Dict, receipts_dir: str) -> Dict:
         "cashflow": {"category_to_account": {"Investments\\ETF": u("priv.depot", "Depot")}},
         "real_estate": [{"id": "im1", "name": "Parkweg", "area": uid("gbr"), "category": "Vermietung\\Parkweg", "property_account": u("gbr.immo", names["gbr.immo"]),
                          "loan_accounts": {}, "in_planning": False, "documents": [], "notes": "",
+                         "worth_factor": 18,          # (its worth by its rent: the change in value its page proposes, property_worth.py)
                          # (its one tenant: 9,500 a month with 19 % VAT, as paid -- the return counts by it, tax.vat below)
                          "leases": [{"id": "l1", "tenant": "Mieter Parkweg", "start": _months_back(world.purchase, -1).isoformat()[:7],
                                      "units": [{"name": "Ladenfläche", "kind": "commercial", "area_sqm": 520}], "vat": "taxable", "vat_rate": 19,

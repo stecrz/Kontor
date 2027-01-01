@@ -23789,6 +23789,63 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_property_worth_by_its_rent(self):
+        """A property's page: a multiple set in its settings proposes its worth (last year's net rent × 21 against its account at the
+        end of that year), also under Offen; left as it is for the year: gone, and back at a click; the button opens the booking by
+        hand filled in -- its account, day, amount --, nothing booked before it is held there; booked, nothing is proposed any more.
+        What is no multiple is refused. iPhone, dark: nothing wider than the screen."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        d, store, app, srv = self._open()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        cfg = copy.deepcopy(app.config)
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "category": "Vermietung\\Parkweg", "property_account": F.uid("ga.immo") + " | Immobilie Parkweg",
+                               "leases": [{"id": "l1", "tenant": "Muster Handel", "start": "2024-05", "rents": [{"from": "2024-05", "net": 6250, "utilities": 500}]}]}]
+        app.save_config(cfg)
+        adds = lambda: [w[1:] for b in MockBridge.instances for w in b.written if w[0] == "add" and "Wertanpassung 2025" in str(w)]
+        now = lambda: {k: v for k, v in app.config["real_estate"][0].items() if k.startswith("worth")}
+        text = lambda one, sel: one.inner_text(sel).replace("\u00a0", " ").replace("\u202f", " ")
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                errors = []
+                pg = b.new_page(viewport={"width": 1440, "height": 900}); pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url); self._sign_in(pg, first=True)
+                pg.evaluate("location.hash = '#properties/o1'"); pg.wait_for_selector("#im-name", state="attached"); quiet(pg)
+                if not pg.is_visible("#im-faktor"):
+                    pg.click(".im-set > details > summary"); pg.wait_for_selector("#im-faktor")
+                self.assertEqual((pg.input_value("#im-faktor"), pg.locator(".im-worth").count()), ("", 0))          # (no multiple: nothing proposed)
+                pg.fill("#im-faktor", "zwanzig"); pg.press("#im-faktor", "Tab"); until(pg, "document.querySelector('#iv-err').textContent.includes('Vielfache')")
+                self.assertEqual(now(), {})
+                pg.fill("#im-faktor", "21"); pg.press("#im-faktor", "Tab"); pg.wait_for_selector(".im-worth")
+                self.assertEqual(now(), {"worth_factor": 21.0})
+                self.assertIn("Wert Ende 2025 nach der Miete", pg.text_content(".im-worth h3")); self.assertIn("Jahresnettomiete 75.000 € × 21 = 1.575.000 € – im Konto standen 1.500.000 €", text(pg, ".im-worth"))
+                self.assertIn("Nicht dabei: Miete von 1 Zahler ohne Mietvertrag", text(pg, ".im-worth"))
+                self.assertEqual(text(pg, "#im-worth-book"), "+75.000 € buchen …")
+                ph = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, color_scheme="dark").new_page(); ph.on("pageerror", lambda e: errors.append(str(e)))
+                ph.goto(url); self._sign_in(ph); ph.evaluate("location.hash = '#properties/o1'"); ph.wait_for_selector(".im-worth"); quiet(ph)
+                self.assertTrue(ph.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+                pg.click("#im-worth-skip"); until(pg, "!document.querySelector('.im-worth')")
+                self.assertEqual(now(), {"worth_factor": 21.0, "worth_skipped": 2025}); self.assertIn("Für 2025 so gelassen.", text(pg, ".im-worth-n"))
+                pg.click("#im-worth-again"); pg.wait_for_selector(".im-worth"); self.assertEqual(now(), {"worth_factor": 21.0})
+                pg.evaluate("location.hash = '#overview'"); until(pg, "document.querySelector('#main').textContent.includes('Parkweg: Wertanpassung +75.000')")
+                pg.evaluate("location.hash = '#properties/o1'"); pg.wait_for_selector("#im-worth-book"); quiet(pg)
+                pg.click("#im-worth-book"); pg.wait_for_selector("#drawer.open #hb-ok"); quiet(pg)
+                form = {k: pg.input_value("#hb-" + k) for k in ("acc", "date", "name", "purpose", "amount", "cat")}
+                self.assertEqual(form, {"acc": F.uid("ga.immo"), "date": "2025-12-31", "name": "Wertanpassung", "purpose": "Wertanpassung 2025: Jahresnettomiete 75.000 € × 21 = 1.575.000 €",
+                                        "amount": "75.000,00", "cat": ""})
+                self.assertIn("Wertanpassung buchen", pg.inner_text("#drawer h2")); self.assertEqual(adds(), [])
+                pg.click("#hb-ok", delay=HELD); until(pg, "!document.querySelector('#drawer.open')"); until(pg, "!document.querySelector('.im-worth')")
+                self.assertEqual(len(adds()), 1)
+                self.assertEqual({k: app.dataset()["property_worth"]["o1"][k] for k in ("state", "held", "diff")}, {"state": "fits", "held": 1575000.0, "diff": 0.0})
+                until(pg, "(document.querySelector('.im-worth-n') || {textContent: ''}).textContent.includes('so steht es im Konto')")
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_vat_money_back_counted_when_paid(self):
         """Steuer → Umsatzsteuer: money back dated by its invoice on paper counts there -- the page says so in both periods, and one
         click counts it in the month it was paid (a correction under § 17, kept in Kontor). iPhone: nothing wider than the screen."""
@@ -24296,8 +24353,9 @@ class PagesAsSeenBrowserTest(unittest.TestCase):
                 for wide in (1280, 1440, 1512):
                     pg.set_viewport_size({"width": wide, "height": 844}); until(pg, "innerWidth === %d" % wide)
                     pg.wait_for_timeout(200)          # (the page's own answer to the new width: it takes the class away)
-                    was = pg.evaluate("document.querySelector('.immo-grid').clientWidth"); pg.evaluate("document.body.classList.add('as-open')")
-                    until(pg, "document.querySelector('.immo-grid').clientWidth === %d" % (was - 380))
+                    was = pg.evaluate("document.querySelector('.immo-grid').clientWidth")
+                    # (put on with each look: under load the page's answer came after the 200 ms and took it away again, for good)
+                    until(pg, "(document.body.classList.add('as-open'), document.querySelector('.immo-grid').clientWidth === %d)" % (was - 380))
                     room, needs = pg.evaluate("(w => { immoYearsFit(); return [w.clientWidth, w.scrollWidth]; })(document.querySelector('.im-years').closest('.wrap'))")
                     pg.evaluate("document.body.classList.remove('as-open')"); until(pg, "document.querySelector('.immo-grid').clientWidth === %d" % was)
                     self.assertGreater(room, 380, wide); self.assertLessEqual(needs, room, wide)
