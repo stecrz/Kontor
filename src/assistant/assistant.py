@@ -4834,13 +4834,15 @@ class Assistant:
         if waiting:
             todo.append({"what": "bookings proposed by the rules wait for the user's approval", "count": len(waiting), "where": tr("nav_auto_buchungen"),
                          "examples": [{"rule": p_.get("rule"), "account": p_.get("account_name"), "date": p_.get("date"), "amount": _num(p_.get("amount"))} for p_ in waiting[:5]]})
-        year = date.today().strftime("%Y")
-        if self.settings()["rights"]["transactions"]:
+        now = date.today()          # (until 31 July last year's too: its tax return is being made -- as the overview counts them, yearInWork)
+        for year in ([str(now.year - 1)] if now.month <= 7 else []) + [str(now.year)]:
+            if not self.settings()["rights"]["transactions"]:
+                break
             per = lambda rows: {names.get(k, "?"): sum(1 for t in rows if t.get("entity") == k) for k in names if any(t.get("entity") == k for t in rows)}
             unc = self.hooks["transactions"]({"year": year, "uncategorized": "1"})
             if unc:
                 todo.append({"what": "transactions of %s without a category" % year, "count": len(unc), "by_area": per(unc), "where": tr("nav_zuordnen")})
-            nor = self.hooks["transactions"]({"year": year, "without_receipt": "1", "direction": "out"})
+            nor = self.hooks["transactions"]({"year": year, "without_receipt": "1", "max": "0"})
             if nor:
                 todo.append({"what": "expenses of %s without a receipt (only matters if the user collects receipts)" % year, "count": len(nor), "by_area": per(nor), "where": tr("umsaetze_belege")})
         new = ds.get("accounts_new") or []

@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.19.1 (2027-01-01 09:27)
+- Übersicht: Fehlende Belege des Vorjahres bleiben bis 31. Juli unter „Offen“, in einer eigenen Zeile – am 1. Januar waren sie verschwunden
+- Steuer: öffnet bis 31. Juli mit dem Vorjahr, die Umsatzsteuer nur im Januar (mit Dauerfristverlängerung bis Februar)
+- KI-Assistent: nennt bis dahin auch die offenen Umsätze des Vorjahres
+- Investitionen: Zahlt ein Gesellschafter direkt für eine Immobilie, gilt sein Kapitalkonto nicht mehr als deren Darlehen – die Restschuld war dann viel zu hoch
+- Hilfe: wie du eine Anzahlung über ein eigenes Konto buchst, damit sie genau einmal zählt
+
 ## 3.19.0 (2027-01-01 08:48)
 - Investitionen, Steuer und Buchhaltung: Nach der Gesamtprüfung trägt keine Seite mehr „Alpha“
 - Hilfe: auf Englisch wieder vollständig, neue Bilder in Hilfe und README

@@ -3157,6 +3157,12 @@ class Tools(_Assist):
             new = self.tool("get_status")
         self.assertEqual(new["today"], "2031-01-01")
         self.assertEqual([x["what"] for x in new["open"] if x["what"].startswith(("transactions of", "expenses"))], [])
+        # ... and until 31 July last year's too, whose tax return is being made: none of it lost on New Year's Day
+        counts = lambda y: [len(MA.filter_transactions(self.app, dict({"year": y}, **q))[0]) for q in ({"uncategorized": "1"}, {"without_receipt": "1", "max": "0"})]
+        for day, years in (((2027, 1, 1), ["2026"]), ((2027, 7, 31), ["2026"]), ((2027, 8, 1), []), ((2026, 7, 31), ["2025", "2026"]), ((2026, 8, 1), ["2026"])):
+            with mock.patch.object(A, "date", Day):
+                got = [x for x in self.tool("get_status")["open"] if x["what"].startswith(("transactions of", "expenses"))]
+            self.assertEqual([(x["what"].split(" of ")[1][:4], x["count"]) for x in got], [(y, n) for y in years for n in counts(y) if n], day)
         day, year = (2026, 12, 31), "2026"
         with mock.patch.object(A, "date", Day):
             st = self.tool("get_status")

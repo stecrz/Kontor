@@ -3042,6 +3042,22 @@ class Pages(unittest.TestCase):
         self.assertGreater(len(reached), 10, "too few pages: %s" % sorted(reached))
         self.assertEqual(problems, [], "\n".join(problems))
 
+    def receipts_open(self, pg, w, settle):
+        """What the overview counts without a receipt: this year's, and until 31 July last year's -- each line opens as many, all of that
+        year and all going out -> what is not so. (New Year's Day dropped last year's.)"""
+        wrong, years = [], [str(w.today.year)] + ([str(w.today.year - 1)] if w.today.month <= 7 else [])
+        for text, href in pg.evaluate("B() ? openItems(B()).then(l => l.filter(i => i[3] === 'receipts').map(i => [i[1], i[2]])) : []"):
+            pg.evaluate("h => { location.hash = h; }", href); settle(pg, timeout=40)
+            hits, rows = pg.evaluate("[UMS.hits, UMS.transactions.filter(Boolean).map(t => [t.date.slice(0, 4), t.amount])]")
+            if re.sub(r"\D", "", text.split()[0]) != str(hits) or not rows or any(y not in years or y not in text or a > 0 for y, a in rows):
+                wrong.append("Hinweis und Liste uneins: %s -> %d, %s" % (text, hits, sorted({y for y, _ in rows})))
+        # ... and another link of the overview shows both directions again (the limit stayed: income without a category was missing)
+        pg.evaluate("location.hash = '#transactions?uncategorized=1'"); settle(pg, timeout=40)
+        if pg.evaluate("S.uf.max !== '' || S.uf.min !== ''"):
+            wrong.append("Ausgabenfilter bleibt nach dem nächsten Verweis")
+        pg.evaluate("[S.uf.ohne_beleg = false, S.uf.uncategorized_flag = false, S.uf.max = '', S.uf.date_from = '', S.uf.date_to = '', S.uf.entity = '', location.hash = '#overview']"); settle(pg, timeout=40)
+        return wrong
+
     def toured(self, browser, w, views, problems, reached, at):
         """The world's pages in each view -> problems, the pages reached; at: the page looked at now (said when it hangs)."""
         from test_tour import CHECKS, DEVICES, settle
@@ -3064,6 +3080,7 @@ class Pages(unittest.TestCase):
                 pg.wait_for_selector("#shell:not(.hidden)", timeout=30000)
                 settle(pg)
                 problems += ["%s: Achse mit doppelter Beschriftung: %s" % (view, x) for x in pg.evaluate(AXES)]
+                problems += ["%s: %s" % (view, x) for x in self.receipts_open(pg, w, settle)]
                 todo = pg.evaluate("[...document.querySelectorAll('#nav a[href^=\"#\"]')].map(a => a.getAttribute('href'))")
                 self.assertGreater(len(todo), 5, "menu not found")
                 seen = set()

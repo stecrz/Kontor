@@ -164,7 +164,7 @@ when none is. Lines (yellow dot: to look at; grey: for information; blue: news):
   or names accounts or categories gone from MoneyMoney (Investitionen, "N offen").
 - "Kategorie „X“ gemischt? n große Einzelzahlungen" / "n Kategorien gemischt? …" – categories with payments far larger than
   the rest (accounts.positions.mixed).
-- "n Ausgaben 2026 ohne Beleg" (grey) – this area's outgoing transactions of the running year without a receipt in Kontor.
+- "n Ausgaben 2026 ohne Beleg" (grey) – this area's payments out of that year without a receipt in Kontor; until 31 July last year's, too.
 - "Cashflow weicht im laufenden Monat vom Nettovermögen ab: X €" – the cash flow does not explain the change of
   net worth (over 1 €; Cashflow, check row).
 - up to three warnings of the area's report (e.g. balances carried backwards before a month, problems of a rule).

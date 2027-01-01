@@ -16,7 +16,7 @@ Ausgangspunkt: der Commit des letzten Sprungs, `L=$(git log --format=%H --grep='
 1. **Tests.** Zuerst ein grüner Nachtlauf auf dem neuesten `main`: `gh api "repos/stecrz/Kontor/actions/workflows/nightly.yml/runs?per_page=3"`
    – `head_sha` des letzten Laufs gleich `git rev-parse origin/main` und `conclusion` „success“: gut. Gab es seither neuere
    Versionen (oder ist er rot), und läuft gerade keiner: anstoßen (`gh api -X POST repos/stecrz/Kontor/actions/workflows/nightly.yml/dispatches -f ref=main`);
-   läuft einer: nie abbrechen, auch wenn er einen älteren Stand prüft (seine Fehler erst beheben, dann ein neuer), sondern abwarten – ohne `sleep` und wiederholtes Nachsehen, mit Monitor bzw. einer Wiedervorlage nach seiner Laufzeit.
+   läuft einer: nie abbrechen, auch wenn er einen älteren Stand prüft (seine Fehler erst beheben, dann ein neuer), und in der Zeit in einem eigenen Arbeitsordner weiterbauen (danach mit seinen Korrekturen zusammen veröffentlichen; die letzte Runde vor dem Sprung ohne Neues) – ohne `sleep` und wiederholtes Nachsehen, mit Monitor bzw. einer Wiedervorlage nach seiner Laufzeit.
    Rot: erst beheben („fix nightly“), dann von vorn. Dazu der Lauf der neuesten Version auf GitHub grün (Lagebild) – beide prüfen
    alles; lokal nicht noch einmal alles. Zusätzlich: eigene Testdaten mit Sonder- und Fehlerfällen für die großen
    Themen seit dem letzten Sprung, alte Funktionen gezielt nachprüfen, ob ein Update sie beschädigt hat; was fehlt, als Test

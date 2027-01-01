@@ -1221,6 +1221,83 @@ class OutOfAProperty(unittest.TestCase):
                                 self.assertEqual(paid, 500000.0)
 
 
+class PaidByAPartner(unittest.TestCase):
+    """A partner pays part of a property straight to the seller, or is paid out of its sale: his capital account is no loan of it. (Booked
+    "Umbuchung" on both sides, as one does, all the capital account held stood there as the property's debt.)"""
+    B = "Muster GbR\\Objekt A\\"
+    HERE = {"oa": ("Objekt A", "Muster GbR", "real_estate", "DE77", "offline"), "kap": C.ACCOUNTS["kap"][:3] + ("DE83", "offline"),
+            "anz": ("Anzahlungen", "Muster GbR", "tangibles", None, "offline")}
+
+    def read(self, txs, loans=(), role="tangibles", chosen=True):
+        with mock.patch.dict(C.ACCOUNTS, self.HERE):
+            led = C.make_ledger([(i + 1, k, d, a, {"cat": c or ""}) for i, (k, d, a, c) in enumerate(txs)])
+            home = {"id": "h1", "name": "Objekt A", "area": "m", "category": "Muster GbR\\Objekt A", "depreciation": {"completed": 1980, "share": 80},
+                    "loans": [C.ACCOUNTS[k][0] for k in loans], **({"property_account": "Objekt A"} if chosen else {})}
+            cfg = core._shape(core.merged_config({"balance": {"roles": {v[0]: role if k == "anz" else v[2] for k, v in C.ACCOUNTS.items()}}, "areas": C.LegalForms.areas("asset_partnership"), "real_estate": [home]}))
+            roles, areas, regs = report.account_roles(led, cfg), core.bereiche_for(led, cfg), {}
+            dss = {str(b["id"]): report.build_dataset(led, cfg, {}, TODAY, b, roles) for b in areas}
+            inv = next(i for i in investments.build(led, cfg, dss, areas, roles, tax.build_tax(led, cfg, TODAY, areas, roles, registers=regs)) if i["id"] == "property:h1")
+        self.reg = regs.get("h1")
+        return dict({k: round(inv["lines"][k]["total"], 2) for k in ("price", "proceeds", "drawdown", "repayment")}, **{k: inv[k] for k in ("value", "debt", "equity", "result", "by_loan", "loans")})
+
+    def test_each_way(self):
+        D, k, v = date, self.B + "Kaufpreis", self.B + "Verkauf"
+        cash = [("kk", D(2025, 1, 2), 400000.0, T), ("kap", D(2025, 1, 2), -400000.0, T)]
+        for a, b in ((T, T), (k, None), (k, T), (k, k)):
+            with self.subTest("brought in", kap=a, home=b):
+                got = self.read(cash + [("kap", D(2025, 1, 5), -300000.0, a), ("oa", D(2025, 1, 5), 300000.0, b)])
+                self.assertEqual(got, {"price": -300000.0, "proceeds": 0, "drawdown": 0, "repayment": 0, "value": 300000.0, "debt": 0, "equity": 300000.0, "result": 0.0, "by_loan": 0, "loans": []})
+        for a, b in ((T, T), (None, v), (T, v), (v, v)):
+            with self.subTest("paid out", home=a, kap=b):
+                got = self.read(cash + [("kk", D(2025, 1, 5), -300000.0, k), ("oa", D(2025, 1, 5), 300000.0, None), ("oa", D(2026, 3, 5), -300000.0, a), ("kap", D(2026, 3, 5), 300000.0, b)])
+                self.assertEqual((got["price"], got["proceeds"], got["repayment"], got["debt"], got["result"]), (-300000.0, 300000.0, 0, 0, 0.0))
+        with self.subTest("you named the account as a loan of it"):
+            got = self.read([("kap", D(2025, 1, 5), -300000.0, T), ("oa", D(2025, 1, 5), 300000.0, T)], loans=("kap",))
+            self.assertEqual((got["debt"], got["by_loan"], got["drawdown"]), (300000.0, 300000.0, 300000.0))
+
+    def payers(self, rnd):
+        """The bank, a partner and a loan pay a property in any order: its debt is the loan's alone, whatever the partner has in the company."""
+        k, day, paid, lent = self.B + "Kaufpreis", date(2025, 1, 5), 0.0, 0.0
+        start = round(rnd.uniform(0, 900000), 2)
+        txs = [("kk", day, start, T), ("kap", day, -start, T)] if rnd.random() < 0.8 else []
+        for payer in rnd.choices(("kk", "kap", "vd"), (3, 4, 2), k=rnd.randint(1, 5)):
+            day, amount = day + timedelta(days=rnd.randint(8, 40)), round(rnd.uniform(1000, 400000), 2)
+            a, b = rnd.choice(((T, T), (k, None), (k, T), (k, k)))
+            txs += [(payer, day, -amount, a), ("oa", day + timedelta(days=rnd.choice((0, 0, 1, 2))), amount, b)]
+            paid, lent = round(paid + amount, 2), round(lent + (amount if payer == "vd" else 0.0), 2)
+        got = self.read(txs)
+        self.assertEqual((got["price"], got["value"], got["result"]), (-paid, paid, 0.0))
+        self.assertEqual((got["debt"], got["drawdown"], got["by_loan"], got["equity"]), (lent, lent, lent, round(paid - lent, 2)))
+
+    def as_the_help_says(self, rnd):
+        """A down payment kept in an account of its own first ("Anzahlungen"): the purchase's category on the payment from the bank, none on the
+        other three bookings (docs/help.de.md, "Anzahlung über ein eigenes Konto") -- it counts once, on its page and in its register, whichever
+        position the account has and whether the property's own is chosen; and a sale paid straight to a partner, its category there."""
+        k, day, paid, txs = self.B + "Kaufpreis", date(2025, 1, 5), 0.0, []
+        for _ in range(rnd.randint(1, 3)):
+            amount, there = round(rnd.uniform(1000, 90000), 2), day + timedelta(days=rnd.choice((0, 0, 1, 2, 3, 5)))
+            on = there + timedelta(days=rnd.randint(0, 60))
+            txs += [("kk", day, -amount, k), ("anz", there, amount, None), ("anz", on, -amount, None), ("oa", on + timedelta(days=rnd.choice((0, 0, 1))), amount, None)]
+            paid, day = round(paid + amount, 2), day + timedelta(days=rnd.randint(8, 50))
+        rest, day = round(rnd.uniform(100000, 500000), 2), date(2025, 9, 7)
+        txs, paid = txs + [("kk", day, -rest, k), ("oa", day, rest, None)], round(paid + rest, 2)
+        chosen, sold = rnd.random() < 0.6, rnd.random() < 0.5
+        if sold:
+            txs += [("oa", date(2026, 3, 5), -paid, rnd.choice((None, T))), ("kap", date(2026, 3, 5), paid, self.B + "Verkauf")]
+        got = self.read(txs, role=rnd.choice(("tangibles", "other")), chosen=chosen)
+        self.assertEqual((got["price"], got["proceeds"], got["debt"]), (-paid, paid if sold else 0, 0))
+        self.assertIn(got["result"], (0.0, None))
+        self.assertEqual((round(self.reg["building"]["cost"] + self.reg["land"], 2), [b["id"] for b in self.reg["bookings"] if b["unclear"]], self.reg["settings"]["sold"]),
+                         (paid, [], "2026-03" if sold else None))
+
+    def test_random_payers(self):
+        for seed in F.fuzz_seeds("Notation: paid by a partner"):
+            rnd = random.Random(seed)
+            with self.subTest(seed=seed), F.case(seed):
+                self.payers(rnd)
+                self.as_the_help_says(rnd)
+
+
 class RefundsInEveryWay(unittest.TestCase):
     """What a partner paid for the company and got back, beside what the company paid itself: each cost counts once, on the day it was
     paid -- however late, early or together the refund is booked; what a mirror repeats and what the lender charges stay what they are."""

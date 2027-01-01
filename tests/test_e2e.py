@@ -16438,6 +16438,46 @@ class PageFlowsBrowserTest(unittest.TestCase):
             self.assertEqual((cfg()["schedule"]["full_read_days"], pg.evaluate("[window.__puts, DIRTY.on]"), dialogs), (22, [1, False], []))
         self._page(check)
 
+    def test_last_year_stays_in_work_until_its_tax_return_is_due(self):
+        """From January to July last year's missing receipts stand under Offen beside the new year's -- they were gone on New Year's Day --,
+        each line opening exactly what it counts; Steuer opens with last year, its VAT returns only in January, and a year you chose stays."""
+        def check(pg, app, store, dialogs):
+            pg.evaluate("location.hash = '#overview'"); quiet(pg)
+            pg.evaluate("window.__at = mk => { const D = B(); window.__months = window.__months || D.months; D.months = window.__months.concat([mk]); }")
+            lines = lambda mk: pg.evaluate("mk => { __at(mk); return openItems(B()).then(l => l.filter(i => i[3] === 'receipts').map(i => [i[1], i[2]])); }", mk)
+            hits = lambda y: len(sys.modules["service"].filter_transactions(app, {"year": y, "without_receipt": "1", "max": "0", "entity": pg.evaluate("S.area")})[0])
+            self.assertTrue(hits("2026") and hits("2025"))
+            for mk, years in (("2026-01", ["2025", "2026"]), ("2026-07", ["2025", "2026"]), ("2026-08", ["2026"]), ("2026-12", ["2026"]), ("2027-01", ["2026"])):          # (2027: nothing yet, no line)
+                got = lines(mk)
+                self.assertEqual([int(x[0].split()[0].replace(".", "")) for x in got], [hits(y) for y in years], mk)
+                self.assertEqual([x[0].split()[2] for x in got], years, mk)
+            for text, href in lines("2026-01"):
+                pg.evaluate("h => { location.hash = h; }", href); pg.wait_for_selector("#ums-table"); quiet(pg)
+                self.assertEqual(pg.evaluate("UMS.hits"), int(text.split()[0].replace(".", "")), href)
+                self.assertLessEqual(max(t["amount"] for t in pg.evaluate("UMS.transactions.filter(Boolean)")), 0, href)
+            pg.evaluate("location.hash = '#transactions?uncategorized=1'"); quiet(pg)          # (the next link: in and out again)
+            self.assertEqual(pg.evaluate("[S.uf.min, S.uf.max]"), ["", ""])
+            pg.evaluate("S.DATA.tax.years = [2024, 2025, 2026]")
+            first = lambda mk, sub="": pg.evaluate("([mk, sub]) => { __at(mk); const was = S.sub; S.sub = sub; const y = taxYearFirst(S.DATA.tax.years); S.sub = was; return y; }", [mk, sub])
+            self.assertEqual([first(m) for m in ("2026-01", "2026-07", "2026-08", "2027-01", "2028-01")], ["2025", "2025", "2026", "2026", "2026"])
+            self.assertEqual([first(m, "vat") for m in ("2026-01", "2026-02", "2026-12")], ["2025", "2026", "2026"])
+            # with the permanent extension December's return is due in February
+            pg.evaluate("[S.CFG.tax = S.CFG.tax || {}, S.__vat = S.CFG.tax.vat, S.__ent = S.steuerEnt, S.steuerEnt = 'm', S.CFG.tax.vat = {m: {mode: 'monthly', extension: true}}]")
+            self.assertEqual([first(m, "vat") for m in ("2026-01", "2026-02", "2026-03")], ["2025", "2025", "2026"])
+            pg.evaluate("[S.CFG.tax.vat = S.__vat, S.steuerEnt = S.__ent, delete S.__vat, delete S.__ent][0]")
+            self.assertEqual(pg.evaluate("[WIPE_KEEP.S.includes('steuerJahr'), WIPE_KEEP.S.includes('steuerVor')]"), [True, True])          # (locked and opened again: still only proposed)
+            # the page itself: last year, on the VAT returns this one -- until a year is chosen, on every tab
+            pg.evaluate("[__at('2026-03'), S.steuerJahr = null, location.hash = '#tax'][2]"); pg.wait_for_selector("#st-jahr"); quiet(pg)
+            self.assertEqual(pg.input_value("#st-jahr"), "2025")
+            shown = lambda h: pg.evaluate("h => { location.hash = h; }", h) or quiet(pg) or pg.evaluate("S.steuerJahr")
+            self.assertEqual([shown(h) for h in ("#tax/vat", "#tax/form", "#tax/vat", "#tax")], ["2026", "2025", "2026", "2025"])
+            self.assertEqual(pg.input_value("#st-jahr"), "2025")
+            pg.select_option("#st-jahr", "2024"); quiet(pg)
+            self.assertEqual([shown(h) for h in ("#tax/vat", "#tax/form", "#tax")], ["2024"] * 3)
+            self.assertEqual(pg.input_value("#st-jahr"), "2024")
+            self.assertEqual(dialogs, [])
+        self._page(check)
+
     def test_a_number_marked_stays_marked_while_the_page_is_drawn_anew(self):
         """A number reached with Tab, or marked with ⌘A, and the page drawn anew in the background: marked still, what is typed takes its
         place ("34" typed over 34 became 3434, saved as 0: New Year's night). The cursor somewhere in it, or in a day: no browser tells
@@ -21940,7 +21980,7 @@ class LockEmptiesTest(unittest.TestCase):
         "per element of the page, gone with it (the overview's grid watched for its width, what stands above a table with pinned names for its height)": "STACK_ORD KEY_SEEN OV_RO NAMES_PX"}.items() for n in names.split()}
     # ... and what stays of an emptied part: where you are and how you look at it -- no names, no amounts
     KEEP = {"S": ["csrf", "bye", "tab", "sub", "area", "steuerEnt", "mode", "plan", "real", "realB", "all", "alleB", "proposal", "cfEbene", "planEbene", "cfZeit", "cfVon", "cfBis", "cfPieArt",
-                  "cfHeatMode", "steuerJahr", "vonJahr", "logMin", "bchBtn", "bchLen", "bchLink", "bchModus", "bchPlan", "bchRange", "bchYr", "lcLen", "lcModus", "lcOrder", "lcPos", "lcPosModes",
+                  "cfHeatMode", "steuerJahr", "steuerVor", "vonJahr", "logMin", "bchBtn", "bchLen", "bchLink", "bchModus", "bchPlan", "bchRange", "bchYr", "lcLen", "lcModus", "lcOrder", "lcPos", "lcPosModes",
                   "lcRange", "lcSel", "lcYr", "bilW", "blocks", "posOpen", "depOpen", "mrgOpen"],
             "AS": ["open", "prev", "effort", "save", "gen", "cw", "taW", "ptr", "loadVis", "openSeq"],
             "BOOK": ["seq"], "FIND": ["tm", "mt", "mo", "fr", "iv"], "BCH": ["ro"], "LC": ["ro"], "CF": ["ro"], "UC": ["ro"], "UMSC": ["ro"],

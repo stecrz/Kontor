@@ -2,7 +2,8 @@
 The left part of the page Steuer (tabs Steuerübersicht, Anlage V, Umsatzsteuer, Ausschüttung, Steuerberater; right of the thin line: accounting).
 A yearly summary for the tax return, per entity (each area: the private one and each company) and year – compiled from what is
 categorised in MoneyMoney, not tax advice. Toolbar: Jahr (every year with booked transactions, plus the current one; the current
-year is incomplete) and Bereich (name; its kind – privat, Gesellschaft, GbR, GmbH – unless the name says it; for a company the user's share). All figures
+year is incomplete; the page opens with last year until 31 July, as its return is being made – the tab Umsatzsteuer only in January (with the permanent extension in February too) –, then
+with the current one) and Bereich (name; its kind – privat, Gesellschaft, GbR, GmbH – unless the name says it; for a company the user's share). All figures
 are sums of booked transactions of that entity's accounts in that calendar year by booking date (a payment at the turn of
 the year in the year chosen under tax.turn), in € (inflows positive, outflows negative). Left
 out everywhere: transfers (counter IBAN of an own account of the entity, the user's transfer categories, Kontor's repayment, value

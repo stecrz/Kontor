@@ -1048,7 +1048,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(tn("kz_sicher", 0, 1, "1", "0", 0), "0 von 1 Umsatz sicher zugeordnet · 0 % des Betrags")
         self.assertEqual((tn("n_ausgaben_ohne_beleg", 1, 1, "2026"), tn("n_ausgaben_ohne_beleg", 1, 89, "2026")), ("1 expense in 2026 without a receipt", "89 expenses in 2026 without a receipt"))
         self.assertEqual(tn("n_ausgaben_ohne_beleg", 0, 1, "2026"), "1 Ausgabe 2026 ohne Beleg")
-        self.assertIn("tn('n_suchergebnisse', UMS.hits, F0(UMS.hits)) : tn('n_umsaetze_f', UMS.hits, F0(UMS.hits))", js); self.assertIn("tn('kz_sicher', n,", js); self.assertIn("tn('n_ausgaben_ohne_beleg', ob.hits, yr)", js)
+        self.assertIn("tn('n_suchergebnisse', UMS.hits, F0(UMS.hits)) : tn('n_umsaetze_f', UMS.hits, F0(UMS.hits))", js); self.assertIn("tn('kz_sicher', n,", js); self.assertIn("tn('n_ausgaben_ohne_beleg', ob[i].hits, y)", js)
         en = {k: v[1] for k, v in cat.items()}
         self.assertEqual(sorted(k for k, v in en.items() if re.search(r"\b[Tt]ak(e|en|es|ing) over\b|\bhits\b|articipation|[Mm]oves? between accounts", v)), [])
         self.assertEqual((en["uebernehmen"], en["uebernehmen_import"], en["verlauf_aus_mm_h"]), ("Apply", "Import", "Import from MoneyMoney"))

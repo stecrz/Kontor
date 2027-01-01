@@ -81,7 +81,8 @@ below the branch only, never from those above it (the group it is kept in: the G
   beside the transfer, at the bank or at the account), a purchase category whose target it is (building
   work that raises a property's value -- a modernisation, an extension, a conversion -- included), contributions to a
   company of the user's own; plus what a loan paid to the seller directly ("direkt, nicht über dein Konto": booked on the loan
-  and the asset account, no money of the user moved -- it also stands under Darlehen ausgezahlt, so both cancel out).
+  and the asset account, no money of the user moved -- it also stands under Darlehen ausgezahlt, so both cancel out). What a
+  partner paid straight (booked on his capital account) is paid for it, too, but no loan of it.
 - Kaufnebenkosten: categories named as purchase costs (notary, land transfer tax …, or anything below "… › Kauf" naming a
   cost: "Kauf › Notar") below its branch or into its account -- a refund there too.
 - Darlehen ausgezahlt: drawdowns of its loans (only shown if any). Verkauf und Entnahmen: money back out of its account -- the

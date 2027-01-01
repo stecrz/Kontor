@@ -1393,7 +1393,7 @@ const WIPE_KEEP = {
   INVS: ['run', 'left'],          // (saves on their way, counted: no content)
   PLO: ['ro'],
   S: ['csrf', 'bye', 'tab', 'sub', 'area', 'steuerEnt', 'mode', 'plan', 'real', 'realB', 'all', 'alleB', 'proposal', 'cfEbene', 'planEbene', 'cfZeit', 'cfVon', 'cfBis', 'cfPieArt', 'cfHeatMode',
-    'steuerJahr', 'vonJahr', 'logMin', 'bchBtn', 'bchLen', 'bchLink', 'bchModus', 'bchPlan', 'bchRange', 'bchYr', 'lcLen', 'lcModus', 'lcOrder', 'lcPos', 'lcPosModes', 'lcRange', 'lcSel', 'lcYr',
+    'steuerJahr', 'steuerVor', 'vonJahr', 'logMin', 'bchBtn', 'bchLen', 'bchLink', 'bchModus', 'bchPlan', 'bchRange', 'bchYr', 'lcLen', 'lcModus', 'lcOrder', 'lcPos', 'lcPosModes', 'lcRange', 'lcSel', 'lcYr',
     'bilW', 'blocks', 'posOpen', 'depOpen', 'mrgOpen'],
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'fr', 'iv'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run'], WALK: ['on']};
@@ -2419,9 +2419,12 @@ function safText(x) {
   if (x.kind === 'backup') return t(x.why === 'nowhere' ? 'saf_tm_aus' : 'saf_tm_ohne') + (x.last ? t('saf_sicherung_zuletzt', FD(x.last)) : '');
   return t('saf_filevault');
 }
+// the year before the running month's (YYYY-MM) while its tax return is being made: until 31 July, the day it is due without an advisor
+// (§ 149 Abs. 2 AO) -- '' after it
+const yearInWork = cur => +String(cur).slice(5, 7) <= 7 ? String(+String(cur).slice(0, 4) - 1) : '';
 async function openItems(D) {
-  const m = D.months, cur = m[m.length - 1], yr = cur.slice(0, 4);
-  const [ob, rem, dl] = await Promise.all([api(`/api/transactions?year=${yr}&without_receipt=1&direction=out&limit=1&entity=${encodeURIComponent(S.area)}`).catch(() => ({})),
+  const m = D.months, cur = m[m.length - 1], years = [yearInWork(cur), cur.slice(0, 4)].filter(Boolean);
+  const [ob, rem, dl] = await Promise.all([Promise.all(years.map(y => api(`/api/transactions?year=${y}&without_receipt=1&max=0&limit=1&entity=${encodeURIComponent(S.area)}`).catch(() => ({})))),
     api('/api/reminders').catch(() => ({})), api('/api/deadlines').catch(() => ({items: []}))]);
   const open = ((S.DATA.categories || {}).total || {}).without || 0;           // as in the sidebar: the areas and the period chosen under Kategorisieren
   const lastRun = S.STATUS.last_run, items = [];
@@ -2463,7 +2466,7 @@ async function openItems(D) {
   if (late.length) items.push(['warn', tn('dl_ov_spaet', late.length, late[0].title, FD(late[0].date)), '#deadlines', '']);
   const mix = (S.DATA.categories || {}).mixed || [];         // categories with payments far larger than the rest (a purchase beside the rent?)
   if (mix.length) items.push(['warn', mix.length === 1 ? tn('ov_gemischt_1', mix[0].ids.length, CP(mix[0].path)) : t('ov_gemischt_n', mix.length), '#accounts/positions', '']);
-  if (ob.hits) items.push(['neutral', tn('n_ausgaben_ohne_beleg', ob.hits, yr), '#transactions?no_receipt=1', 'receipts']);
+  years.forEach((y, i) => { if (ob[i].hits) items.push(['neutral', tn('n_ausgaben_ohne_beleg', ob[i].hits, y), `#transactions?no_receipt=1&direction=out&year=${y}&entity=${encodeURIComponent(S.area)}`, 'receipts']); });
   const ue = (D.cashflow.reconciliation || {})[cur]; if (ue && Math.abs(ue.unexplained) > 1) items.push(['warn', t('unerklaerte_vermoegensaenderung_im_lau') + F(ue.unexplained) + t('pruefzeile'), '#cashflow', 'unexplained']);
   for (const w of (D.warnings || []).slice(0, 3)) items.push(['warn', w, w === D.plan_error ? '#planning' : notePage(w), '']);          // (the planning's own note leads to the planning, every other one to where it is put right)
   if (S.STATUS.update && S.STATUS.update.newer) items.push(upFinds(S.STATUS.update).length ? ['warn', t('upd_braucht_freigabe', S.STATUS.update.available), '#settings/updates', ''] : ['info', t('update') + S.STATUS.update.available + t('verfuegbar'), '#settings/updates', '']);
@@ -7876,7 +7879,7 @@ function steuerAusGmbh(box, r, focus) {
       + C.rows.map(x => `<tr><td>${who(x)}</td>${ausCell(x.gross)}${held(x.tax, x.surcharge)}<td class="num"><b>${F(x.net)}</b></td></tr>`).join('')
       + (C.rows.length > 1 ? `<tr class="total"><td>${t('summe_label')}</td>${ausCell(sum('gross'))}${held(sum('tax'), sum('surcharge'))}${ausCell(sum('net'))}</tr>` : '') + `</tbody></table></div>` : '')
     + ausFunds(r) + (M ? `<div class="note small">${t('aus_g_laufend')}</div>` : '');
-  const y = $('#aus-gy', box); if (y) y.addEventListener('click', ev => { ev.preventDefault(); S.steuerJahr = String(C.later); route(); });
+  const y = $('#aus-gy', box); if (y) y.addEventListener('click', ev => { ev.preventDefault(); taxYear(C.later); route(); });
   const {amount} = ausSave(box, r), put = (k, st, v) => { const all = st.profit = Object.assign({}, st.profit), a = all[r.entity] = Object.assign({}, all[r.entity]), y = a[String(r.year)] = Object.assign({}, a[String(r.year)]);
     if (v == null) delete y[k]; else y[k] = v; };
   amount($('#aus-gp', box), '#aus-ge', (st, v) => put('profit', st, $('#aus-gp', box).value.trim() ? v : null));
@@ -7966,7 +7969,7 @@ async function steuerAus(box, focus) {
   $$('.aus-tx', box).forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); openDrawer(+a.dataset.id); }));
   $$('.aus-p', box).forEach(s => s.addEventListener('change', () => { s.disabled = true;
     save('#aus-pe', st => { const m = st.partner_of = Object.assign({}, st.partner_of); if (s.value) m[s.dataset.id] = s.value; else delete m[s.dataset.id]; }, `.aus-p[data-id="${s.dataset.id}"]`).finally(() => { s.disabled = false; }); }));
-  const y = $('.aus-y', box); if (y) y.addEventListener('click', ev => { ev.preventDefault(); S.steuerJahr = String(r.year - 1); route(); });
+  const y = $('.aus-y', box); if (y) y.addEventListener('click', ev => { ev.preventDefault(); taxYear(r.year - 1); route(); });
   refocus();
 }
 // Konten & Regeln → Steuer: each area's VAT return (none, monthly, quarterly; Soll or Ist; permanent extension) and the VAT of the
@@ -8017,12 +8020,21 @@ function shareText(p) {
   return p.steps.map((x, i) => { const n = (+x.percent).toLocaleString(LOCALE, {maximumFractionDigits: 2}), since = !x.from.endsWith('-01-01') && (!i || dayAfter(p.steps[i - 1].until) !== x.from), ends = !x.until.endsWith('-12-31');
     return since && ends ? t('anteil_von_bis', n, FD(x.from), FD(x.until)) : ends ? t('anteil_bis', n, FD(x.until)) : t('anteil_ab', n, FD(x.from)); }).join(', ');
 }
+// The year Steuer opens with until you choose one (S.steuerVor: none chosen yet): the newest -- while last year's return is being made
+// (yearInWork) that one; the VAT returns only in January, when those of December and of the last quarter are due -- with the permanent
+// extension a month later, in February too
+function taxYearFirst(years) {
+  const cur = ((B() || {}).months || []).slice(-1)[0] || '', ext = (((S.CFG || {}).tax || {}).vat || {})[S.steuerEnt];
+  const last = S.sub === 'vat' && cur.slice(5) > (ext && ext.extension ? '02' : '01') ? '' : yearInWork(cur);
+  return String(years.find(y => String(y) === last) || years[years.length - 1]);
+}
+const taxYear = y => { S.steuerJahr = String(y); S.steuerVor = false; };
 function vSteuer() {
   const tabs = buTabs();          // (also with nothing to show here: the accountant's files need no MoneyMoney)
   if (!S.DATA || !S.DATA.tax) return tabs + noData;
   const T = S.DATA.tax, years = T.years, ents = T.entities;
   if (!years.length || !ents.length) return tabs + `<div class="note">${t('keine_steuerdaten_keine_kategorisierte')}</div>`;
-  if (!S.steuerJahr) S.steuerJahr = String(years[years.length - 1]);
+  if (!S.steuerJahr || S.steuerVor) { S.steuerJahr = taxYearFirst(years); S.steuerVor = true; }
   if (!S.steuerEnt || !ents.some(e => e.uuid === S.steuerEnt)) S.steuerEnt = (ents.find(e => e.uuid === S.area) || ents[0]).uuid;
   const ent = ents.find(e => e.uuid === S.steuerEnt) || ents[0];
   // an area in the menu: its name, its legal form as you set it (a company without one: so named), the share in a company
@@ -15089,7 +15101,7 @@ async function route() {
   if (S.tab === 'properties' && S.sub && qs) { const want = new URLSearchParams(qs).get('tab'); if (want) { IM.tab = want === 'sollist' ? 'account' : want; if (IM.tab === 'account') IM.view = want === 'sollist' ? 'compare' : 'account'; } history.replaceState(null, '', '#properties/' + S.sub); }
   // (a hint of the overview: the VAT return of its area and period)
   if (S.tab === 'tax' && S.sub === 'vat' && qs) { const q = new URLSearchParams(qs), k = q.get('period') || '';
-    if (vatAreas().includes(q.get('area'))) { entPick(q.get('area')); if (/^\d{4}-(Q[1-4]|\d\d)$/.test(k) && (((S.DATA || {}).tax || {}).years || []).some(y => String(y) === k.slice(0, 4))) { S.steuerJahr = k.slice(0, 4); S.vatPeriod = k; } }
+    if (vatAreas().includes(q.get('area'))) { entPick(q.get('area')); if (/^\d{4}-(Q[1-4]|\d\d)$/.test(k) && (((S.DATA || {}).tax || {}).years || []).some(y => String(y) === k.slice(0, 4))) { taxYear(k.slice(0, 4)); S.vatPeriod = k; } }
     history.replaceState(null, '', '#tax/vat'); }
   // (a date of Fristen & Termine: the tax or the planning of its area)
   if ((S.tab === 'tax' || S.tab === 'planning') && !S.sub && qs) { const a = new URLSearchParams(qs).get('area') || '';
@@ -15112,7 +15124,7 @@ async function route() {
     for (const k of Object.keys(S.uf)) delete S.uf[k];
     Object.assign(S.uf, copyOf(back.uf)); UV.back = back.ums || null;
   }
-  if (toTx) { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; S.uf.mit_beleg = !S.uf.ohne_beleg && p.get('with_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); history.replaceState(navState(), '', '#transactions'); }
+  if (toTx) { const p = new URLSearchParams(qs); S.uf.uncategorized_flag = p.get('uncategorized') === '1'; S.uf.ohne_beleg = p.get('no_receipt') === '1'; S.uf.mit_beleg = !S.uf.ohne_beleg && p.get('with_receipt') === '1'; if (/^\d{4}$/.test(p.get('year') || '')) { [S.uf.date_from, S.uf.date_to] = kzYear(p.get('year')); S.uf.year = ''; } if (p.get('entity')) S.uf.entity = p.get('entity'); [S.uf.min, S.uf.max] = ['', p.get('direction') === 'out' ? '0' : '']; history.replaceState(navState(), '', '#transactions'); }
   NAV.at = location.hash; navShow();
   $$('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + ({log: 'settings', deadlines: 'overview', ...PART_OF}[S.tab] || S.tab)));          // (not in the menu: where they are reached from)
   { const ns = $('#nav-setup'); if (ns) ns.classList.toggle('hidden', demoOn() || (!setupOpen() && S.tab !== 'setup' && !setupUnseen().length)); }
@@ -15668,7 +15680,7 @@ function bind(main) {
   if (S.tab === 'settings' && S.sub === 'warehouse') dwhBind(main);
 
   // Steuer
-  const sj = $('#st-jahr', main); if (sj) sj.addEventListener('change', e => { S.steuerJahr = e.target.value; route(); });
+  const sj = $('#st-jahr', main); if (sj) sj.addEventListener('change', e => { taxYear(e.target.value); route(); });
   const se = $('#st-ent', main); if (se) se.addEventListener('change', e => { entPick(e.target.value); route(); });
   // the turn of the year: your year for a payment (or "auch künftig": for its series at that turn) -- saved at once, the figures follow
   const turnFe = $('#findings-turn', main);
@@ -17675,7 +17687,7 @@ async function asOpen(ev) {
   if (ev.view === 'months' || ev.view === 'years') S.mode = ev.view;
   if (ev.plan === true || ev.plan === false) S.plan = ev.plan;
   if (/^\d{4}$/.test(ev.year || '')) {             // the year asked for: the tax page's year, the period of the cash flow's charts
-    if (ev.route === '#tax') { S.steuerJahr = ev.year; if (ev.area) entPick(ev.area); }
+    if (ev.route === '#tax') { taxYear(ev.year); if (ev.area) entPick(ev.area); }
     if (ev.route === '#cashflow') { S.cfZeit = ev.year; S.cfBrZoom = S.cfWbZoom = null; }
   }
   if ([0, 1, 2, 3].includes(ev.detail) && (ev.route === '#cashflow' || ev.route === '#planning')) { S[ev.route === '#planning' ? 'planEbene' : 'cfEbene'] = ev.detail; S.cfTog = {}; }

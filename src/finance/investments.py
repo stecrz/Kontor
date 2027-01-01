@@ -10,7 +10,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple, Union
 
 import partners
 from model import Ledger, norm_cat, part
-from report import ASSET_LIKE, below, marks_fit, property_marks, purchase_kind
+from report import ASSET_LIKE, below, marks_fit, property_marks, purchase_kind, shareholder_ids
 from tax import object_name
 
 # the payments of an investment, each a line of its account (money out below zero, as in the cash flow) -- as a depot's: what
@@ -196,14 +196,15 @@ def at_month(ds: dict, inv: dict, invs: Iterable[dict], months: Iterable[str]) -
 
 def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[str]], loans: Iterable[str], branches: List[str],
             before: Optional[Callable[[str], Optional[float]]] = None, others: Iterable[str] = (),
-            taxes: Optional[Dict[str, float]] = None, sold: Optional[str] = None, elsewhere: Iterable[str] = ()) -> dict:
+            taxes: Optional[Dict[str, float]] = None, sold: Optional[str] = None, elsewhere: Iterable[str] = (), capital: Iterable[str] = ()) -> dict:
     """One investment's account from its area's dataset: the lines with their parts and years, what was paid for it without
     money of yours (a loan paid out to the seller), its worth, debt and equity now and at each year's end, and the result.
     `asset`: the account that holds its worth, or several (a share in a partnership and its capital account: worth together,
     whatever went into either is paid in); none: its worth is not known. `before`: what it was worth before a month began
     (None: not known). `others`, `elsewhere`: the branches and the accounts of the other investments (flows). `taxes`: year -> what its taxable
     result changed the tax by (a loss saves tax: above zero), worked out with the rate of its calculation (tax_effects) --
-    none: no account after tax. `sold`: the month it was sold in -- what is repaid from then on pays its loans off ("payoff",
+    none: no account after tax. `capital`: the partners' accounts of its area -- what a partner brought in or was paid out there
+    straight is no loan of it (unless you named the account as one). `sold`: the month it was sold in -- what is repaid from then on pays its loans off ("payoff",
     by year; in the line of the repayments with the rest)."""
     assets = [asset] if isinstance(asset, str) else [u for u in asset or [] if u]
     assets = list(dict.fromkeys(u for u in assets if u))
@@ -217,12 +218,13 @@ def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[st
     direct: List[tuple] = []
     # (into an account nobody chose for it: its own where the category beside it lies below one of its branches, as in flows)
     its = lambda u, m: u in held or bool(m.get("category")) and roles.get(u) in ASSET_LIKE and u not in elsewhere and names_it(m["category"], branches, others)
+    equity = set(capital) - loans
     for m in cf.get("noncash") or []:
         if its(m.get("to"), m) and roles.get(m.get("from")) == "liabilities":
-            direct.append((m["from"], m["month"], (("purchase_costs" if m.get("costs") else "price", -m["amount"]), ("drawdown", m["amount"]))))
+            direct.append((m["from"], m["month"], (("purchase_costs" if m.get("costs") else "price", -m["amount"]), ("drawdown", m["amount"]))[:1 if m["from"] in equity else 2]))
         elif its(m.get("from"), m) and roles.get(m.get("to")) == "liabilities":
-            direct.append((m["to"], m["month"], (("proceeds", m["amount"]), ("repayment", -m["amount"]))))
-    loans |= {d[0] for d in direct}
+            direct.append((m["to"], m["month"], (("proceeds", m["amount"]), ("repayment", -m["amount"]))[:1 if m["to"] in equity else 2]))
+    loans |= {d[0] for d in direct} - equity
     loans -= held                                       # (an account is either what it is worth or what it owes)
     parts, loose = flows(ds, held, loans, branches, others, elsewhere)
     said = cf.get("said") or {}
@@ -234,7 +236,7 @@ def account(ds: dict, roles: Dict[str, str], asset: Union[None, str, Iterable[st
             month = parts[line].setdefault(name, {})
             month[mk] = round(month.get(mk, 0.0) + a, 2)
             marked.add((line, name))
-        by_loan = round(by_loan + (pair[1][1] if pair[1][0] == "drawdown" else 0.0), 2)
+        by_loan = round(by_loan + sum(a for line, a in pair if line == "drawdown"), 2)
     lines = {}
     net: Dict[str, float] = {}
     for key in CASH:
@@ -478,6 +480,7 @@ def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: Lis
             claims.setdefault(bid, []).append((c, key, name))
             out.append(c)
         return out
+    capital = shareholder_ids(ledger, roles)
     plans: List[tuple] = []                             # (area, order, key, assets, loans, categories, what else it shows)
     taxed: Dict[object, Optional[Dict[str, float]]] = {}      # a property's key -> its tax effect by year
     sold: Dict[object, Optional[str]] = {}                    # ... -> the month it was sold in (its register: sold_in)
@@ -528,7 +531,7 @@ def build(ledger: Ledger, config: dict, datasets: Dict[str, dict], bereiche: Lis
         if "error" in ds:
             ds = {}                                     # (its area could not be read: listed all the same, nothing known)
         others = [c for c, k, _ in claims.get(bid, []) if k != key and _under(c, [o.casefold() for o in own])]
-        acc = account(ds, roles, assets, loans, own, before(ds, assets), others, taxed.get(key), sold.get(key), {u for u, (k, _) in taken.items() if k != key})
+        acc = account(ds, roles, assets, loans, own, before(ds, assets), others, taxed.get(key), sold.get(key), {u for u, (k, _) in taken.items() if k != key}, capital)
         if shown.get("auto") and not acc["value"] and not acc["first"]:
             continue                                    # nothing in it and nothing ever paid: no investment (yet)
         found.append((rank.get(bid, len(rank)), at, dict(acc, **shown)))
