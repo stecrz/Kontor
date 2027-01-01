@@ -1,5 +1,11 @@
 # Änderungen
 
+## 3.19.7 (2027-01-01 17:22)
+- Cashflow, Planung: Jahresspalten in jeder Zeile farblich abgesetzt, auch bei Überschuss, Investitionen, Finanzierung
+- Cashflow, Planung: Haupt- und Unterzeilen in Monaten und Jahren gleich abgestuft
+- Cashflow, Bilanz, Planung: am Monatsanfang steht „Jan 27“ statt „31.12.26“ über dem neuen Monat
+- Cashflow, Planung: keine Jahressumme, solange das Jahr nur einen Monat hat
+
 ## 3.19.6 (2027-01-01 17:11)
 - Immobilien: Steht derselbe Betrag kurz nacheinander zweimal im Kaufpreis – etwa eine Anzahlung, die nur umgebucht wurde –, fragt Kontor unter „Abschreibung“ nach (doppelt?); ein Klick zählt ihn einmal oder beide Male
 - Immobilien: Was in das Konto der Immobilie kam, ohne als gezahlt zu zählen, steht jetzt unter „Ergebnis“

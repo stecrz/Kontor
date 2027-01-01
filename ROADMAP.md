@@ -1599,6 +1599,9 @@ anhängen – nie löschen.
   aus MoneyMoney), ohne Plan“; der Tooltip des laufenden Jahres nennt den Tag ebenfalls. Selbst entschieden: der Tag ist der letzte
   Abruf der Banken in MoneyMoney, den Kontor gelesen hat (ohne Bankkonten: der Abgleich), nie später als der Tag der Zahlen –
   so viel enthalten sie wirklich, nicht bloß „heute“. Der Monat ergibt sich aus der Stellung der Spalte. (umgesetzt in 3.18.190)
+  Liegt der letzte Abruf noch im Vormonat (am 1.1. stand „31.12.26“ hinter „Σ 2026“ über dem Januar – vom Nutzer als Fehler gemeldet),
+  steht im Kopf der Monat („Jan 27“), der Tag nur im Tooltip. Selbst entschieden: Ein Jahr aus nur einem Monat (Januar) hat keine
+  Summenspalte – „Σ 2027 · 1 Mon.“ wiederholte nur ihn, wie in der Bilanz. (umgesetzt in 3.19.7)
 - **Depotkäufe: eine Spar-Kategorie für mehrere Depots** (Nutzer, 2026-12-17 – „muss ich überhaupt kategorisieren? … muss ich
   ein Zielkonto angeben? … Soll ich eine Kategorie pro Konto anlegen?“; Anlass: eine Antwort des Assistenten, die ein Zielkonto für
   die ganze Kategorie empfahl, obwohl darin auch eine Rentenversicherung lief): Kauf und Verkauf zwischen Verrechnungskonto und
@@ -2590,6 +2593,13 @@ anhängen – nie löschen.
   falsch (Erstattung oder Verkauf auf das Zwischenkonto; Vorsteuer und gespeicherte Wahl hängen an der Buchung; ein Anzahlungskonto für
   zwei Immobilien; ein Darlehen nur zum Teil für die Immobilie; Ausschüttungen; zwei gleiche Raten). Immer richtig ist der Weg der Hilfe
   („Anzahlung über ein eigenes Konto“).
+- **Cashflow, Planung: Jahresspalten in jeder Zeile abgesetzt** (Nutzer, 2027-01-01 – „nur die ausgeklappten Zeilen werden farblich
+  hinterlegt … und nicht die Überschriftszeilen … gestalte das nochmal sauber neu“): Die Hauptzeilen hatten einen eigenen Grund und
+  überdeckten damit den der Jahresspalte; eine Jahressumme sah dort aus wie ein Monat. Jetzt zwei Abstufungen, die sich addieren: der Rang der
+  Zeile (Teile, Hauptzeilen, Ergebnisse – in Monaten wie Jahren, hell wie dunkel in dieselbe Richtung) und darüber die Spalte. Selbst
+  entschieden: Die Jahresspalte ist nicht mehr fetter als die Monate (aufgeklappte Teile standen fetter da als ihre Summe);
+  Kategorien und Free Cashflow sind in jeder Spalte grau, auch im laufenden Monat und im Plan. So kräftig, wie grüne und rote Beträge
+  lesbar bleiben. (umgesetzt in 3.19.7)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,

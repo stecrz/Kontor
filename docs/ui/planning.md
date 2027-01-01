@@ -79,7 +79,7 @@ them.
 ## planning.table — Tabelle (Plan)
 The cash flow table of the area (same rows and levels as on the page Cashflow: Überschuss with Einnahmen and Ausgaben and their
 positions, Investitionen, Finanzierung, Unklar, Veränderung Zahlungsmittel, Umschichtungen, Wertänderungen, Veränderung Nettovermögen;
-opened at the level "Positionen", "Details" shows the categories). Columns: the actual months (the running month faded, headed by the day its figures stand at, "17.12.26"), then the running
+opened at the level "Positionen", "Details" shows the categories). Columns: the actual months (the running month faded, headed as in cashflow.table), then the running
 month as planned ("Dez 26", planning.table.running) and the plan months with a tinted background (headings hatched), year columns "Σ 2026" (the running year "Ist + Plan",
 its running month as planned). No + signs.
 

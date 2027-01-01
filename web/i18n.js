@@ -672,6 +672,7 @@ const I18N = {
 "ist_plan":["Ist + Plan", "Actual + plan"],
 "ist":["Ist", "Actual"],
 "ist_bis":["Ist bis {0} (Stand der Daten aus MoneyMoney), ohne Plan", "Actual up to {0} (as of the data from MoneyMoney), no plan"],
+"ist_noch":["Ist, ohne Plan – die Daten aus MoneyMoney sind noch vom {0}", "Actual, no plan – the data from MoneyMoney is still from {0}"],
 "ist_bis_plan":["Ist bis {0} (Stand der Daten aus MoneyMoney), danach Plan", "Actual up to {0} (as of the data from MoneyMoney), plan after"],
 "plan_lauf":["Plan für {0}: gebucht und was noch kommt", "Plan for {0}: booked and what is still to come"],
 "noch_keine_daten":["Noch keine Daten", "No data yet"],

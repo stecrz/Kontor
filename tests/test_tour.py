@@ -717,7 +717,7 @@ class CheckerTest(unittest.TestCase):
 
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
-SCHEME_TOKENS = ["bg", "fg", "muted", "faint", "line", "line-2", "head", "sub", "plan", "cur", "year", "group", "accent", "check",
+SCHEME_TOKENS = ["bg", "fg", "muted", "faint", "line", "line-2", "head", "sub", "plan", "cur", "group", "accent", "check",
                  "accent-soft", "accent-fg", "accent-ink", "side", "side-fg",
                  # the schemes' own look: the gradient's second colour, the light behind the page, the lit edge, shadow, corners,
                  # the sidebar as seen over the ground (for the gradient of the chosen page) -- no typeface: the system's in every scheme
@@ -884,6 +884,29 @@ class ColourSchemes(unittest.TestCase):
                 q = _ratio(t[a], t[b])
                 if q < 4.5:
                     problems.append("%s %s Seitenleiste: %s auf %s %.2f" % (name, mode, a, b, q))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_readable_in_the_cash_flow(self):
+        """Money in and out, and the grey figures, on every ground of the cash flow's table (app.css, --g-*: a row's rank and, over
+        it, the year's or the plan's column), in neutral and every scheme: 4.5:1 in the months of every row, hardly less in the
+        years', whose main rows and results stand in bold. (This takes the place of the schemes' former token for the year's
+        ground, which the main rows covered.)"""
+        css = open(os.path.join(ROOT, "web", "app.css"), encoding="utf-8").read()
+        of = lambda sel: {k: float(v) / 100 for k, v in re.findall(r"--g-([a-z-]+):([\d.]+)%", re.search(r"^[^\n]*?%s \{([^}]*--g-main[^}]*)\}" % re.escape(sel), css, re.M).group(1))}
+        light, dark = of(".cf-tbl"), of(':root[data-theme="dark"] .cf-tbl')
+        self.assertEqual(sorted(light), ["main", "plan", "plan-year", "total", "year"]); self.assertEqual(sorted(dark), sorted(light))
+        problems = []
+        for mode, g in (("light", light), ("dark", dark)):
+            self.assertTrue(0 < g["main"] < g["total"] and 0 < g["plan"] < g["year"] < g["plan-year"], (mode, g))
+            n = self.base[mode]
+            for name, t in [("neutral", n)] + [(k, v[mode]) for k, v in self.schemes.items()]:
+                for rank, a in (("Teile", 0), ("Hauptzeilen", g["main"]), ("Ergebnisse", g["total"])):
+                    for col in ("", "plan", "year", "plan-year"):
+                        ground = _mix(t["fg"], _mix(t["fg"], t["head"], a), g[col] if col else 0)
+                        least = 4.5 if not col else 4.3 if col == "plan" else 3.75 if rank == "Ergebnisse" else 4.15
+                        for what, c in (("plus", n["pos"]), ("minus", n["neg"]), ("grau", t["muted"])):
+                            if _ratio(c, ground) < least:
+                                problems.append("%s %s: %s in %s %s %.2f" % (name, mode, what, rank, col, _ratio(c, ground)))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_positions_apart(self):

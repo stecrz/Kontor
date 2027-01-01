@@ -33,6 +33,9 @@ der Grund und die dunkle die Schrift, dunkel umgekehrt (`ROADMAP.md`, „Farbsch
   Kategorieanteils `--cat1-3`; dazu, wo es passt, die Linie des Nettovermögens `--c-nw`) – Neutral behält seine bisherigen. Nie Plus/Minus (`--pos`, `--neg`, `--c-ein`, `--c-aus`) oder Warnungen: grün/rot heißt in jedem Schema dasselbe.
   Positionsfarben untereinander und zum Grund nicht schlechter unterscheidbar als in Neutral (normales Sehen; Rot-Grün-Schwäche ist
   kein Kriterium): `test_positions_apart`.
+- Tabelle von Cashflow und Planung: zwei Abstufungen, die sich addieren – der Rang der Zeile (`--row`: Teile, Hauptzeilen, Ergebnisse)
+  und darüber die Spalte (Jahr, in der Planung auch Plan), je ein fester Anteil der Schriftfarbe. Nie einer Zeile einen eigenen `background` geben:
+  er überdeckt den der Spalte, und die Jahressumme sieht aus wie ein Monat (`YEAR_GROUND` in `tests/test_clickpaths.py`).
 - Auftritt (Regeln am Ende von `web/app.css`, nur mit Schema): Licht aus zwei Ecken (`--glow-1/2`, fest hinter allem, `body::before`),
   Seitenleiste und Kopfzeile als Glas, Karten der Übersicht und Grafiken als Glas (`--glass`; nie Tabellen – ihre stehenbleibenden
   Zellen müssen deckend sein), beleuchtete Oberkante (`--edge`, `--edge-line`), Schatten im Ton (`--shadow`), Verlauf der

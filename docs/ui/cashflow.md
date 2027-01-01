@@ -14,15 +14,16 @@ in it in some column. Coloured squares before a name: its colour in the charts (
 Finanzierung, green Einnahmen, red Ausgaben, beige Umschichtungen, grey-blue Wertänderungen).
 
 Columns: one per month ("Okt 26" = the flows of October 2026); after each December and after the last column a year column "Σ 2026"
-= the sum of all months of that year in the table (" · 10 Mon." when fewer than 12) – for the running year this includes the running
-month (booked so far; with "Plan" on as planned: booked and still to come) and, with "Plan" on, its plan months: then it is "Ist + Plan" (its tooltip, faded), not a pure actual figure;
-with "Plan" off it holds the actual months up to today. The running month is faded (not finished; its heading underlined) and headed by the day its figures stand at ("17.12.26": the
-flows from the 1st up to that day – the newest bank fetch in MoneyMoney as last read; tooltip "Ist bis 17.12.26 …"; the running
-year's tooltip names the day too); plan
-months and pure plan years (switch "Plan") faded and hatched, holding the planned values of the page Planung – the first of them the
-running month once more, as planned (planning.table.running). The month view starts
-at the year shown in "‹ ab 2025 ›" (default: the year before the running one); "Jahre": one column per year (sum of its months, the
-same rules). The heading of the last month of the charts' period is coloured.
+= the sum of that year's months in the table (" · 10 Mon." when fewer than 12; none for a year of one month). The running year includes the
+running month (booked so far; with "Plan" on as planned: booked and still to come) and, with "Plan" on, its plan months: then "Ist + Plan"
+(tooltip, faded), no pure actual figure. The running month is faded (not finished; heading underlined) and headed by the day its figures
+stand at ("17.12.26": the flows from the 1st to that day – the newest bank fetch in MoneyMoney as last read); nothing read in it yet, e.g.
+on the 1st: by its name ("Jan 27"), the day in the tooltip. Plan months and pure plan years faded and hatched, holding the values of the page
+Planung – first the running month once more, as planned (planning.table.running). The month view starts at the year in "‹ ab 2025 ›"
+(default: the year before the running one); "Jahre": one column per year. The heading of the last month of the charts' period is coloured.
+
+Grounds: a row's rank – parts plain, main rows a shade stronger, results strongest – and over it, in every row, the year columns.
+Categories, Free Cashflow and balances are grey in every column.
 
 Figures: euros with cents (cents small), flows with sign (+ in, − out, green/red, 0 grey), balances (Anfang/Ende rows) without sign.
 A section's row is the sum of the rows under it. The four symbols in the top left cell (levels): Hauptebenen (only the main rows;

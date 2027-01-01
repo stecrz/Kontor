@@ -2323,8 +2323,9 @@ function cols(D, stocks) {
   const ycol = y => ({key: y, label: (S.mode === 'years' ? y : 'Σ ' + y) + (years[y].n < 12 ? ' · ' + years[y].n + t('mon') : ''), months: years[y].months, plan: years[y].plan && !years[y].ist, mixed: years[y].plan && years[y].ist, part: years[y].now, cur: false, year: true});
   if (S.mode === 'years') return Object.keys(years).sort().map(ycol);
   if (stocks) return all.map((c, i) => Object.assign(c, {jan: i > 0 && c.key.endsWith('-01')}));
+  // (a year of one month -- January, until February comes -- has no year column: it would only repeat that month)
   const out = [];
-  all.forEach((c, i) => { out.push(c); if (!all[i + 1] || all[i + 1].key.slice(0, 4) !== c.key.slice(0, 4)) out.push(ycol(c.key.slice(0, 4))); });
+  all.forEach((c, i) => { const y = c.key.slice(0, 4); out.push(c); if ((!all[i + 1] || all[i + 1].key.slice(0, 4) !== y) && years[y].n > 1) out.push(ycol(y)); });
   return out;
 }
 function defl(m) {
@@ -2346,10 +2347,12 @@ function standDay(D) {
   const m = (S.STATUS || {}).moneymoney || {}, ds = [D && D.today, m.as_of, (m.bank_fetch || {}).newest].map(x => String(x || '').slice(0, 10));
   return ds.filter(x => /^\d{4}-\d\d-\d\d$/.test(x)).sort()[0] || null;
 }
-// a column's head: the running month shows its day ("17.12.26": actual up to then, no plan), a year holding it says so in its tooltip
+// a column's head: the running month shows its day ("17.12.26": actual up to then, no plan), a year holding it says so in its tooltip.
+// Nothing read yet since the month began (1 January, the banks last fetched on 31 December): that day is not one of this month --
+// "31.12.26" over January read as December once more --, so the month's name stands there, the day in the tooltip; a year alike
 function thCell(c, day) {
-  const now = day && !c.plan && c.part, label = now && !c.year ? `<span class="th-day">${FDS(day)}</span>` : c.label;
-  const tip = now ? t(c.mixed ? 'ist_bis_plan' : 'ist_bis', FDS(day)) : c.run ? t('plan_lauf', c.label) : c.plan ? t('plan') : c.mixed ? t('ist_plan') : t('ist');
+  const now = day && !c.plan && c.part, old = now && day < c.key, label = now && !old && !c.year ? `<span class="th-day">${FDS(day)}</span>` : c.label;
+  const tip = now ? t(c.mixed ? 'ist_bis_plan' : old ? 'ist_noch' : 'ist_bis', FDS(day)) : c.run ? t('plan_lauf', c.label) : c.plan ? t('plan') : c.mixed ? t('ist_plan') : t('ist');
   return `<th data-key="${c.key}" class="${c.year && S.mode !== 'years' ? 'year' : ''}${c.jan ? ' ystart' : ''}${c.plan ? ' plan' : ''}"${isCurCol(c) ? ' data-cur="1"' : ''}${c.run ? ' data-ex="planning.table.running"' : ''} title="${esc(tip)}">${label}</th>`;
 }
 const thead = (first, C) => { const day = standDay(B()); return `<thead><tr><th>${first}</th>${C.map(c => thCell(c, day)).join('')}</tr></thead>`; };
@@ -5440,7 +5443,7 @@ function ploData(D) {
   if (act.length < 2) act.splice(0, act.length, ...D.months.slice(-2));          // (a month before today: where its line begins)
   const months = [...act, ...pm], ist = act.length, sums = (D.cashflow || {}).sums || {}, nw = D.balance.net_worth || {}, now = D.actual_until, run = D.plan_running;
   const vals = (a, p) => months.map((m, i) => { const v = i < ist - 1 || !run && i < ist ? a(m) : (p || {})[i === ist - 1 ? run : m]; return v == null ? null : v * defl(m); });
-  const day = standDay(D) || '', last = new Date(+now.slice(0, 4), +now.slice(5), 0).getDate(), part = day.slice(0, 7) === now ? +day.slice(8) / last : 1;          // (how far the month is; never on its end: that is the plan's)
+  const day = standDay(D) || '', last = new Date(+now.slice(0, 4), +now.slice(5), 0).getDate(), part = day.slice(0, 7) === now ? +day.slice(8) / last : day && day < now ? 0 : 1;          // (how far the month is -- nothing read in it yet: at its beginning; never on its end: that is the plan's)
   const d = {months, ist, nw: vals(m => nw[m], pr.net_worth), cash: vals(m => (sums[m] || {}).bank, pr.cash), events: (D.plan_events || []).map(e => ({e, on: e.months.map(m => months.indexOf(m.slice(0, 7))).filter(i => i >= 0)})).filter(x => x.on.length)};
   d.now = {at: Math.max(0, ist - 2 + Math.min(0.94, Math.max(0.06, part))), nw: nw[now] ?? null, cash: (sums[now] || {}).bank ?? null, day};
   for (let i = ist - 1; i < months.length; i++) if (d.cash[i] != null && (d.low == null || d.cash[i] < d.cash[d.low])) d.low = i;          // (the first of several alike)

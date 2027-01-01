@@ -607,6 +607,26 @@ BK_GROUPS = r"""(() => { const out = [], num = s => +(LANG === 'en' ? s.replace(
     if (c && (c.checked !== (n > 0 && n === xs.length) || c.indeterminate !== (n > 0 && n < xs.length))) out.push(name + ': Häkchen passt nicht (' + n + ' von ' + xs.length + ')');
   }
   return out; })()"""
+# Cashflow, Planung: a year's sum is told from a month in every row -- main rows and results too, not only in their parts (whose ground
+# was the only one that let the year's through): each of its cells a step stronger than the month's of the same row and kind, its
+# figure as heavy as the month's; and a row grey in its months (categories, free cash flow, balances) grey in every column
+YEAR_GROUND = r"""(() => { const tb = document.querySelector('#main table.cf-tbl:not(.cf-names)'); if (!tb || document.querySelector('#main .loading')) return [];
+  const heads = [...tb.querySelectorAll('thead th[data-key]')], out = [], dark = document.documentElement.dataset.theme !== 'light';
+  const lum = e => { const c = getComputedStyle(e).backgroundColor, n = (c.match(/[\d.]+/g) || []).map(Number), k = /^color/.test(c) ? 255 : 1; return n.length === 4 && n[3] < 1 ? null : (n[0] * .299 + n[1] * .587 + n[2] * .114) * k; };
+  const grey = e => { const c = getComputedStyle(e).color, n = (c.match(/[\d.]+/g) || []).map(Number), k = /^color/.test(c) ? 255 : 1; return Math.max(n[0], n[1], n[2]) * k - Math.min(n[0], n[1], n[2]) * k < 60; };
+  const rows = [...tb.tBodies[0].rows].filter(r => r.cells.length > heads.length && r.offsetParent), cols = heads.map((h, i) => h.classList.contains('year') ? i : -1).filter(i => i >= 0).slice(-3);
+  for (const r of rows.slice(0, 80)) {
+    const name = r.cells[0].textContent.trim().slice(0, 30), td = i => r.cells[i + 1], plan = i => td(i).classList.contains('plan');
+    for (const y of cols) {
+      let m = y - 1; while (m >= 0 && (heads[m].classList.contains('year') || plan(m) !== plan(y))) m--;
+      if (m < 0 || td(y).classList.contains('warn') || td(m).classList.contains('warn')) continue;
+      const a = lum(td(y)), b = lum(td(m));
+      if (a == null || b == null || (dark ? a - b : b - a) < 5) out.push(name + ', ' + heads[y].dataset.key + ': Grund ' + a + ' neben ' + b);
+      if (getComputedStyle(td(y)).fontWeight !== getComputedStyle(td(m)).fontWeight) out.push(name + ', ' + heads[y].dataset.key + ': Schrift ' + getComputedStyle(td(y)).fontWeight + ' neben ' + getComputedStyle(td(m)).fontWeight);
+    }
+    if (r.matches('.det, .fcf, .bal')) for (const c of [...r.cells].slice(1, heads.length + 1)) if (!grey(c)) { out.push(name + ': farbig in ' + heads[c.cellIndex - 1].dataset.key); break; }
+  }
+  return out; })()"""
 DAY_HEAD = r"""(() => { const D = typeof B === 'function' ? B() : null, ths = [...document.querySelectorAll('#main .bil-tbl thead th[data-key], #main table.cf-tbl thead th[data-key]')];
   if (!D || !D.actual_until || !ths.length || document.querySelector('#main .loading')) return [];
   const out = [], day = standDay(D), today = String(D.today || '').slice(0, 10);
@@ -614,11 +634,36 @@ DAY_HEAD = r"""(() => { const D = typeof B === 'function' ? B() : null, ths = [.
   for (const th of ths) {
     const k = th.dataset.key, txt = th.textContent.trim();
     if (k === D.actual_until) {
-      if (day ? txt !== FDS(day) || !th.title.startsWith(t('ist_bis', FDS(day))) : txt !== ML(k)) out.push(k + ': „' + txt + '“ · ' + th.title.slice(0, 80));
+      const own = day && day.slice(0, 7) === k;          // nothing read in this month yet: its name, never the day of a month before
+      if (txt !== (own ? FDS(day) : ML(k)) || (day && !th.title.startsWith(t(own ? 'ist_bis' : 'ist_noch', FDS(day))))) out.push(k + ': „' + txt + '“ · ' + th.title.slice(0, 80));
     } else if (/^\d\d[./]\d\d[./]\d\d$/.test(txt)) out.push(k + ' zeigt einen Tag: ' + txt);
     else if (th.classList.contains('plan') && !th.title.startsWith(t('plan'))) out.push(k + ' (Plan): ' + th.title.slice(0, 80));
     else if (day && k === D.actual_until.slice(0, 4) && !th.title.includes(FDS(day))) out.push(k + ' ohne Stand: ' + th.title.slice(0, 80));
   }
+  // a year's sum only where it adds something up: a year of one month has none, every other year has its one, after its last month
+  if (S.mode !== 'years' && document.querySelector('#main table.cf-tbl')) {
+    const ks = ths.map(th => th.dataset.key), ys = [...new Set(ks.map(k => k.slice(0, 4)))];
+    for (const y of ys) {
+      const ms = new Set(ks.filter(k => k.length > 4 && k.startsWith(y)).map(k => k.slice(0, 7))).size, at = ks.indexOf(y), n = ks.filter(k => k === y).length;
+      if (n !== (ms > 1 ? 1 : 0) || (n && !(ks[at - 1] || '').startsWith(y + '-')) || (n && (ks[at + 1] || '').startsWith(y))) out.push('Summe ' + y + ': ' + n + '-mal bei ' + ms + ' Monaten');
+    }
+  }
+  // whatever day the banks were last fetched -- in this month, on the last day of the one before, long ago --, a month's head is never
+  // a day of another month, and the plan's line of today stands between the month before and the end of this one
+  const keep = S.STATUS, now = D.actual_until, back = n => { const x = new Date(Date.UTC(+now.slice(0, 4), +now.slice(5) - 1, 1 - n)); return x.toISOString().slice(0, 10); };
+  try {
+    for (const on of [now + '-01', back(1), back(2), back(40), back(400)]) {
+      S.STATUS = {...keep, moneymoney: {...((keep || {}).moneymoney || {}), as_of: on + ' 09:00', bank_fetch: {newest: on + ' 08:00'}}};
+      for (const stocks of [true, false]) {
+        const box = document.createElement('table'); box.innerHTML = thead('', cols(D, stocks));
+        const th = box.querySelector('th[data-key="' + now + '"]'); if (!th) continue;          // (years only: no month)
+        const want = on.slice(0, 7) === now ? [FDS(on), t('ist_bis', FDS(on))] : [ML(now), t('ist_noch', FDS(on))];
+        if (th.textContent !== want[0] || th.title !== want[1]) out.push(now + ', Abruf ' + on + ': „' + th.textContent + '“ · ' + th.title.slice(0, 80));
+      }
+      const p = ploData(D), last = p && p.ist - 2, at = p && p.now.at - last;
+      if (p && last >= 0 && !(at > 0 && at < 1 && (on < now ? at < 0.1 : true))) out.push('Ausblick, Abruf ' + on + ': heute bei ' + at.toFixed(2) + ' des Monats');
+    }
+  } finally { S.STATUS = keep; }
   const at = ths.findIndex(th => th.dataset.key === D.plan_running);          // the running month as planned: right beside what is booked of it
   if (at >= 0 && (at === 0 || ths[at - 1].dataset.key !== D.actual_until || !ths[at].classList.contains('plan'))) out.push(D.plan_running + ' nicht neben ' + D.actual_until);
   return out; })()"""
@@ -636,7 +681,7 @@ CF_MARKS = r"""(() => { const D = typeof B === 'function' ? B() : null, tb = doc
   if (!D || !tb || !D.cashflow || typeof cols !== 'function' || document.querySelector('#main .loading')) return [];
   const u = D.cashflow.reconciliation || {}, C = cols(), out = [];
   for (const [tog, val] of [['t:bank', 'diff_cash'], ['t:nv', 'unexplained']]) {
-    const tr = tb.querySelector('tr[data-tog="' + tog + '"]'); if (!tr || tr.cells.length !== C.length + 1) continue;
+    const tr = tb.querySelector('tr[data-tog="' + tog + '"]'); if (!tr || tr.cells.length <= C.length) continue;          // (a column of room may stand at the end: snap-pad)
     C.forEach((c, i) => {
       const ms = c.plan || c.mixed ? [] : c.months.filter(m => m <= D.actual_until), whole = ms.length && ms.every(m => u[m]);
       const s = whole ? ms.reduce((a, m) => a + u[m][val], 0) : 0, mark = !!tr.cells[i + 1].querySelector('.off-mark');
@@ -1295,6 +1340,8 @@ class Walk:
             self.problem("Auto-Buchungen, zusammengefasst: %s" % x)
         for x in self.js(DAY_HEAD)[:3]:
             self.problem("Kopf des laufenden Monats: %s" % x)
+        for x in self.js(YEAR_GROUND)[:3]:
+            self.problem("Jahresspalte nicht vom Monat zu unterscheiden: %s" % x)
         for x in self.js(CF_MARKS)[:3]:
             self.problem("✱ am Abgleich mit der Bilanz: %s" % x)
         for x in self.js(KZ_ONE)[:3]:

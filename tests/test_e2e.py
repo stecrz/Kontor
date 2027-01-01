@@ -13989,6 +13989,27 @@ class RunningMonthHeadBrowserTest(unittest.TestCase):
                     year = [h for h in pg.evaluate(heads) if h[0] == "2026"]
                     self.assertEqual(len(year), 1, route); self.assertEqual(year[0][1], "2026", route); self.assertIn("02.11.26", year[0][2], route)
                     pg.click("#modus-seg button[data-m='months']"); pg.wait_for_timeout(300)
+                # nothing read in this month yet (the 1st, the banks last fetched the day before; or long ago): the head is the month, never
+                # a day of another month -- on 1 January a column "31.12.26" stood after "Σ 2026" --, its tooltip and the year's name the day
+                got = pg.evaluate("""() => { const keep = S.STATUS, out = {}, D0 = B(), today = D0.today;
+                  const at = (now, on) => { S.STATUS = {...keep, moneymoney: {as_of: on + ' 09:00', bank_fetch: {newest: on + ' 08:00'}}};
+                    D0.today = now + '-01'; const D = {...D0, actual_until: now, months: ['2026-11', '2026-12', '2027-01', '2027-02'].filter(m => m <= now), plan_months: [], plan_running: null};
+                    const box = document.createElement('table'); box.innerHTML = thead('', cols(D, false));
+                    return [...box.querySelectorAll('th[data-key]')].filter(th => th.dataset.key >= now || th.dataset.key === now.slice(0, 4)).map(th => [th.dataset.key, th.textContent, th.title]); };
+                  try { out.edge = at('2027-01', '2026-12-31'); out.first = at('2027-01', '2027-01-01'); out.feb = at('2027-02', '2027-01-31'); out.old = at('2026-12', '2026-10-15'); out.mid = at('2026-12', '2026-12-01'); }
+                  finally { S.STATUS = keep; D0.today = today; } return out; }""")
+                noch, bis = (lambda d: "Ist, ohne Plan – die Daten aus MoneyMoney sind noch vom %s" % d), (lambda d: pg.evaluate("d => t('ist_bis', d)", d))
+                self.assertEqual(got["edge"], [["2027-01", "Jan 27", noch("31.12.26")]])          # (a year of one month: no sum beside it)
+                self.assertEqual(got["first"], [["2027-01", "01.01.27", bis("01.01.27")]])
+                self.assertEqual(got["feb"], [["2027-02", "Feb 27", noch("31.01.27")], ["2027", "Σ 2027 · 2 Mon.", bis("31.01.27")]])
+                self.assertEqual([h[:2] for h in got["old"]], [["2026-12", "Dez 26"], ["2026", "Σ 2026 · 2 Mon."]])
+                self.assertEqual((got["old"][0][2], got["old"][1][2]), (noch("15.10.26"), bis("15.10.26")))          # (the year has begun before that day)
+                self.assertEqual([h[1] for h in got["mid"]], ["01.12.26", "Σ 2026 · 2 Mon."])
+                # ... and the plan's line of today: at the month's beginning then, not at its end
+                at = pg.evaluate("""() => { const keep = S.STATUS, D = B(), out = [];
+                  try { for (const on of ['2026-10-31', '2026-08-15', '2026-11-01', '2026-11-04']) { S.STATUS = {...keep, moneymoney: {as_of: on, bank_fetch: {newest: on}}}; const d = ploData(D); out.push(+(d.now.at - (d.ist - 2)).toFixed(2)); } }
+                  finally { S.STATUS = keep; } return out; }""")
+                self.assertEqual(at, [0.06, 0.06, 0.06, 0.13])
                 # English: the day as the English write it, the tooltip in English
                 pg.goto("http://127.0.0.1:%d/#balance" % port); pg.wait_for_selector("#main thead th[data-key='2026-11']")
                 pg.evaluate("api('/api/language', {language: 'en'}).then(() => localStorage.setItem('kontor.lang', 'en'))"); pg.reload()
@@ -14006,6 +14027,64 @@ class RunningMonthHeadBrowserTest(unittest.TestCase):
                 b.close()
         finally:
             srv.shutdown()
+
+
+class YearColumnGroundBrowserTest(unittest.TestCase):
+    """Cashflow, Planung: two grounds that add up. A year's column stands out from the months in every row -- the main rows (Überschuss,
+    Investitionen, Finanzierung) and the results as well, whose own ground covered it before, so that only opened parts showed it, and
+    those bolder than the row they add up to. And a row's rank is told by its ground in the months as in the years: parts on the
+    table's own, main rows stronger, results strongest, light and dark alike (dark, a main row was fainter than its parts)."""
+
+    def test_years_and_ranks_in_every_row(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        from test_clickpaths import YEAR_GROUND
+        d = tempfile.mkdtemp(prefix="kontor-ui-")
+        store = new_store(d); store.save("config.json", config_for_test(os.path.join(d, "Belege")))
+        reset_mock(); patch_today()
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app)); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        ranks = r"""() => { const tb = document.querySelector('#main table.cf-tbl:not(.cf-names)'), hs = [...tb.querySelectorAll('thead th[data-key]')], out = {};
+          const lum = e => { const c = getComputedStyle(e).backgroundColor, n = c.match(/[\d.]+/g).map(Number), k = /^color/.test(c) ? 255 : 1; return Math.round((n[0] * .299 + n[1] * .587 + n[2] * .114) * k); };
+          const kind = r => r.classList.contains('total') ? 'total' : r.classList.contains('sec') && !r.classList.contains('sec2') ? 'main' : r.matches('.fcf, .check, .bal') ? null : 'part';
+          for (const r of tb.tBodies[0].rows) { const k = kind(r); if (!k || r.cells.length <= hs.length) continue;
+            hs.forEach((h, i) => { const c = r.cells[i + 1], w = k + (h.classList.contains('plan') ? ' plan' : '') + (h.classList.contains('year') ? ' year' : ''); (out[w] = out[w] || new Set()).add(lum(c)); }); }
+          return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v]])); }"""
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+                errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto("http://127.0.0.1:%d/" % port)
+                pg.fill("#login-pw", "sehr-geheimes-passwort"); pg.fill("#login-pw2", "sehr-geheimes-passwort"); pg.click("#login-btn")
+                wait_shell(pg)
+                pg.evaluate("planKeep('plan', true)")
+                for theme in ("dark", "light"):
+                    pg.evaluate("t => { document.documentElement.dataset.theme = t; }", theme)
+                    for route in ("#cashflow", "#planning"):
+                        for palette in ("neutral", "brass", "bordeaux"):
+                            pg.evaluate("p => { document.documentElement.dataset.palette = p; }", palette)
+                            pg.evaluate("r => { location.hash = r; }", route); pg.wait_for_selector("#main %s:not(.cf-names) td.year" % ("table.ptable" if route == "#planning" else "table.cf-tbl:not(.ptable)"))
+                            pg.evaluate("() => { const x = [...document.querySelectorAll('#cf-ebene button')]; x[x.length - 1].click(); }")          # every row open
+                            until(pg, "!!document.querySelector('#main table.cf-tbl:not(.cf-names) tr.det td.year')")
+                            at = (theme, route, palette)
+                            self.assertEqual(pg.evaluate(YEAR_GROUND), [], at)
+                            got = pg.evaluate(ranks)
+                            self.assertTrue({"part", "main", "total", "part year", "main year", "total year", "part plan", "main plan year"} <= set(got), (at, got))
+                            self.assertEqual({k: v for k, v in got.items() if len(v) != 1}, {}, at)          # one ground for a kind of row in a kind of column
+                            up = 1 if theme == "dark" else -1          # (stronger: towards the writing's colour)
+                            for col in ("", " year", " plan", " plan year"):
+                                part, main, total = (up * got[k + col][0] for k in ("part", "main", "total"))
+                                self.assertTrue(part + 3 <= main and main + 3 <= total, (at, col, got))
+                            for rank in ("part", "main", "total"):
+                                self.assertGreaterEqual(up * (got[rank + " year"][0] - got[rank][0]), 5, (at, rank, got))
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            srv.shutdown(); app.stop.set()
 
 
 class PlanKeptBrowserTest(unittest.TestCase):

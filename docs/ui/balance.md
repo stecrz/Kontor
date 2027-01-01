@@ -113,7 +113,8 @@ plan months dashed and shaded – only when moved into view; a dashed vertical l
 One row per position, with its accounts below when opened; one column per month or year (balance.toolbar), then the plan. Every
 value is a balance at the end of that month, in € with the cents set smaller – no flows. Kinds of columns: a closed month
 ("Okt 26" = October 2026, tooltip "Ist"); the running month (faded; its head is the day its figures stand at, "17.12.26", tooltip "Ist bis 17.12.26 …, ohne Plan": the
-newest bank fetch in MoneyMoney as last read, never later than that read) = the balance of that day, the month is not over; plan
+newest bank fetch in MoneyMoney as last read, never later than that read; nothing read yet since the month began, e.g. on the 1st: the month's
+name "Jan 27", the day of the data in the tooltip) = the balance of that day, the month is not over; plan
 months ("Dez 26" …, faded and hatched, tooltip "Plan") = Kontor's projection from Planung, not a balance. Years view: a year's
 year-end balance; the running year (faded, "Ist bis 17.12.26 …, danach Plan") its last month with a value – with a plan that is the planned December;
 plan years (hatched) their planned December. Green positive (assets), red negative (debts); "–" = no balance that month (e.g.
