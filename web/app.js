@@ -204,12 +204,13 @@ const katPlace = path => { const L = katLevels(path); return katAt(path, L[L.len
 const katTwice = path => (katTree().names.get(String(path || '').split(' / ').pop()) || 0) > 1;          // (its name stands elsewhere in the tree too: in a tree only then said where -- the tree itself says it)
 const katShort = path => { const L = katLevels(path); return [...katAt(path, L[L.length - 1]), String(path || '').split(' / ').pop()].join(' › '); };
 // the same on the page: the whole path in the document (copied, printed, read aloud), the parents left out without room
-// (app.css: .cp); its tooltip the whole path. level: which of katLevels (the fewest, unless there is room for more)
-function katHTML(path, attrs = '', level = -1) {
+// (app.css: .cp); its tooltip the whole path. level: which of katLevels (the fewest, unless there is room for more); more: what
+// stands after its name (where its money went) -- what tells it from others is said by the category alone
+function katHTML(path, attrs = '', level = -1, more = '') {
   const L = katLevels(path), keep = new Set(L[level < 0 ? L.length - 1 : level]), ps = String(path || '').split(' / '), end = ps.pop();
   const last = i => { for (let k = i; k < ps.length; k++) if (keep.has(k)) return false; return true; };          // (nothing shown from here to its name)
   const at = ps.map((p, i) => `<i${keep.has(i) ? '' : ` class="x${keep.has(i - 1) ? ' g' + (last(i) ? ' z' : '') : ''}"`}>${esc(p)}<s> › </s></i>`).join('');
-  return `<span class="cp"${attrs || ` title="${esc(CP(path))}"`}>${at ? `<span class="cp-at">${at}</span>` : ''}<span class="cp-n">${esc(end)}</span></span>`;
+  return `<span class="cp"${attrs || ` title="${esc(CP(path))}"`}>${at ? `<span class="cp-at">${at}</span>` : ''}<span class="cp-n">${esc(end + more)}</span></span>`;
 }
 const DEC = (fmt.formatToParts(1.5).find(p => p.type === 'decimal') || {value: ','}).value, GRP = (fmt.formatToParts(12345).find(p => p.type === 'group') || {value: '.'}).value;
 // a figure in a table: its cents small beside the euros -- there when you look for them, otherwise out of the way
@@ -5237,8 +5238,16 @@ function snapTable(w) {
 // ---------------------------------------------------------------- Kapitalfluss / Planung
 // rows of the cash flow: their keys (row/group) stay as they are, shown is the text in your language
 const zLabel = z => z.lbl ? t(z.lbl[0], ...(z.lbl.slice(1).map(CP))) : CP(z.row);
-// ... a row that is a category, on the page: its name with where it lies (label: as it would stand there as a text)
-const zHTML = (z, label) => !z.lbl && z.row && z.row.includes(' / ') && label === CP(z.row) ? katHTML(z.row, ' ') : esc(label);
+// A row that is a category itself (money put aside by it: report.saving_row) and no position with its categories inside, no account:
+// [the category, what stands after it (" → kein Konto in MoneyMoney", " → <Konto>")], else null
+const zCat = (sec, z) => { if (sec !== 'investing' || z.kind !== 'category') return null;
+  if (z.lbl) return z.lbl[0] === 'cf_anlage_extern' ? [z.lbl[1], t(z.lbl[0], '')] : null;
+  const is = p => (katTree().ends.get(p.split(' / ').pop()) || []).some(ps => ps.join(' / ') === p);
+  if (!is(z.row)) for (let i = z.row.lastIndexOf(' → '); i > 0; i = z.row.lastIndexOf(' → ', i - 1)) if (is(z.row.slice(0, i))) return [z.row.slice(0, i), z.row.slice(i)];
+  return [z.row, '']; };
+// ... on the page: its name with where it lies (label: as it would stand there as a text); an account told apart by its path too
+const zHTML = (z, label, cat) => cat && label === CP(cat[0]) + cat[1] ? katHTML(cat[0], ' ', -1, cat[1])
+  : !z.lbl && z.row && z.row.includes(' / ') && label === CP(z.row) ? katHTML(z.row, ' ') : esc(label);
 const gLabel = z => z.glbl ? t(z.glbl[0], ...(z.glbl.slice(1).map(CP))) : CP(z.group);
 // Accounts combined (Konten & Regeln → Konten) in the cash flow and planning as in the balance sheet (D.cashflow.merged,
 // report.merged_cashflow): the rows that are an account's own, of the accounts of one combination, as one -- named as the balance
@@ -5668,8 +5677,9 @@ function vKapitalfluss(editable) {
     const zu = editable || !z.lbl ? '' : z.lbl[0] === 'cf_ohne_kategorie' ? ` <a href="#categories" class="small">${t('zuordnen')}</a>`
       : z.lbl[0] === 'cf_anlage_ohne_ziel' ? ` <a href="#accounts/positions" class="small">${t('cf_ziel_festlegen')}</a>` : '';
     const det = (z.details || []).length, open = det && cfOpen(did, depth);
+    const cat = depth > 1 && !det ? zCat(name, z) : null;          // a category: small and grey as those inside a position (the only row of its kind stands for the kind)
     const tipOf = (zz, d, c) => !c.plan && !c.mixed || !(d || zz).plan || !editable && !c.plan ? '' : c.months.length === 1 ? planWhy(D, name, zz, d, c.key) : planWhyCol(D, name, zz, d, c);
-    o += `<tr class="${ind(depth).trim()}${det ? ' has-det' : ''}"${EXROW || exOf(name)} data-key="${esc(key)}"${zsOf([z], zLabel(z))}${det ? ` data-tog="${esc(did)}" data-depth="${depth}"` : ''}><td title="${esc(full)}">${det ? caret(did, depth, open) : NOCARET}${zHTML(z, label)}${zu}${editable ? planTag(D, name, z, null) : ''}</td>`
+    o += `<tr class="${ind(depth).trim()}${det ? ' has-det' : ''}${cat ? ' cf-cat' : ''}"${EXROW || exOf(name)} data-key="${esc(key)}"${zsOf([z], zLabel(z))}${det ? ` data-tog="${esc(did)}" data-depth="${depth}"` : ''}><td title="${esc(full)}">${det ? caret(did, depth, open) : NOCARET}${zHTML(z, label, cat)}${zu}${editable ? planTag(D, name, z, null) : ''}</td>`
       + vals.map((v, i) => {
           const c = C[i], isOv = c.plan && c.months.some(mm => ov.has(mm)), tip = editable ? tipOf(z, null, c) : '', ed = editable && c.plan && !c.year, own = ed && c.run && p.running ? ` data-plan="${F(p.running.plan)}"` : '';
           const sug = (S.proposal && c.plan) ? `<div class="small muted">${F(sOf(z, c))}</div>` : '';

@@ -16517,6 +16517,52 @@ class PageFlowsBrowserTest(unittest.TestCase):
             self.assertEqual((cfg()["schedule"]["full_read_days"], pg.evaluate("[window.__puts, DIRTY.on]"), dialogs), (22, [1, False], []))
         self._page(check)
 
+    def test_a_category_reads_the_same_wherever_it_stands(self):
+        """Small and grey inside a position -- and as a row of its own under investing (money put aside by it, the costs of a purchase, with
+        where the money went); an account, a participation, a loan is another thing and stays as it was, and so does the heading when
+        one category is all its kind holds. Cash flow and planning, and its name is never cut off at the end."""
+        from test_tour import CAT_ROWS
+        def check(pg, app, store, dialogs):
+            pg.evaluate("""() => { const D = B(), ms = Object.fromEntries(D.months.map(m => [m, -100])), inv = D.cashflow.sections.find(s => s.name === 'investing'), G = 'Anlagevermögen & Geldanlagen';
+              const add = (group, row, more = {}) => inv.rows.push({group, row, kind: 'category', nw: false, account: null, amounts: ms, ...more});
+              S.KATS = S.KATS.concat(['Alpha Haus / Ausgaben / Kauf', 'Beta Haus / Ausgaben / Kauf', 'Sparplan', 'Sparen → Ziel / Tagesgeld', 'Fonds'].map(path => ({path})));
+              add(G, 'Alpha Haus / Ausgaben / Kauf', {lbl: ['cf_anlage_extern', 'Alpha Haus / Ausgaben / Kauf'], nw: true});          // (chosen for the category itself)
+              add(G, 'Beta Haus / Ausgaben / Kauf → extern', {lbl: ['cf_anlage_extern', 'Beta Haus / Ausgaben / Kauf'], nw: true});
+              add(G, 'Sparplan'); add(G, 'Sparplan → Depot A'); add(G, 'Sparen → Ziel / Tagesgeld'); add(G, 'Gelöscht / Anlage');          // (the last: no longer in MoneyMoney)
+              add(G, 'Gruppe / Depot B', {kind: 'account', account: 'x'}); add('Fonds', 'Fonds'); add('Gewährte Darlehen', 'Gamma / Rückzahlung', {kind: 'payback', account: 'y', lbl: ['cf_name', 'Gamma']}); }""")
+            rows = """(() => { const names = document.querySelector('#main table.cf-names') || document.querySelector('#main table.cf-tbl'), figs = document.querySelector('#main table.cf-tbl:not(.cf-names)');
+              const px = e => getComputedStyle(e).fontSize + getComputedStyle(e).color, det = px(names.querySelector('tr.det').cells[0]);
+              return Object.fromEntries([...names.querySelectorAll('tr[data-key^="investing/"]:not(.det)')].map(tr => { const td = tr.cells[0], f = figs.querySelector(`tr[data-key="${CSS.escape(tr.dataset.key)}"]:not(.det)`);
+                return [tr.dataset.key.slice(10), [px(td) === det, parseFloat(getComputedStyle(f.cells[1]).fontSize) === parseFloat(getComputedStyle(figs.querySelector('tr.det').cells[1]).fontSize),
+                  [...td.querySelectorAll('.cp-at i:not(.x)')].map(i => i.textContent.replace(' › ', '')).join('|'), (td.querySelector('.cp-n') || {textContent: ''}).textContent, td.title]]; })); })()"""
+            for page in ("cashflow", "planning"):
+                pg.evaluate("p => { S.cfEbene = S.planEbene = 3; S.cfTog = {}; location.hash = '#' + p; return route(); }", page); quiet(pg)
+                got = pg.evaluate(rows)
+                small = {k for k, v in got.items() if v[0] and v[1]}
+                self.assertEqual(small, {"Investments / ETF", "Alpha Haus / Ausgaben / Kauf", "Beta Haus / Ausgaben / Kauf → extern", "Sparplan", "Sparplan → Depot A",
+                                         "Sparen → Ziel / Tagesgeld", "Gelöscht / Anlage"}, page)
+                self.assertFalse([k for k, v in got.items() if k not in small and (v[0] or v[1])], page)
+                self.assertLessEqual({"Gruppe / Depot B", "Fonds", "Gamma / Rückzahlung", "Einlage/Entnahme Alpha GbR"}, set(got), page)
+                # every figure as in the rows inside a position, the running month's and the plan's faded as theirs (they stood out there)
+                self.assertEqual(pg.evaluate("""(() => { const px = e => getComputedStyle(e).fontSize + getComputedStyle(e).color, kind = td => [...td.classList].filter(c => c !== 'tx' && c !== 'tipped').sort().join(' '), seen = new Map(), out = [];
+                  const figs = document.querySelector('#main table.cf-tbl:not(.cf-names)'); figs.querySelectorAll('tr.det td:not(:first-child)').forEach(td => seen.set(kind(td), px(td)));
+                  let n = 0; figs.querySelectorAll('tr.cf-cat td:not(:first-child)').forEach(td => { const w = seen.get(kind(td)); if (!w) return; n++; if (w !== px(td)) out.push(kind(td) + ': ' + px(td) + ' statt ' + w); });
+                  return [n > 20, [...new Set(out)]]; })()"""), [True, []], page)
+                # which property's purchase it is stays said, and where the money went stands after the name
+                for k, who in (("Alpha Haus / Ausgaben / Kauf", "Alpha Haus"), ("Beta Haus / Ausgaben / Kauf → extern", "Beta Haus")):
+                    self.assertEqual(got[k][2:], [who, "Kauf → kein Konto in MoneyMoney", who + " › Ausgaben › Kauf → kein Konto in MoneyMoney"], page)
+                self.assertEqual([got["Sparplan → Depot A"][3], got["Sparen → Ziel / Tagesgeld"][3], got["Sparen → Ziel / Tagesgeld"][2]], ["Sparplan → Depot A", "Tagesgeld", "Sparen → Ziel"], page)
+                self.assertEqual(pg.evaluate("[...document.querySelectorAll('#main .cf-tbl tr.cf-cat td:first-child')].filter(td => td.scrollWidth > td.clientWidth + 1).map(td => td.textContent)"), [], page)
+                self.assertEqual(pg.evaluate(CAT_ROWS), [], page)
+                # (the check itself: a category drawn as an account, an account drawn as a category)
+                pg.evaluate("(() => { const st = document.createElement('style'); st.id = 'wrong'; st.textContent = '.cf-tbl tr.cf-cat td { font-size:13px; }'; document.head.append(st); })()")
+                self.assertTrue(any(x.startswith("Kategorie nicht klein") for x in pg.evaluate(CAT_ROWS)), page)
+                pg.evaluate("document.querySelector('#wrong').textContent = '.cf-tbl tr[data-key] td { font-size:12px !important; }'")
+                self.assertTrue(any(x.startswith("Konto klein") for x in pg.evaluate(CAT_ROWS)), page)
+                pg.evaluate("document.querySelector('#wrong').remove()")
+            self.assertEqual(dialogs, [])
+        self._page(check)
+
     def test_last_year_stays_in_work_until_its_tax_return_is_due(self):
         """From January to July last year's missing receipts stand under Offen beside the new year's -- they were gone on New Year's Day --,
         each line opening exactly what it counts; Steuer opens with last year, its VAT returns only in January, and a year you chose stays."""
@@ -21851,8 +21897,11 @@ class PlanningPageTest(unittest.TestCase):
             pg.mouse.move(0, 0)
             row = 'tr[data-key="expenses/Wohnen"]:not([data-cat])'; tag, box = row + " .tag[data-rule]", row + " .edit"
             self.assertEqual(pg.eval_on_selector_all(".ptable .edit, .ptable select", "e => e.length"), 0)
-            heights = pg.eval_on_selector_all(".ptable table.cf-names tr:has(.tag[data-rule]), .ptable.cf-names tr:has(.tag[data-rule])", "e => [...new Set(e.map(r => Math.round(r.getBoundingClientRect().height)))]")
-            self.assertEqual(len(heights), 1, heights); self.assertLess(heights[0], 40)                    # one line each
+            # one line each: every position as high as the next, and so every category (a row of its own under investing: smaller, as
+            # the categories inside a position are)
+            heights = pg.eval_on_selector_all(".ptable table.cf-names tr:has(.tag[data-rule]), .ptable.cf-names tr:has(.tag[data-rule])",
+                                              "e => [false, true].map(k => [...new Set(e.filter(r => r.matches('.cf-cat, .det') === k).map(r => Math.round(r.getBoundingClientRect().height)))])")
+            self.assertEqual([len(h) for h in heights], [1, 1], heights); self.assertLess(heights[1][0], heights[0][0]); self.assertLess(heights[0][0], 40)
             pg.focus(tag); pg.keyboard.press("Enter"); pg.wait_for_selector(box); self.assertEqual(pg.get_attribute(tag, "aria-expanded"), "true")
             # a method that needs an amount waits for it: the cursor in the field, nothing saved; left empty it is said
             pg.select_option(box + " .meth", "fix"); until(pg, "document.activeElement.classList.contains('amount')")

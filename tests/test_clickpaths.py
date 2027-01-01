@@ -624,7 +624,7 @@ YEAR_GROUND = r"""(() => { const tb = document.querySelector('#main table.cf-tbl
       if (a == null || b == null || (dark ? a - b : b - a) < 5) out.push(name + ', ' + heads[y].dataset.key + ': Grund ' + a + ' neben ' + b);
       if (getComputedStyle(td(y)).fontWeight !== getComputedStyle(td(m)).fontWeight) out.push(name + ', ' + heads[y].dataset.key + ': Schrift ' + getComputedStyle(td(y)).fontWeight + ' neben ' + getComputedStyle(td(m)).fontWeight);
     }
-    if (r.matches('.det, .fcf, .bal')) for (const c of [...r.cells].slice(1, heads.length + 1)) if (!grey(c)) { out.push(name + ': farbig in ' + heads[c.cellIndex - 1].dataset.key); break; }
+    if (r.matches('.det, .cf-cat, .fcf, .bal')) for (const c of [...r.cells].slice(1, heads.length + 1)) if (!grey(c)) { out.push(name + ': farbig in ' + heads[c.cellIndex - 1].dataset.key); break; }
   }
   return out; })()"""
 DAY_HEAD = r"""(() => { const D = typeof B === 'function' ? B() : null, ths = [...document.querySelectorAll('#main .bil-tbl thead th[data-key], #main table.cf-tbl thead th[data-key]')];

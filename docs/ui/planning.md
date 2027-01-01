@@ -139,7 +139,7 @@ their rows, actual and plan, without a rule of its own. ▸ opens their rows; ea
 rules and values belong to the real accounts). The workbook's Fortschreibung: one row of the combination with its accounts below.
 
 ### planning.table.category — Kategorie in der Planung
-A category of MoneyMoney inside a position ("geschätzt" = bookings without a category, placed by Kontor). Actual months: its
+A category of MoneyMoney inside a position, small and grey as everywhere (also a row under Investitionen that is a category itself) ("geschätzt" = bookings without a category, placed by Kontor). Actual months: its
 bookings; plan months: its plan, editable like a position's cells. Beside the name the tag of its method (framed: a rule or
 values of its own), behind it its own rule: method ("wie Position" = the position's rule), "Betrag" (fester Betrag, Jahresbetrag), increase ("Steigerung wie
 Position", "ohne Steigerung", "eigene Steigerung"). Its plan: by its own history (Ø of its last 12 or 6 closed months, its month a

@@ -160,6 +160,25 @@ NAMED = r"""(async () => { const out = [];
       if (vis(el) && !el.disabled && el.getAttribute('aria-hidden') !== 'true' && !said(el)) out.push(desc(el));
   return [...new Set(out)]; })()"""
 
+# A category of MoneyMoney reads the same wherever it stands in the cash flow and in planning: small and grey, inside its position or a
+# row of its own under investing -- an account, a loan, a participation never. (Said by the category tree and the accounts, not by the
+# page's own class. A category that is the only row of its kind stands for the kind: a heading.) Everything opened for it. -> what is not so
+CAT_ROWS = r"""(async () => { const D = typeof B === 'function' ? B() : null, out = [];
+  if (!D || !D.cashflow || !['cashflow', 'planning'].includes(S.tab)) return out;
+  const lv = S.tab === 'planning' ? 'planEbene' : 'cfEbene', was = S[lv], tog = S.cfTog; S[lv] = 3; S.cfTog = {}; await route();
+  const tree = new Set((S.KATS || []).map(k => k.path)), accs = new Set(D.balance.rows.filter(r => !r.group).flatMap(r => [r.name, r.path]));
+  const look = tr => { const td = tr.cells[0], c = getComputedStyle(td); return c.fontSize + ' ' + c.color; };
+  for (const tb of document.querySelectorAll('#main table.cf-tbl')) {
+    const dets = [...tb.querySelectorAll('tr.det')], acct = tb.querySelector('tr.sub'), small = new Set(dets.map(look)); if (small.size > 1) out.push('Kategorien verschieden: ' + [...small].join(' / '));
+    for (const tr of tb.querySelectorAll('tr[data-key^="investing/"]:not(.det):not(.has-det):not(.ind1)')) {
+      const row = tr.dataset.key.slice(10), z = (D.cashflow.sections.find(x => x.name === 'investing') || {rows: []}).rows.find(x => x.row === row);
+      if (!z || ['event', 'property'].includes(z.kind)) continue;
+      const cut = row.split(' → '), cat = cut.some((_, i) => tree.has(cut.slice(0, i + 1).join(' → '))), acc = accs.has(row) || (z.account && z.kind !== 'category') || z.kind === 'external';
+      const size = parseFloat(getComputedStyle(tr.cells[0]).fontSize), full = parseFloat(getComputedStyle(acct ? acct.cells[0] : tb).fontSize);
+      if (cat && !acc && (size >= full || (small.size && !small.has(look(tr))))) out.push('Kategorie nicht klein und grau: ' + row);
+      if (acc && !cat && size < full) out.push('Konto klein wie eine Kategorie: ' + row); } }
+  S[lv] = was; S.cfTog = tog; await route(); return out; })()"""
+
 # find on the page (the Mac app's bar): what is found and in view stands under a yellow mark, whatever the text is (in a flexible
 # line, not to be selected, in a list that scrolls ...), and no mark stands where nothing is found. Words taken from the page itself.
 FOUND_MARKED = r"""(async () => { const out = [], main = document.querySelector('#main'); if (!main || document.querySelector('[data-find]')) return out;

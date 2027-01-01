@@ -336,8 +336,8 @@ td.plan { color:color-mix(in srgb, var(--fg) 70%, transparent); } td.part { colo
 td.plan.neg { color:color-mix(in srgb, var(--neg) 70%, transparent); } td.part.neg { color:color-mix(in srgb, var(--neg) 70%, transparent); }
 td.plan.pos { color:color-mix(in srgb, var(--pos) 74%, transparent); } td.part.pos { color:color-mix(in srgb, var(--pos) 74%, transparent); }          /* (a little more than the others: readable on every scheme's dark ground) */
 td.plan.zero { color:color-mix(in srgb, var(--faint) 70%, transparent); } td.part.zero { color:color-mix(in srgb, var(--faint) 70%, transparent); }
-tr:is(.bal, .det, .fcf) td.plan, tr:is(.bal, .det, .fcf) td.part { color:color-mix(in srgb, var(--muted) 85%, transparent); }          /* (grey already: faded less -- and grey as in the months before, not red or green) */
-tr:is(.det, .fcf) td.plan.zero, tr:is(.det, .fcf) td.part.zero { color:color-mix(in srgb, var(--faint) 70%, transparent); }
+tr:is(.bal, .det, .cf-cat, .fcf) td.plan, tr:is(.bal, .det, .cf-cat, .fcf) td.part { color:color-mix(in srgb, var(--muted) 85%, transparent); }          /* (grey already: faded less -- and grey as in the months before, not red or green) */
+tr:is(.det, .cf-cat, .fcf) td.plan.zero, tr:is(.det, .cf-cat, .fcf) td.part.zero { color:color-mix(in srgb, var(--faint) 70%, transparent); }
 .wrap th.plan { background-image:repeating-linear-gradient(135deg, var(--hatch) 0 1px, transparent 1px 6px); }
 .wrap table:not(.ptable) tr td.plan { background-image:repeating-linear-gradient(135deg, var(--hatch-td) 0 1px, transparent 1px 6px); }      /* every row, sums too (over their colour) */
 .wrap table:not(.ptable) tr.group td.plan { background-image:repeating-linear-gradient(135deg, var(--hatch-td) 0 1px, transparent 1px 6px), linear-gradient(transparent 55%, var(--group-sh)); }
@@ -351,13 +351,13 @@ tr:is(.det, .fcf) td.plan.zero, tr:is(.det, .fcf) td.part.zero { color:color-mix
 /* the row lines beside the names are the figures' own, seen through the names table: both sides meet exactly (Safari's layer for
    the pinned names rounded apart from the figures: the table on whole screen pixels, snapPair) */
 .cf-pair > .cf-names td, .cf-pair > .cf-names th { border-top-color:transparent !important; border-bottom-color:transparent !important; background-clip:padding-box !important; }
-th[data-cur] { box-shadow:inset 0 -2px 0 var(--line-2); } .cf-tbl:not(.ptable) thead th[data-key]:not([data-ex]) { cursor:pointer; } th.cf-endsel { color:var(--accent-fg); box-shadow:inset 0 -2px 0 var(--accent-fg); }          /* the month the charts end with */ th.plan { color:var(--muted); font-weight:500; } .ptable td.plan { color:var(--fg); } .ptable td.plan.neg { color:var(--neg); } .ptable td.plan.pos { color:var(--pos); } .ptable td.plan.zero { color:var(--faint); } .ptable tr:is(.bal, .det, .fcf) td.plan { color:var(--muted); } .ptable tr:is(.det, .fcf) td.plan.zero { color:var(--faint); }          /* (grey in the months before -- balances, MoneyMoney's categories, the free cash flow --: grey in the plan too) */
+th[data-cur] { box-shadow:inset 0 -2px 0 var(--line-2); } .cf-tbl:not(.ptable) thead th[data-key]:not([data-ex]) { cursor:pointer; } th.cf-endsel { color:var(--accent-fg); box-shadow:inset 0 -2px 0 var(--accent-fg); }          /* the month the charts end with */ th.plan { color:var(--muted); font-weight:500; } .ptable td.plan { color:var(--fg); } .ptable td.plan.neg { color:var(--neg); } .ptable td.plan.pos { color:var(--pos); } .ptable td.plan.zero { color:var(--faint); } .ptable tr:is(.bal, .det, .cf-cat, .fcf) td.plan { color:var(--muted); } .ptable tr:is(.det, .cf-cat, .fcf) td.plan.zero { color:var(--faint); }          /* (grey in the months before -- balances, MoneyMoney's categories, the free cash flow --: grey in the plan too) */
 td.neg { color:var(--neg); } td.pos { color:var(--pos); } td.zero { color:var(--faint); }
 td small.ct { font-size:.74em; color:color-mix(in srgb, currentColor 62%, transparent); letter-spacing:0; }      /* cents: there, but out of the way */
 td.part small.ct, table:not(.ptable) td.plan small.ct { color:inherit; }      /* in a faded cell (running month, plan) the size alone sets them apart: faded twice they were unreadable */
 button.disc { border:0; background:none; padding:0 4px 0 0; margin:0; min-height:0; color:var(--muted); font-size:11px; cursor:pointer; box-shadow:none; width:auto; }
 button.disc:hover { color:var(--fg); background:none; }
-tr.det td { font-size:12px; color:var(--muted); }
+tr.det td, tr.cf-cat td { font-size:12px; color:var(--muted); }          /* a category of MoneyMoney: inside its position, or a row of its own under investing */
 tr.bal td { font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums; } tr.bal td:first-child { font-weight:500; } tr.det td:first-child { overflow:hidden; text-overflow:ellipsis; }
 .kp-table select { width:300px; max-width:100%; text-overflow:ellipsis; } .kp-table .kp-konto { width:220px; }
 .kp-table .kp-wo { font-size:11px; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }          /* where a category lies: below its name, in the row's height */

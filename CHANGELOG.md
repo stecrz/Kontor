@@ -1,5 +1,9 @@
 # Änderungen
 
+## 3.19.10 (2027-01-01 18:20)
+- Cashflow und Planung: Kategorien aus MoneyMoney stehen überall klein und grau, auch unter „Investitionen“ – dort sahen sie aus wie ein Konto
+- Cashflow: Lange Kategorienamen unter „Investitionen“ werden in der Mitte gekürzt statt am Ende – der Name der Kategorie bleibt lesbar
+
 ## 3.19.9 (2027-01-01 18:02)
 - Cashflow und Planung: In den Farbschemata sind grüne und rote Beträge in den Jahresspalten wieder gut lesbar – der Grund dahinter war dort zu kräftig
 

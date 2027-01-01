@@ -2605,6 +2605,11 @@ anhängen – nie löschen.
   entschieden: Die Jahresspalte ist nicht mehr fetter als die Monate (aufgeklappte Teile standen fetter da als ihre Summe);
   Kategorien und Free Cashflow sind in jeder Spalte grau, auch im laufenden Monat und im Plan. So kräftig, wie grüne und rote Beträge
   lesbar bleiben. (umgesetzt in 3.19.7)
+- **Eine Kategorie aus MoneyMoney steht im Cashflow überall klein und grau** (Nutzer, 2027-01-01: „es sollte gleich sein, wenn es was
+  Ähnliches darstellen soll und nur unterschiedlich …, wenn es auch wirklich unterschiedliche Dinge darstellen soll“): auch unter
+  Investitionen, wo die Kategorie selbst die Zeile ist (Sparen, Kaufkosten, „→ kein Konto in MoneyMoney“) – bisher so groß wie ein Konto.
+  Normal groß bleiben Positionen, Konten, Darlehen, Beteiligungen und andere Bereiche: Das sind andere Dinge. Die Überschrift einer Art
+  bleibt es auch, wenn eine einzige, gleichnamige Kategorie sie füllt. Planung ebenso (dieselbe Tabelle). (umgesetzt in 3.19.10)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,

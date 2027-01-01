@@ -55,7 +55,9 @@ Which MoneyMoney category counts in which position is set under Konten & Regeln 
 
 ### cashflow.table.category — Kategorie aus MoneyMoney
 The deepest rows (level Details): one row per MoneyMoney category inside the position above it, named by its path ("Wohnen ›
-Strom"); together they make up the position. Plan columns (switch "Plan"): the category's plan from the page Planung (each category
+Strom"); together they make up the position. Small and grey: a category of MoneyMoney, wherever it stands – also the rows under Investitionen that
+are a category themselves (saving by it, the costs of a purchase). In the normal size: positions, accounts, loans, participations,
+areas. Plan columns (switch "Plan"): the category's plan from the page Planung (each category
 by its own rule or the position's; they add up to the position) – empty only under a row planned by a property calculation. "ohne Kategorie, geschätzt": transactions without a category in MoneyMoney whose position Kontor
 estimated (from the user's earlier categories for the same counterparty or purpose, else from words in name and purpose) – an
 estimate, nothing is written into MoneyMoney; link "Zuordnen" to assign them.
