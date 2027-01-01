@@ -973,6 +973,7 @@ const I18N = {
 "konto_art_offline":["Offline-Konto", "Offline account"],
 "bank":["Bank", "Bank"],
 "umsaetze_2":["Umsätze", "Transactions"],
+"umsatz_weg":["Diesen Umsatz gibt es nicht mehr.", "This transaction is gone."],
 "kontostaende":["Kontostände", "Balances"],
 "kein_bestand_und_kein_umsatz":["Kein Bestand und kein Umsatz seit ", "No balance and no transactions for "],
 "monaten":[" Monaten", " months"],

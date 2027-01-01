@@ -67,6 +67,7 @@ FOUND_CLICKS += [258267497, 693681922, 219021313, 424767687]     # the night of 
 # a short name in capitals wider than six longer ones, cut by 2 px; an end typed before the start of a file's period: refused, and said why; an answer over before Verläufe came
 FOUND_CLICKS += [201832749, 391975244, 745662284, 795166845]     # the night of 3.18.453: the assistant's panel over the next page once its own page was left (iPhone);
 #                                                   the last row of the list out of sight as ↓ stayed on it; a month's field under the title bar (⇧Tab, Chrome)
+FOUND_CLICKS += [226847061]     # the night of 3.19.1: a tab opened by its name in the quick search, held against the tab the property was left on
 FOUND_CLICKS += [54642123]      # 3.18.310 (a night, iPhone, WebKit; not again in twenty walks, some under load): back on the overview, it stood
                                 # at the top instead of where it was left -- the cause not found, so every night walks it again
                                 # (found since: the walk's own -- the place Safari scrolled to on a step forward taken for the one of the page left, PLACES)
@@ -3368,13 +3369,15 @@ class Walk:
         to = before[0] if panel else (pick["to"] or "#transactions").split("?")[0]
         if not self.until("t => !SEEK.open && (location.hash === t || (t.startsWith('#help/') && S.tab === 'help')) && !ROUTE_LIVE && asDrawn()", 12, to):
             self.problem("Schnellsuche: „%s“ führt nicht zu %s (steht auf %s)" % (pick["t"][:40], to, self.js("location.hash")))
-        elif panel and not self.until("i => document.querySelector('#drawer').classList.contains('open') && DRW.key === 'tx:' + i", 8, pick["id"][2:]):
+        # (a planned one booked by a sync meanwhile: under its new number, the same booking -- a night of 3.19.1: nothing opened, nothing was said)
+        elif panel and not self.until("([i, n]) => document.querySelector('#drawer').classList.contains('open') && (DRW.key === 'tx:' + i || (+i < 0 && /^tx:\\d+$/.test(DRW.key) && document.querySelector('#drawer h2').textContent === n))",
+                                      8, [pick["id"][2:], pick["t"]]):
             self.problem("Schnellsuche: der Umsatz „%s“ (%s) öffnet sich nicht" % (pick["t"][:40], pick["id"]))
         elif pick["mark"] and not self.until("[...document.querySelectorAll('.seek-hit')].some(e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; })", 8):
             self.problem("Schnellsuche: die Stelle von „%s“ (%s) ist nicht markiert oder nicht zu sehen" % (pick["t"][:40], pick["id"]))
         if pick["area"] and self.js("S.area") != pick["area"]:
             self.problem("Schnellsuche: „%s“ steht im falschen Bereich" % pick["t"][:40])
-        tab = (re.search(r"[?&]tab=(calc|leases|afa|compare)\b", pick["to"]) or [None, None])[1]
+        tab = (re.search(r"[?&]tab=(\w+)", pick["to"]) or [None, None])[1]          # (any of them -- a night of 3.19.1: "Dokumente", opened by its name, was none of four named here)
         if to.startswith("#properties/") and tab:
             if self.js("IM.tab") != tab:
                 self.problem("Schnellsuche: „%s“ führt nicht zum Reiter %s (offen: %s)" % (pick["t"][:40], tab, self.js("IM.tab")))

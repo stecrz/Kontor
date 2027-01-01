@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.19.4 (2027-01-01 16:31)
+- Schnellsuche: Hat ein Abgleich einen geplanten Umsatz inzwischen gebucht, öffnet ihn der Klick trotzdem – bisher passierte nichts; gibt es ihn nicht mehr, sagt Kontor es
+
 ## 3.19.3 (2027-01-01 16:07)
 - Immobilien: Einmal im Jahr schlägt Kontor den Wert nach der Miete vor – Jahresnettomiete × dein Vielfaches (in den Einstellungen der Immobilie) – und öffnet die Wertanpassung fertig ausgefüllt; eingetragen wird sie erst nach deiner Bestätigung
 - KI-Assistent: findet einen Abschnitt der Hilfe, nach dessen Überschrift du fragst, immer zuerst

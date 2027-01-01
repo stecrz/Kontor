@@ -11783,9 +11783,20 @@ function blAwait(d, txId, mine, tries = 0) {
     if (r.reading) blAwait(d, txId, now, tries + 1);
   }, tries ? 3000 : 700);
 }
-async function openDrawer(txId) {
+// A booking by its number -- at (what a row said that was clicked some time after it was found): one Kontor plans gets another number
+// as soon as it is booked, or planned anew, and its old one may be another booking's then. Found again by its day, name, amount and
+// account; null: gone.
+async function txThere(txId, at) {
+  const is = u => !at || (u.date === at.date && u.amount === at.amount && (u.name || '') === (at.name || '') && (u.account_name || '') === (at.account_name || ''));
+  const own = umsRow(txId) || (await api('/api/transactions?limit=1&ids=' + txId)).transactions[0];
+  if (own && (txId > 0 || is(own))) return own;
+  return at && txId < 0 ? (await api(`/api/transactions?limit=1000&from=${at.date}&to=${at.date}`)).transactions.find(is) || null : null;
+}
+async function openDrawer(txId, at) {
   // the row as the list has it -- scrolled far away since (no longer loaded): as the service has it
-  const n = ++DRW.n, u0 = umsRow(txId) || (await api('/api/transactions?limit=1&ids=' + txId).catch(() => ({transactions: []}))).transactions[0]; if (!u0) return;
+  const n = ++DRW.n, u0 = await txThere(txId, at).catch(e => e);
+  if (!u0 || u0 instanceof Error) { if (n === DRW.n) toast(u0 ? u0.message : t('umsatz_weg'), 4000); return; }
+  txId = u0.id;
   const [bl, more] = await Promise.all([api('/api/receipts?files=1'), txId > 0 ? api('/api/transaction?id=' + txId).catch(() => null) : null]);          // (a booking Kontor plans: not in MoneyMoney yet)
   if (n !== DRW.n) return;          // (another booking clicked meanwhile, or closed: this answer is late)
   const u = more ? Object.assign({}, u0, more) : u0;
@@ -14875,7 +14886,7 @@ function seekRecent() {
 // what the service found, as rows: a transaction opens its panel, a receipt the panel of its transaction (without one: the file)
 function seekRows(r) {
   const eur = x => x.amount == null ? '' : F(x.amount) + (x.currency ? ' ' + x.currency : '');
-  return (r.transactions || []).map(u => ({id: 't:' + u.id, g: 'tx', t: u.name || u.purpose || '–', s: [FD(u.date), u.account_name, u.name ? u.purpose : ''].filter(Boolean).join(' · '), icon: 'transactions', val: eur(u), neg: u.amount < 0, run: () => openDrawer(u.id)}))
+  return (r.transactions || []).map(u => ({id: 't:' + u.id, g: 'tx', t: u.name || u.purpose || '–', s: [FD(u.date), u.account_name, u.name ? u.purpose : ''].filter(Boolean).join(' · '), icon: 'transactions', val: eur(u), neg: u.amount < 0, once: u.id < 0, run: () => openDrawer(u.id, u)}))          // (once: a planned one's number is soon another's -- not among those opened last)
     .concat((r.receipts || []).map(e => ({id: 'e:' + e.id, g: 'rec', t: e.title, s: [FD(e.date), e.name !== e.title ? e.name : ''].filter(Boolean).join(' · '), icon: 'transactions', val: eur(e), neg: e.amount < 0, run: () => seekReceipt(e)})));
 }
 async function seekReceipt(e) {

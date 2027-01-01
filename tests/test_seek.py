@@ -641,6 +641,41 @@ class SeekBrowserTest(unittest.TestCase):
         self.assertEqual(self.errors, [])
         self.assertEqual([p for p in self.posts if not p.startswith(("api/login", "api/assistant/listen"))], [])
 
+    def test_a_planned_one_booked_meanwhile(self):
+        """A booking Kontor plans, found -- and booked by a sync (another number) before the click, planned anew (its number another
+        booking's now) or planned no more: the very same one opens, or Kontor says it is gone; never nothing, never another one. Its
+        number is not kept among those opened last."""
+        ums = self.app.umsatzliste()
+        planned = [u for u in ums if u["id"] < 0]
+        key = lambda u: (u["date"], u["name"], u["amount"], u["account_name"])
+        mine = next(u for u in planned if u["name"] and [key(x) for x in ums].count(key(u)) == 1)
+        other = next(u for u in planned if u["name"] != mine["name"])
+        swap = {mine["id"]: other["id"], other["id"]: mine["id"]}
+        for what, now, want in (("as it was", ums, mine["id"]), ("booked", [dict(u, id=990001) if u is mine else u for u in ums], 990001),
+                                ("planned anew", [dict(u, id=swap.get(u["id"], u["id"])) for u in ums], other["id"]),
+                                ("gone", [u for u in ums if u is not mine], None),
+                                ("gone, its number another's", [dict(u, id=mine["id"]) if u is other else u for u in ums if u is not mine], None)):
+            with self.subTest(what):
+                pg = self.page()
+                self.open(pg)
+                d = mine["date"].split("-")
+                self.assertIn("t:%d" % mine["id"], [h[3] for h in pg.evaluate(HITS, "%s %s.%s.%s" % (mine["name"], d[2], d[1], d[0]))])
+                pg.evaluate("i => seekChoose(SEEK.rows.findIndex(r => r.id === i))", "t:%d" % mine["id"])
+                self.app.umsaetze = now                      # (what a sync leaves behind it)
+                try:
+                    pg.keyboard.press("Enter")
+                    if want is None:
+                        T.until(pg, "document.querySelector('#toast').textContent === t('umsatz_weg')")
+                        self.assertFalse(pg.evaluate("!!document.querySelector('#drawer.open')"))
+                    else:
+                        T.until(pg, "!!document.querySelector('#drawer.open') && DRW.key === 'tx:%d'" % want)
+                        self.assertEqual(pg.inner_text("#drawer h2"), mine["name"])
+                        self.assertIn(mine["account_name"], pg.inner_text("#drawer"))
+                finally:
+                    self.app.umsaetze = ums
+                self.assertNotIn("t:", pg.evaluate("localStorage.getItem('kontor.seek') || ''"))
+                self.assertEqual(self.errors, [])
+
     def test_receipts(self):
         tx = self.app.umsatzliste()[4]
         a, b = self.receipt("Wartungsvertrag Heizung.pdf", tx, "bis 2031"), self.receipt("Übergabeprotokoll.pdf")
