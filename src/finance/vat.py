@@ -303,14 +303,14 @@ def choice_of(path: str, chosen: dict, brings_in: bool) -> Tuple[str, str, bool]
     return side, rate, proposed
 
 
-def rate_in(config: dict, area_id: str, t: Tx, path: str, brings_in: bool) -> Optional[int]:
+def rate_in(config: dict, area_id: str, t: Tx, path: str, brings_in: bool, chosen: Optional[Rates] = None) -> Optional[int]:
     """The VAT rate in a payment as its area's VAT return reads it: your choice for the payment, else its category's -- 0: none in
-    it, None: the area files no return."""
+    it, None: the area files no return. chosen: rates(config), for many payments made once."""
     if settings(config, area_id) is None:
         return None
     st = config.get("tax") or {}
     mark = mark_of(st.get("vat_of") or {}, t)
-    rate = (mark.split(":")[1] if ":" in mark else "none") if mark in CHOICES else choice_for(t, path, rates(config), brings_in)[1]
+    rate = (mark.split(":")[1] if ":" in mark else "none") if mark in CHOICES else choice_for(t, path, chosen if chosen is not None else rates(config), brings_in)[1]
     return PERCENT.get(rate, 0)
 
 
@@ -321,10 +321,10 @@ def beside_in(config: dict, t: Tx) -> float:
     return 0.0 if mark_of(st.get("vat_of") or {}, t) else (st.get("vat_beside") or {}).get(str(t.id), 0.0)
 
 
-def net_in(config: dict, area_id: str, t: Tx, path: str, brings_in: bool) -> float:
+def net_in(config: dict, area_id: str, t: Tx, path: str, brings_in: bool, chosen: Optional[Rates] = None) -> float:
     """A payment without the VAT in it, as its area's VAT return reads it (rate_in, beside_in)."""
     free = beside_in(config, t)
-    return round(net_of(t.amount - free, rate_in(config, area_id, t, path, brings_in)) + free, 2)
+    return round(net_of(t.amount - free, rate_in(config, area_id, t, path, brings_in, chosen)) + free, 2)
 
 
 def in_property_rows(config: dict, area_id: str, cashflow: dict, tx_of: Callable[[int], Any]) -> None:
@@ -333,7 +333,7 @@ def in_property_rows(config: dict, area_id: str, cashflow: dict, tx_of: Callable
     where it plans the payments to the tax office too (report._with_vat). Nothing where the area files no return."""
     if settings(config, area_id) is None:
         return
-    ids = cashflow.get("cf_ids") or {}
+    ids, chosen = cashflow.get("cf_ids") or {}, rates(config)
     for sec in cashflow.get("sections") or []:
         for z in sec["rows"]:
             if not z.get("property_name"):
@@ -341,7 +341,7 @@ def in_property_rows(config: dict, area_id: str, cashflow: dict, tx_of: Callable
             got: Dict[str, float] = {}
             for mk, some in (ids.get(sec["name"] + "\u001f" + z["row"]) or {}).items():
                 txs = [t for t in map(tx_of, some) if t is not None]
-                v = round(sum(t.amount - net_in(config, area_id, t, norm_cat(t.category_path), sec["name"] == "income") for t in txs), 2)
+                v = round(sum(t.amount - net_in(config, area_id, t, norm_cat(t.category_path), sec["name"] == "income", chosen) for t in txs), 2)
                 if v:
                     got[mk] = v
             if got:

@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.19.8 (2027-01-01 17:47)
+- Auswertung: bei sehr vielen Umsätzen schneller neu berechnet – nach einer Zuordnung um gut ein Viertel, nach einer Einstellung um gut ein Drittel
+
 ## 3.19.7 (2027-01-01 17:22)
 - Cashflow, Planung: Jahresspalten in jeder Zeile farblich abgesetzt, auch bei Überschuss, Investitionen, Finanzierung
 - Cashflow, Planung: Haupt- und Unterzeilen in Monaten und Jahren gleich abgestuft

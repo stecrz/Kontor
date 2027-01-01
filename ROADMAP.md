@@ -1668,6 +1668,11 @@ anhängen – nie löschen.
   Jahreswechsel sieht je Zahlung nur ein Jahr ihrer Reihe an statt der ganzen (wuchs quadratisch mit den Jahren), und Fristen
   und Hinweise rechnet Kontor nach jedem Abgleich im Hintergrund vor – die Übersicht wartet nicht mehr darauf. Der Wachstumstest
   hatte nur die Umsätze verdoppelt, jetzt auch die Immobilien (umgesetzt in 3.18.391).
+  Danach noch einmal die Neuberechnung (auf einer langsameren Maschine, 100.000 Umsätze, je einmal gemessen): nach einer Zuordnung 12,8 → 9,2 s,
+  nach drei neuen Umsätzen 14,5 → 12,7 s, nach einer Einstellung 5,0 → 3,1 s, ohne Änderung 5,0 → 3,2 s. Wie die Umsatzsteuer der
+  Kategorien gelesen wird, baute jeder Umsatz neu, was neben der Bank bezahlt wurde, jede Immobilie neu – jetzt je einmal je Bericht;
+  die Mietkonten nur noch, wenn sich etwas ändert, was sie lesen (Umsätze, Verträge, Briefe, Index, Tag, letzter Abruf der Bank), nicht
+  bei jeder Zuordnung (umgesetzt in 3.19.8).
   Bewusst nicht: die Konten der Buchungsregeln auf einmal statt einzeln lesen – gleich schnell, MoneyMoney müsste aber doppelt so viel liefern.
   Stand: bei 100.000 Umsätzen jede Seite unter 0,35 s, Bereichswechsel und Suche um 0,2 s, Abgleich ohne neue Umsätze meist unter 2 s
   (gleich nach einer großen Neuberechnung bis 2,6 s) – ohne die Zeit, die MoneyMoney selbst für seine Antwort braucht (nur am Mac messbar:

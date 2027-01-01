@@ -2200,7 +2200,8 @@ def tax_with_parts(ledger: Ledger, config: dict, today: date, bereiche: List[dic
     as plain values (_cached, storage.plain_copy)."""
     forms: dict = {}
     out = build_tax(ledger, config, today, bereiche, roles, immo_afa_map(config, results), forms=forms)
-    return [out, property_years.from_tax(forms, out, config, lambda *a: vat.rate_in(config, *a),
+    chosen = vat.rates(config)
+    return [out, property_years.from_tax(forms, out, config, lambda *a: vat.rate_in(config, *a, chosen),
                                          lambda im: service_charges.settings(im.get("charges"))["cats"], lambda t: vat.beside_in(config, t))]
 
 
@@ -2295,11 +2296,12 @@ def beside_the_banks(ledger: Ledger, config: dict, roles: Dict[str, str]) -> Tup
 
 
 def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict[str, str], today: date,
-                  read: Optional[Tuple[Dict[str, List[Tuple[int, Tx]]], Set[int]]] = None) -> List[dict]:
+                  read: Optional[Tuple[Dict[str, List[Tuple[int, Tx]]], Set[int]]] = None,
+                  beside: Optional[Tuple[Dict[int, str], Set[int]]] = None) -> List[dict]:
     """Jahresvergleich Kalkulation (Soll) gegen MoneyMoney (Ist): Miete, Kosten, Zinsen, Restschuld. An account kept in another
     currency is in none of them (Kontor does not convert): its bookings are left out, a linked loan account of that kind leaves
     the remaining debt unknown (None) -- "foreign" names these accounts per year. Rent and costs without the VAT in them where the
-    area files a return ("net"), as the calculation reckons them. read: bookings_by_category, for several properties."""
+    area files a return ("net"), as the calculation reckons them. read, beside: bookings_by_category and beside_the_banks, for several properties made once."""
     from report import foreign_currency          # imported here (as positions_overview does)
     fx = {u for u, a in ledger.accounts.items() if foreign_currency(a)}
     cat = norm_cat(im.get("category") or "").lower()
@@ -2333,7 +2335,8 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
     net = bool(area) and vat.settings(config, area) is not None
     is_transfer = transfer_check(config)                 # a transfer below the property's category ("Umbuchung (Objekt)"): no rent, no cost
     partners = shareholder_ids(ledger, roles)
-    aside, settled = beside_the_banks(ledger, config, roles)      # (what a partner paid for it, and what only gave him his money back)
+    chosen = vat.rates(config) if net else None
+    aside, settled = beside or beside_the_banks(ledger, config, roles)      # (what a partner paid for it, and what only gave him his money back)
     for y in years:
         soll = next(j for j in res["years"] if j["year"] == y)
         miete = kosten = zins_cat = 0.0
@@ -2361,7 +2364,7 @@ def immo_soll_ist(ledger: Ledger, config: dict, im: dict, res: dict, roles: Dict
             if t.account_uuid in fx:
                 left.add(ledger.accounts[t.account_uuid].name)
                 continue
-            amount = vat.net_in(config, area, t, full, t.amount > 0) if net else t.amount
+            amount = vat.net_in(config, area, t, full, t.amount > 0, chosen) if net else t.amount
             if t.amount > 0:
                 miete += amount
             else:
@@ -2961,9 +2964,21 @@ def lease_status(ledger: Ledger, config: dict, bereiche: List[dict], today: date
                          leases.extras_of(issued), leases.reminded_since(issued, today))
 
 
-def lease_rows(ledger, config: dict, bereiche: List[dict], today: date, prices: Any, issued: Any) -> Dict[str, List[dict]]:
+def lease_rows(ledger: Ledger, config: dict, bereiche: List[dict], today: date, prices: Any, issued: Any) -> Dict[str, List[dict]]:
     """Every lease as it stands today (lease_status), with what there is to remind its tenant of (arrears.states: "reminder") --
-    for the report and, right before a letter is made, for the service. prices: the price index as kept; issued: the letters made."""
+    for the report and, right before a letter is made, for the service. prices: the price index as kept; issued: the letters made.
+    Kept on the ledger by all it reads (LEASES_READ of the settings): a category entered or a setting of something else changed works
+    none of it out anew. When the bank was asked last counts: a read that found nothing new leaves the ledger and only moves that
+    (App.set_ledger) -- and from then on a rent not there is one not paid."""
+    key = (len(ledger.txs), tuple((a.uuid, a.iban, a.refresh) for a in ledger.accounts.values()), today.isoformat(), _bereiche_sig(bereiche),
+           json.dumps([[config.get(k) for k in LEASES_READ], prices, issued], sort_keys=True, default=str))
+    return _cached(ledger, "leases", key, lambda: _lease_rows(ledger, config, bereiche, today, prices, issued))
+
+
+LEASES_READ = ("real_estate", "areas", "fetch")           # the settings the leases' accounts and reminders read (test_kept: no other)
+
+
+def _lease_rows(ledger: Ledger, config: dict, bereiche: List[dict], today: date, prices: Any, issued: Any) -> Dict[str, List[dict]]:
     rows = lease_status(ledger, config, bereiche, today, price_index.known(prices), issued)
     try:
         arrears.states(ledger, config, bereiche, today, rows, issued, letters.ibans(config, ledger))
@@ -3039,6 +3054,7 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
                         % (tr("s_ein_konto") if len(neu) == 1 else tr("s_d_konten") % len(neu), ", ".join(k["name"] for k in neu[:5]) + (" …" if len(neu) > 5 else "")))
     immobilien = []
     read = bookings_by_category(ledger) if any(r and "error" not in r for r in immo_res.values()) else None
+    beside: Optional[Tuple[Dict[int, str], Set[int]]] = None
     for im in config.get("real_estate") or []:
         r = immo_res.get(str(im.get("id")))
         entry = {"id": im.get("id"), "name": im.get("name"), "area": im.get("area"), "in_planning": bool(im.get("in_planning")),
@@ -3050,7 +3066,8 @@ def build_report(store: Store, ledger: Ledger, config: dict, state: dict, today:
             if r["input_notes"]:          # (where its inputs come from, as written beside them: the assistant's)
                 entry["input_notes"] = r["input_notes"]
             try:
-                entry["target_actual"] = immo_soll_ist(ledger, config, im, r, roles, today, read)
+                beside = beside or beside_the_banks(ledger, config, roles)          # (once for all of them)
+                entry["target_actual"] = immo_soll_ist(ledger, config, im, r, roles, today, read, beside)
             except Exception as e:  # pragma: no cover
                 entry["target_actual"] = []
                 log.warning("Plan vs. actual %s: %s", im.get("id"), type(e).__name__)

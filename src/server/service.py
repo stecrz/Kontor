@@ -806,8 +806,9 @@ def _rental_forms(app: "App", area_id: str, year: int) -> Optional[dict]:
         cats: Dict[str, dict] = {}
         for im in mine:
             cats.update(service_charges.settings(im.get("charges"))["cats"])
+        chosen = vat_mod.rates(app.config)
         return {"mine": st.get("rental_rows") or {}, "cats": cats, "leases": lzs, "home": _rents_a_home(mine[0], lzs) if mine else True,
-                "vat": lambda t, path, brings: vat_mod.rate_in(app.config, area_id, t, path, brings), "beside": lambda t: vat_mod.beside_in(own, t),
+                "vat": lambda t, path, brings: vat_mod.rate_in(app.config, area_id, t, path, brings, chosen), "beside": lambda t: vat_mod.beside_in(own, t),
                 "refs": lambda t: tax_mod.period_refs("%s %s" % (t.purpose, t.booking_text), t.booking_date)}
     out = rental_form.area_forms(got.get((area["id"], year)) or {}, entity, year, i18n._load().get("tax_darlehen_ohne_objekt") or [], ctx_of,
                                  _partner_spans(app.config, area_id, year))

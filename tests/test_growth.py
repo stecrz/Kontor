@@ -36,6 +36,7 @@ import service  # noqa: E402
 import storage  # noqa: E402
 import tax  # noqa: E402
 import test_data_worlds as T  # noqa: E402
+import vat  # noqa: E402
 from large_world import LargeWorld, requests  # noqa: E402
 from model import Account, Ledger, Tx, norm_cat  # noqa: E402
 from test_kept import compare, kept_requests  # noqa: E402
@@ -440,6 +441,28 @@ class Growth(unittest.TestCase):
             all_ = as_many(n, m, homes, seed)
             self.assertEqual([len(LargeWorld(all_, m, seed=seed, small=True, homes=homes * k).txs) for k in (1, 2, 4)], [all_] * 3)
         self.assertEqual(by_homes(3000, 24, 3), {})
+
+    def made_in_a_report(self, n, m, homes, seed=1):
+        """How often one report works out what was paid beside the bank for all areas, and how the categories' VAT is read."""
+        g = Grown(n, m, seed, homes)
+        try:
+            g.held(True)
+            g.w.add("h0.kk0", g.w.today, -100.5, "Neuer Händler", "Rechnung"); g.app.do_run(False, False, full=False)
+            with mock.patch.object(core, "beside_the_banks", wraps=core.beside_the_banks) as beside, mock.patch.object(vat, "Rates", wraps=vat.Rates) as read:
+                g.app._rebuild_now()
+            years = sum(len(im.get("target_actual") or []) for im in g.app.dataset()["real_estate"])
+            return beside.call_count, read.call_count, years
+        finally:
+            g.held(False); g.close()
+
+    def test_worked_out_once_a_report(self):
+        """What a partner paid beside the bank, and how the categories' VAT is read: once a report (the latter once a property), never once
+        a payment -- however many properties and payments there are."""
+        few, many, longer = (self.made_in_a_report(*x) for x in ((3000, 24, 3), (3000, 24, 6), (6000, 24, 3)))
+        self.assertTrue(few[2] and many[2] > few[2], (few, many))          # (there is something to compare for each property)
+        self.assertEqual([x[0] for x in (few, many, longer)], [1, 1, 1])
+        self.assertEqual(few[1], longer[1], "read anew for each payment")
+        self.assertLessEqual(many[1] - few[1], 2 * 3 * 2, "read anew for each payment of a property")
 
     def test_random_growth(self):
         """At night: other worlds, larger ones, over other times."""

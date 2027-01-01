@@ -11,7 +11,7 @@ import threading
 import time
 import unittest
 import urllib.parse
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -51,6 +51,7 @@ def compare(t, call, app, paths, why):
     for _ in range(20):
         before, now = state(), {p: call(p) for p in paths}
         app.kept.clear()
+        getattr(app.ledger, "_results", {}).pop("leases", None)          # (core.lease_rows keeps its own, on the ledger)
         fresh = {p: call(p) for p in paths}
         if state() == before:
             break
@@ -384,6 +385,66 @@ class KeptByTheService(unittest.TestCase):
         got = app.reminders_now(props[0])                    # (its reader's own: changed, nothing kept is)
         got.clear()
         self.assertTrue(app.reminders_now(props[0]))
+
+    def test_the_leases_are_kept_by_all_they_read(self):
+        """The leases' accounts and reminders are kept on the ledger by the settings they read (core.LEASES_READ): they read no other
+        one and no category, a change of one of these -- or of the day, the letters, the price index, the time the bank was asked last (a
+        read that finds nothing new keeps the ledger and only moves that) -- works them out anew, another setting does not; what is kept
+        is what they say worked out anew, and its reader's own."""
+        app = self.app
+        self.settled()
+        led, cfg, today = app.ledger, app.config, date.today()
+        read = set()
+
+        class Noted(dict):
+            def get(self, k, default=None):
+                read.add(k)
+                return dict.get(self, k, default)
+
+            def __getitem__(self, k):
+                read.add(k)
+                return dict.__getitem__(self, k)
+        areas = core.bereiche_for(led, cfg)
+        plain = core._lease_rows(led, Noted(cfg), areas, today, app.price_state(), app.letters_issued())
+        self.assertTrue(any(x.get("months") for rows in plain.values() for x in rows))
+        self.assertEqual(read - set(core.LEASES_READ), set())
+        self.assertIn("real_estate", read)
+
+        def made(conf, day=today, issued=None):
+            with mock.patch.object(core, "_lease_rows", side_effect=core._lease_rows) as rows:
+                got = core.lease_rows(led, conf, core.bereiche_for(led, conf), day, app.price_state(), app.letters_issued() if issued is None else issued)
+            return rows.call_count, got
+        made(cfg)
+        again, got = made(cfg)
+        self.assertEqual((again, got), (0, plain))
+        got.clear()
+        self.assertEqual(made(cfg)[1], plain)
+        self.assertEqual(made(dict(cfg, tax=dict(cfg.get("tax") or {}, vat_beside={"1": 2.0}), ui="x"))[0], 0)
+        homes = copy.deepcopy(cfg["real_estate"])
+        lease = next(lz for im in homes for lz in im.get("leases") or [] if lz.get("rents"))
+        lease["rents"][-1]["net"] = round(lease["rents"][-1]["net"] + 1, 2)
+        for change in (dict(cfg, real_estate=homes), dict(cfg, fetch={"offline": [led.txs[0].account_uuid]}), dict(cfg, areas=[dict(a, letterhead={"iban": "DE00"}) for a in cfg.get("areas") or [{"id": "x"}]])):
+            self.assertEqual((made(change)[0], made(change)[0]), (1, 0))
+            self.assertEqual(made(change)[1], core._lease_rows(led, change, core.bereiche_for(led, change), today, app.price_state(), app.letters_issued()))
+        self.assertEqual((made(cfg)[0], made(cfg, today + timedelta(days=40))[0], made(cfg, issued=[{"kind": "x"}])[0]), (1, 1, 1))
+        plainly = lambda: core._lease_rows(led, cfg, areas, today, app.price_state(), app.letters_issued())
+        was = [(a, a.refresh) for a in led.accounts.values()]
+        made(cfg)
+        for back in (0, 9, 40, 400):                         # (asked today, last week, long ago: what is late, what is not known yet)
+            for a, _ in was:
+                a.refresh = a.refresh and datetime(today.year, today.month, today.day, 5, 1) - timedelta(days=back)
+            self.assertEqual(made(cfg), (1, plainly()), back)
+        for a, at in was:
+            a.refresh = at
+        made(cfg)
+        paths = [(t, t.category_path) for t in led.txs]
+        for i, t in enumerate(led.txs):
+            t.category_path = ("", "Wohnen", "Vermietung\\Miete")[i % 3]
+        try:
+            self.assertEqual((made(cfg), plainly()), ((0, plain), plain))
+        finally:
+            for t, path in paths:
+                t.category_path = path
 
     def test_the_transfers_the_report_finds(self):
         """Which bookings are a transfer the report finds, once it is built: what was asked while it was being built goes with it
