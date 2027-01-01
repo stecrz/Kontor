@@ -160,8 +160,9 @@ def _end(i: int) -> date:
     return month_end(i // 12, i % 12 + 1)
 
 
-def problems(cfg: dict) -> List[Reason]:
-    """What is wrong or missing in the valuation of a company, for the method it uses (what is entered for another one waits)."""
+def problems(cfg: dict, name_of: Callable[[Any], str] = lambda ref: str(ref).split("|")[-1].strip()) -> List[Reason]:
+    """What is wrong or missing in the valuation of a company, for the method it uses (what is entered for another one waits).
+    name_of: an account's name as it is now (Ledger.name_of)."""
     v = clean(cfg.get("valuation"))
     m = v.get("method") or "area"
     out: List[Reason] = []
@@ -190,7 +191,7 @@ def problems(cfg: dict) -> List[Reason]:
     if m == "substance":
         seen: Set[Tuple[str, str]] = set()
         for w in v.get("worths") or []:
-            name = w["account"].split("|")[-1].strip() or "?"
+            name = name_of(w["account"]) or "?"
             if not w["account"] or w["amount"] is None or not 0 <= w["amount"] <= AMOUNT_MAX or _day(w["from_date"]) is None:
                 out.append(["fw_e_marktwert", name])
             k = (w["account"].split("|")[0].strip(), w["from_date"])
@@ -441,7 +442,7 @@ class Valued(ValueSeries):
         self.stakes = stakes or {}                    # an account that holds a participation -> the company's area
         self.cfg = clean(cfg.get("valuation"))
         self.method = self.cfg.get("method") or "area"
-        self.wrong = problems(cfg)
+        self.wrong = problems(cfg, ledger.name_of)
         self.limited = area_form(area) == "corporation"
         self.earn: Optional[Earnings] = None
         self._windows: Dict[tuple, dict] = {}
@@ -463,7 +464,7 @@ class Valued(ValueSeries):
                 except KeyError:
                     u = ""
                 if u not in mine:
-                    self.missing.append((["fw_u_marktwert_konto", w["account"].split("|")[-1].strip()], None))
+                    self.missing.append((["fw_u_marktwert_konto", ledger.name_of(w["account"])], None))
                     continue
                 at = date.fromisoformat(w["from_date"])
                 self.worths.setdefault(u, []).append((at, cents(w["amount"]), w["reason"]))

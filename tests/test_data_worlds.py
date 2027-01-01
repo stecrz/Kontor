@@ -80,6 +80,9 @@ AXES = r"""(() => { const bad = []; let x = 12345;
     if (!ts.length || new Set(labs).size < labs.length || ts.some(v => !isFinite(v))) bad.push(JSON.stringify([min, max, n, least, labs]));
   }
   return bad; })()"""
+# all the page says: its texts (folded ones and a menu's choices too), what a pointer or VoiceOver is told, a field's grey text
+SAID = r"""[...document.querySelectorAll('#main, #drawer')].map(e => e.textContent).concat([...document.querySelectorAll('#main *, #drawer *')]
+  .flatMap(e => ['title', 'aria-label', 'placeholder'].map(a => e.getAttribute(a) || ''))).filter(Boolean).join('\n')"""
 # the total cash flow's amounts: shortened only where it saves room -- below 1.000 always whole, never "0,4T" (app.js: cfFlowAmt)
 FLOW_SHORT = r"""[...document.querySelectorAll('#cf-flow .cf-fl-v')].map(e => e.textContent.trim()).filter(s => /^[-−]?0[.,]\d+\s?(T|k)$/.test(s))"""
 AREA_BAR = r"""(() => { const seg = document.querySelector('#bereich-seg:not(.hidden)'); if (!seg) return '';
@@ -748,6 +751,7 @@ def check_requests(t, run, ds):
             t.assertGreater(len(body), 100, path)
         else:
             finite(body, path)
+            t.assertEqual(D.old_names(json.dumps(body, ensure_ascii=False)), [], "%s: an account renamed since by its old name" % path)
     # the status (asked every second while a sync runs): of the bookings waiting only their number -- the bookings themselves
     # with Auto-Buchungen (/api/runs), as many as the status says
     st, lr = run.call("/api/status")[1], (run.call("/api/runs")[1].get("last_run") or {})
@@ -2523,6 +2527,7 @@ def check_assistant(t, run, ds):
             res = no_nan(out)
             t.assertNotIn("That did not work", out, "%s %s: %s" % (name, args, out[:300]))
             t.assertNotIn("There is no tool", out, name)
+            t.assertEqual(D.old_names(out), [], "%s %s: an account renamed since by its old name" % (name, args))
             if isinstance(res, dict) and "error" in res:
                 t.assertTrue(args, "%s without arguments: %s" % (name, res))       # an error only for something the user named
         # the deadlines: read on with skip, the page's list and nothing else, the overdue first
@@ -3180,6 +3185,8 @@ class Pages(unittest.TestCase):
                     if bar:
                         problems.append("%s %s: Bereichsleiste: %s" % (view, h, bar))
                     problems += ["%s %s: Hauptschalter des KI-Assistenten: %s" % (view, h, x) for x in pg.evaluate(MASTER)]
+                    # an account renamed in MoneyMoney is called as it is called now, everywhere (not as the settings once noted it)
+                    problems += ["%s %s: alter Name eines umbenannten Kontos: %s" % (view, h, x) for x in D.old_names(pg.evaluate(SAID))]
                     if "odd" in w.kinds:            # names with HTML in them are text: nothing of them runs, nothing becomes an element
                         got = pg.evaluate("[window.__xss || 0, document.querySelectorAll('img[src=\"x\"]').length, [...document.querySelectorAll('#main b, #drawer b')].filter(b => b.textContent === 'Konto').length]")
                         if got != [0, 0, 0]:

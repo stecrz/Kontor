@@ -4934,7 +4934,8 @@ class Assistant:
 
     def t_get_rules(self, a: dict, ctx: dict) -> Any:
         cfg = self.app.config
-        name = lambda ref: (str(ref).split("|", 1)[1].strip() if "|" in str(ref) else str(ref)) if ref else None
+        now = _ref_names(self.app.dataset().get("accounts") or [])
+        name = lambda ref: now(ref) if ref else None
         areas = {str(b.get("id")): b.get("name") for b in cfg.get("areas") or []}
         share = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 1 else None   # as core.valid_share: a wrong one counts nowhere
         return {"areas": [{"name": b.get("name"), "kind": b.get("kind"), "your_share": share(b.get("share")), "main": bool(b.get("main_area")) or None,
@@ -4994,7 +4995,7 @@ class Assistant:
         def ref(name: Any) -> str:
             acc = self._account(ds, name)
             return "%s | %s" % (acc["uuid"], acc["name"])
-        refname = lambda r: (str(r).split("|", 1)[1].strip() if "|" in str(r) else str(r)) if r else ""
+        refname = _ref_names(ds.get("accounts") or [])
         def day(v: Any, what: str) -> str:
             try:                                         # anything else is refused, never left empty (Kontor would take a beginning of its own)
                 if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(v)):
@@ -8546,6 +8547,13 @@ def _plan_cat(z: dict, name: Any) -> Optional[str]:
     cats = [d.get("category") or "" for d in z.get("details") or [] if d.get("plan")]
     hits = [c for c in cats if c.lower() == want] or [c for c in cats if c and c.split(" / ")[-1].lower() == want]
     return hits[0] if len(hits) == 1 else None
+
+
+def _ref_names(accounts: List[dict]) -> Callable[[Any], str]:
+    """An account (or a group of them) a setting names, "id | name" -> what MoneyMoney calls it now: the name kept beside the id
+    is the one it had when the setting was saved, and counts only where the account is gone."""
+    now = {str(a.get("uuid")): str(a.get("name") or "") for a in accounts if isinstance(a, dict)}
+    return lambda ref: now.get(str(ref or "").split("|", 1)[0].strip()) or str(ref or "").split("|", 1)[-1].strip()
 
 
 def _account_names(accounts: List[dict], refname) -> Callable[[Any], Tuple[str, str]]:

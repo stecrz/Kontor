@@ -531,6 +531,12 @@ class SubstanceTests(ValuationCase):
         worth = [{"account": F.uid("v.h.kk") + " | Holding Geschäftskonto", "amount": 1, "from_date": "2026-05-01", "reason": ""}]
         _, _, d = self.plan(world(txs=business()), config({"b": dict(self.NAV, worths=worth)}))
         self.assertEqual(d["unknown"], [["fw_u_marktwert_konto", "Holding Geschäftskonto"]])
+        # ... named as MoneyMoney calls it now, not as it was called when the value was entered; gone there: as it was called then
+        for key, was, now in (("v.h.kk", "Früher Giro", "Holding Geschäftskonto"), ("v.h.weg", "Früher Giro", "Früher Giro")):
+            _, _, d = self.plan(world(txs=business()), config({"b": dict(self.NAV, worths=[dict(worth[0], account=F.uid(key) + " | " + was)])}))
+            self.assertEqual(d["unknown"], [["fw_u_marktwert_konto", now]])
+        wrong = config({"b": dict(self.NAV, worths=[dict(worth[0], account=F.uid("v.b.halle") + " | Alte Halle", amount=-1)])})
+        self.assertEqual(valuation.problems(wrong["companies"][1], world(txs=business()).name_of), [["fw_e_marktwert", "Halle Hafenstraße"]])
 
     def test_foreign_currency(self):
         led = world(txs=business())

@@ -324,6 +324,14 @@ class Ledger:
         raise KeyError(tr("s_konto_s_ist_mehrdeutig_s") %
                        (ref, "; ".join(a.path for a in cands)))
 
+    def name_of(self, ref: Any) -> str:
+        """An account a setting names ("id | name"), for a message: as MoneyMoney calls it now -- the name kept beside its id
+        only where the account is gone."""
+        try:
+            return self.resolve(str(ref or "")).name
+        except KeyError:
+            return str(ref or "").split("|")[-1].strip()
+
     def _hint(self, text: str) -> None:
         if text not in self.hints:
             self.hints.append(text)

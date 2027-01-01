@@ -6439,6 +6439,29 @@ class Rules(_Assist):
         evs = events(self.a, r["job"], until="batch")
         return r["job"], [e for e in evs if e["type"] == "entry"], next((e["id"] for e in evs if e["type"] == "batch"), None), evs
 
+    def test_an_account_renamed_since_is_called_as_it_is_now(self):
+        """The settings keep "id | name": renamed in MoneyMoney since, the rules name the account (and an area's group of them) as
+        it is called now, and a rule is found by that name; an account gone keeps the name it had."""
+        cfg, name = self.app.config, {a["uuid"]: a["name"] for a in self.app.dataset()["accounts"]}
+        was = copy.deepcopy(cfg)
+        self.addCleanup(lambda: (cfg.clear(), cfg.update(was)))
+        cfg["account_mirrors"] = [{"a": T.F.uid("priv.darl") + " | Altername", "b": T.F.uid("ga.kap.b") + " | Altername", "from_date": "2026-01-01"}]
+        cfg["counter_bookings"] = [{"accounts": [T.F.uid("gb.kk") + " | Altername"], "target": T.F.uid("gb.kap.b") + " | Altername", "ibans": [T.F.SELLER_IBAN]},
+                                   {"accounts": [T.F.uid("gb.kk") + " | Altername"], "target": T.F.uid("gb.weg") + " | Gelöscht", "ibans": ["DE02100100100006820101"]}]
+        for c, f in ((cfg["loans"][0], "loan_account"), (cfg["companies"][0], "participation")):
+            c[f] = c[f].split(" | ")[0] + " | Altername"
+        for b in cfg["areas"]:
+            b["accounts"] = [x.split(" | ")[0] + " | Altername" for x in b["accounts"]]
+        got = self.tool("get_rules")
+        self.assertNotIn("Altername", json.dumps(got, ensure_ascii=False))
+        self.assertEqual([(c["payments_on"], c["counter_booking_into"]) for c in got["counter_bookings"]], [([name[T.F.uid("gb.kk")]], name[T.F.uid("gb.kap.b")]), ([name[T.F.uid("gb.kk")]], "Gelöscht")])
+        self.assertEqual([b["account_groups"] for b in got["areas"]], [["Privat"], ["Alpha GbR"], ["Beta GbR"]])
+        self.assertEqual((got["loans"][0]["loan_account"], got["participations"][0]["participation_account"]), ("Verkäuferdarlehen", "Beteiligung an Alpha GbR"))
+        cfg["counter_bookings"].pop()                           # (an account gone: Kontor saves no rule beside it before that is put right)
+        job, cards, batch, evs = self.propose({"kind": "mirror", "action": "change", "which": "Darlehen Lindenstraße <> Kapitalkonto B", "fields": {"from": "2026-02-01"}})
+        self.assertEqual(len(cards), 1, evs)
+        self.assertNotIn("Altername", json.dumps(cards, ensure_ascii=False))
+
     def test_change_a_loan_after_the_click_and_take_back(self):
         old = copy.deepcopy(self.app.config["loans"][0])
         self.assertIn("propose_rule", self.tool("get_rules")["note"])

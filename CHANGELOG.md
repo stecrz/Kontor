@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.19.12 (2027-01-01 19:49)
+- Buchungsregeln: umbenannte Konten stehen überall sofort mit dem aktuellen Namen
+- Briefkopf: ein umbenanntes Konto bleibt gewählt, statt als fehlend zu gelten
+- KI-Assistent: nennt Konten in Regeln beim aktuellen Namen
+
 ## 3.19.11 (2027-01-01 19:15)
 - Immobilien: Mietkonten werden für Auswertung und Seiten nur noch einmal berechnet
 

@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import copy
 import random
+import re
 import threading
 import uuid as _uuid
 from datetime import date, datetime, timedelta, timezone
@@ -187,8 +188,18 @@ def month_end(d: date) -> date:
     return months_back(d, -1) - timedelta(1)
 
 
+OLD_NAME = "Altername"          # what an account was called when the settings were saved (World.renamed)
+
+
+def old_names(text: str) -> List[str]:
+    """Where a text names an account as it was called once, not as MoneyMoney calls it now: neither a setting handed on as it is
+    stored ("id | name") nor the note that says so ("heißt jetzt")."""
+    return sorted({m.group() for m in re.finditer(r"(?<![0-9a-f]{12} \| )%s [\w.]+(?![\w.]*(?:“|”) (?:heißt jetzt|is now called))" % OLD_NAME, text)})
+
+
 class World:
     """One world: from a name in FIXED, or at random from a seed."""
+    renamed = False          # (one built another way, large_world.LargeWorld: its settings name its accounts as they are)
 
     def __init__(self, name: Optional[str] = None, seed: Optional[int] = None):
         if name is not None:
@@ -212,6 +223,8 @@ class World:
         self.rnd, self.kinds, self.today = rnd, set(kinds), today
         # every other world: its transactions come as MoneyMoney's text, read by Kontor's own way (mm_plist)
         self.by_text = random.Random("by text " + self.label).random() < 0.5
+        # every other world: its accounts were renamed in MoneyMoney since the settings were saved (beside each id the name it had then)
+        self.renamed = random.Random("renamed " + self.label).random() < 0.5
         self.lock = threading.Lock()
         self.layout: List[tuple] = []           # (key, name, indent, type, group, iban, bank code, portfolio, currency)
         self.opening: Dict[str, float] = {}     # key -> balance before its first booking
@@ -651,7 +664,27 @@ class World:
         return next(x[1] for x in self.layout if x[0] == key)
 
     def ref(self, key: str) -> str:
-        return "%s | %s" % (uid(key), next(x[1] for x in self.layout if x[0] == key))
+        return "%s | %s" % (uid(key), "%s %s" % (OLD_NAME, key) if self.renamed else self.name_of(key))
+
+    def counters(self) -> List[dict]:
+        """A counter booking rule: an account of an area with an IBAN -> one kept by hand there that no other rule books into, for
+        an IBAN nobody pays from (the world's bookings stay what they are)."""
+        taken = {stake for _c, stake in self.companies} | {ln["loan"] for ln in self.loans}
+        for k, *_ in self.areas:
+            own = [x for x in self.layout if x[0].startswith(k + ".") and not x[4] and x[8] == "EUR"]
+            pays, kept = next((x[0] for x in own if x[5] and x[6]), None), next((x[0] for x in own if not x[5] and not x[6] and not x[7] and x[0] not in taken), None)
+            if pays and kept:
+                return [{"accounts": [self.ref(pays)], "target": self.ref(kept), "ibans": ["DE02100100100006820101"], "direction": "both", "from_date": "all"}]
+        return []
+
+    def letterheads(self) -> Dict[str, dict]:
+        """An area's letterhead names an account of it (none with a property: which account its rent goes to stays as it was)."""
+        out = {}
+        for k, *_ in self.areas:
+            acc = next((x[0] for x in self.layout if x[0].startswith(k + ".") and not x[4] and x[5]), None)
+            if acc and not any(p["area"] == k for p in self.properties):
+                out[k] = {"letterhead": {"account": self.ref(acc)}}
+        return out
 
     def valuation(self, c: str) -> Dict:
         """How a company is valued (from its key and the world's day, not its chance: the fixed worlds stay): two of five by EBITDA,
@@ -673,8 +706,9 @@ class World:
             # (the legal form from the area's key, not the world's chance: a company's any of the four -- the fixed worlds stay)
             "areas": [dict({"id": uid(k), "name": name, "kind": kind, "main_area": i == 0, "accounts": [self.ref(k)],
                             "form": "private" if kind == "private" else FORMS[1 + sum(map(ord, k)) % 4]},
-                           **({"share": round(share, 4)} if share is not None else {}), **area_partners(k, kind, share)) for i, (k, name, kind, share) in enumerate(self.areas)],
+                           **({"share": round(share, 4)} if share is not None else {}), **area_partners(k, kind, share), **self.letterheads().get(k, {})) for i, (k, name, kind, share) in enumerate(self.areas)],
             "companies": [dict({"area": uid(c), "participation": self.ref(stake), "retroactive_from": "all"}, **self.valuation(c)) for c, stake in self.companies],
+            "counter_bookings": self.counters(),
             "loans": [{"name": ln["name"], "loan_account": self.ref(ln["loan"]), "source_accounts": [self.ref(ln["source"])],
                        "detection": {"counter_iban": self.ibans[ln["seller"]]}, "from_date": ln["from"].isoformat(),
                        "interest": {"model": "yearly_base", "rate_list": [{"from_date": ln["buy"].isoformat(), "percent": 3.0}], "booking_day": "with_payment"},

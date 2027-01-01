@@ -3236,10 +3236,10 @@ function lhBox(b) {
   const acc = lhAccount(lh.account), mac = S.STATUS.local;
   const field = f => `<label>${t(`lh_${f}`)}</label><input type="text" class="b-lh-f" data-f="${f}" aria-label="${esc(t(`lh_${f}`))}" maxlength="200" value="${esc(lh[f] || '')}"${ph[f] ? ` placeholder="${esc(ph[f])}"` : ''}>`;
   const own = S.KONTEN.filter(k => !k.group && k.iban).sort((x, y) => (x.area_id !== b.id) - (y.area_id !== b.id));
-  const listed = !lh.account || own.some(k => lhRef(k) === lh.account);
+  const chosen = refUid(lh.account), listed = !lh.account || own.some(k => k.uuid === chosen);          // (by its id: renamed since, it is the same account)
   const accSel = `<label>${t('lh_account_0', hq('lh_account'))}</label><select class="b-lh-f b-lh-acc" data-f="account" aria-label="${esc(t('lh_account'))}"><option value="">${t('lh_account_hand')}</option>`
-    + own.map(k => `<option value="${esc(lhRef(k))}"${lhRef(k) === lh.account ? ' selected' : ''}>${esc(k.name)} · ${esc(fmtIban(k.iban).slice(0, 9))}${ELL}</option>`).join('')
-    + (listed ? '' : `<option value="${esc(lh.account)}" selected>${esc(t('lh_account_fehlt', String(lh.account).split('|').slice(1).join('|').trim()))}</option>`) + `</select>`;
+    + own.map(k => `<option value="${esc(lhRef(k))}"${k.uuid === chosen ? ' selected' : ''}>${esc(k.name)} · ${esc(fmtIban(k.iban).slice(0, 9))}${ELL}</option>`).join('')
+    + (listed ? '' : `<option value="${esc(lh.account)}" selected>${esc(t('lh_account_fehlt', refName(lh.account) || lh.account))}</option>`) + `</select>`;
   const bankF = f => { const own = lhOwn(acc, f);           // (the account's own shown, locked; what was typed kept beside it)
     return `<label>${t(`lh_${f}`)}</label><input type="text" class="b-lh-f b-lh-${f}" data-f="${f}" aria-label="${esc(t(`lh_${f}`))}" maxlength="200" value="${esc(own || lh[f] || '')}" data-typed="${esc(lh[f] || '')}"${own ? ' disabled' : ''}>`; };
   const logo = `<label>${t('lh_logo_0', hq('lh_logo'))}</label><div class="row tight b-lh-logo"><input type="hidden" class="b-lh-f" data-f="logo" value="${esc(lh.logo || '')}"><span class="small b-lh-logo-name">${esc(lh.logo ? lh.logo.split('/').pop() : t('lh_logo_keins'))}</span>`
@@ -8710,7 +8710,7 @@ function vImmobilien(id) {
   const inv = vInvestments(), loose = invUnlinked() + invLoose();          // (a property no category links, an account no investment names: Kontor's proposal)
   const h = `<div class="toolbar"><span class="sp"></span><button id="im-new" class="small" aria-haspopup="menu" title="${esc(t('inv_neu_tip'))}">${t('inv_neu')}</button></div>`;
   // the participations you hid: each shown again with its ↺
-  const hid = (S.CFG.investments_hidden || []).map(ref => { const k = S.KONTEN.find(x => x.uuid === refUid(ref)), n = k ? k.name : refName(ref) || ref;
+  const hid = (S.CFG.investments_hidden || []).map(ref => { const n = refName(ref) || ref;
     return `<span class="chip">${esc(n)}<button class="icon ghost iv-show" data-ref="${esc(ref)}" aria-label="${esc(t('inv_einblenden', n))}" title="${esc(t('inv_einblenden', n))}">↺</button></span>`; }).join('');
   return h + (inv || `<div class="card" data-ex="properties.list"><div class="v s">${t('inv_noch_keine')}</div><div class="d">${t('inv_noch_keine_d')}${more('setup-property')}</div></div>`)
     + (loose ? `<h2>${t('inv_ohne')}</h2><div class="group" data-ex="properties.unlinked">${loose}</div>` : '')
@@ -8808,12 +8808,12 @@ function vImmobilie(id) {
   // its settings: folded once it is set up -- their line says what is linked --, open where its category or its account is missing
   // (the first time only: closed by hand they stay closed) and on the page of one just made; once open they stay so while the
   // page is drawn again (data-keep). What is missing or proposed stands above them, folded or not
-  const keep = 'im-set:' + im.id, ka = im.property_account && S.KONTEN.find(x => x.uuid === refUid(im.property_account));
+  const keep = 'im-set:' + im.id;
   // (open by themselves while something is missing -- once per visit of the page: the mark goes with the folded sections, on
   // another page and at the lock)
   if (!KEEP_OPEN.has('seen:' + keep)) { KEEP_OPEN.add('seen:' + keep); if (!im.category || !im.property_account) KEEP_OPEN.add(keep); }
   if (IM.named === '#properties/' + im.id) KEEP_OPEN.add(keep);
-  const linked = [BN(im.area), im.category ? catText(im.category) : '', im.property_account ? (ka ? ka.name : refName(im.property_account)) : ''].filter(Boolean).map(esc).join(' · ');
+  const linked = [BN(im.area), im.category ? catText(im.category) : '', refName(im.property_account)].filter(Boolean).map(esc).join(' · ');
   let h = `<div class="toolbar"><a href="#properties" class="small">${t('alle_objekte')}</a><h2 style="margin:0">${esc(im.name)}</h2><span class="sp"></span>${xlsxBtn('property', `data-immo="${esc(im.id)}" data-kalk="${esc(IM.kalk || '')}"`)}<button id="im-del" class="danger small">${t('objekt_loeschen')}</button></div>
   ${immoSummary(d)}<div class="card im-set" style="margin-bottom:12px" data-ex="properties.object">${invSetupHtml(invList().find(x => x.kind === 'property' && String(x.property) === String(im.id)))}${imWorthHtml(im)}<details data-keep="${esc(keep)}"${keepOpen(keep)}><summary title="${esc(t('im_set_tip'))}">${t('im_set')}${linked ? ` <span class="muted">${linked}</span>` : ''}</summary><div class="immo-form">
     <label>${t('name')}</label><input type="text" id="im-name" value="${esc(im.name)}">
@@ -12535,10 +12535,11 @@ function rulesPreviewShow(rp, r) {
   }
   showFindings($('#rules-warn', rp), (r.warnings || []).map(w => ({severity: 'warning', text: w})).concat((r.waits || []).map(w => ({severity: 'hint', text: w}))));
 }
-// a rule as one collapsible row: name, what it books into, what is open, whether it is on; the details below
-const refName = ref => String(ref || '').split(' | ').slice(1).join(' | ') || '';
+// (an account a setting names, "id | name": called as MoneyMoney calls it now -- the name kept beside the id only where the account is gone)
+const refName = ref => { const k = (S.KONTEN || []).find(k => k.uuid === refUid(ref)); return k ? k.name : String(ref || '').split(' | ').slice(1).join(' | '); };
 // a rule the assistant made or changed: marked until you confirm it (its bookings wait for approval until then)
 const reviewMark = r => r && r.review ? `<span class="pill warn rv-pill">${t('regel_ki_pruefen')}</span><button class="small secondary rv-ok" type="button" title="${esc(t('regel_bestaetigen_tip'))}">${t('regel_bestaetigen')}</button>` : '';
+// a rule as one collapsible row: name, what it books into, what is open, whether it is on; the details below
 function ruleShell(i, name, target, on, open, body, review, rest, cls = '') {
   return `<details class="item rule${cls ? ' ' + cls : ''}" data-i="${i}"${review ? ' data-review="1"' : ''}${rest ? ` data-rest="${esc(rest)}"` : ''}${open ? ' open' : ''}><summary><span class="r-name">${esc(name || t('ohne_namen'))}</span><span class="r-target small muted">${target ? '→ ' + esc(target) : ''}</span><span class="r-pv small"></span>${on ? '' : `<span class="pill neutral">${t('aus')}</span>`}${reviewMark({review})}</summary>`
     + `<div class="rule-body">${body}<div class="rule-foot"><button class="ghost small del">${t('regel_entfernen')}</button></div></div></details>`;
@@ -12555,7 +12556,7 @@ function loanRest(l) {
   return Object.keys(r).length ? JSON.stringify(r) : '';
 }
 // ... the further accounts it is paid from, named below the one the form shows (they stay with it; the field emptied: none)
-const loanMore = l => { const more = (l.source_accounts || []).slice(1).map(r => (S.KONTEN.find(k => k.uuid === String(r).split('|')[0].trim()) || {}).name || refName(r) || String(r));
+const loanMore = l => { const more = (l.source_accounts || []).slice(1).map(r => refName(r) || String(r));
   return more.length ? `<div class="small muted f-quelle-more">${esc(t('l_zahlungen_weitere', more.join(', ')))}</div>` : ''; };
 function loanForm(l, i) {
   const z = l.interest || {}, b = l.booking || {}, e = l.detection || {};

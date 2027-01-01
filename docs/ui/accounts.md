@@ -455,7 +455,7 @@ mark (by hand, or mirrored there by an account mirror – the mirrors are planne
 each such booking counts for one payment only. Each rule is one folded row (accounts.rules.counters.rule).
 
 ### accounts.rules.counters.rule — Gegenbuchungsregel
-Folded: its name (empty: its accounts', joined by commas) → the target, then "N gegengebucht" (payments that have their counter booking; a click lists those bookings:
+Folded: its name (empty: its accounts', joined by commas) → the target – accounts as MoneyMoney calls them now, also renamed since –, then "N gegengebucht" (payments that have their counter booking; a click lists those bookings:
 drawer.booked) and "✓ aktuell" or "N Buchungen
 offen" (proposed; a click lists them). Unfolded: Name (its name here and under Auto-Buchungen; empty: the accounts', shown grey), Konten (the area, then a pop-up beside it with a tick per
 account of that area -- its value the ticked ones' names; another area unticks all; the rule applies to each ticked account), Gegen-IBANs (one per field;

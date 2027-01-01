@@ -19069,6 +19069,78 @@ class PageLogicBrowserTest(unittest.TestCase):
         finally:
             self._close(d, app, srv)
 
+    def test_an_account_renamed_later_is_called_as_it_is_now(self):
+        """The settings keep an account as "id | name": renamed in MoneyMoney since, every place names it as it is called now --
+        the head of a booking rule (a counter booking: what it books into, the accounts it is named by; a loan, a mirror, a
+        company), a property, an investment hidden, the letterhead's account (it was said to be missing), the quick search.
+        Deleted there: the name kept, said to be missing. All names made up."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("playwright fehlt")
+        import test_tour as TT
+        d = tempfile.mkdtemp(prefix="kontor-pages-")
+        store = new_store(d)
+        ref = lambda key, name: F.uid(key) + " | " + name
+        cfg = config_for_test(os.path.join(d, "Belege"))
+        cfg["counter_bookings"] = [{"accounts": [ref("gb.kk", "Stadtbank Kontokorrent")], "target": ref("gb.kap.b", "Kapitalkonto B"), "ibans": [F.SELLER_IBAN], "direction": "both", "from_date": "all"},
+                                   {"name": "Von A", "accounts": [ref("gb.kk", "Stadtbank Kontokorrent")], "target": ref("gb.kap.a", "Kapitalkonto A"), "ibans": ["DE02100100100006820101"], "direction": "both", "from_date": "all"}]
+        cfg["account_mirrors"] = [{"a": ref("priv.darl", "Darlehen Lindenstraße"), "b": ref("ga.kap.b", "Kapitalkonto B"), "from_date": "2026-01-01"}]
+        cfg["real_estate"] = [{"id": "o1", "name": "Parkweg", "area": F.uid("ga"), "property_account": ref("ga.immo", "Immobilie Parkweg")}]
+        cfg["investments_hidden"] = [ref("priv.immo", "Immobilie Lindenstraße")]
+        cfg["areas"][1]["letterhead"] = {"name": "Alpha Verwaltung GbR", "account": ref("ga.kk", "Stadtbank Kontokorrent")}
+        store.save("config.json", cfg)
+        reset_mock(); patch_today()
+        now = {"gb.kk": "Neu Kontokorrent Beta", "gb.kap.b": "Neu Verrechnung B", "gb.kap.a": "Neu Verrechnung A", "priv.darl": "Neu Darlehen", "ga.kap.b": "Neu Kapital Alpha B", "ga.vd": "Neu Kaufpreisdarlehen",
+               "ga.kk": "Neu Kontokorrent Alpha", "priv.bet.ga": "Neu Anteil Alpha", "priv.bet.gb": "Neu Anteil Beta", "ga.immo": "Neu Haus", "priv.immo": "Neu Wohnung"}
+        was = {"Stadtbank Kontokorrent", "Kapitalkonto B", "Darlehen Lindenstraße", "Immobilie Parkweg", "Immobilie Lindenstraße", "Beteiligung an Alpha GbR", "Beteiligung an Beta GbR"}
+        app = App(store, d, bridge_factory=MockBridge)
+        app.do_run(False, True)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/" % srv.server_address[1]
+        try:
+            with sync_playwright() as p:
+                b = p.chromium.launch()
+                pg = b.new_page(viewport={"width": 1400, "height": 900}); errors = []
+                pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg.goto(url + "#accounts/rules"); self._sign_in(pg, True)
+                heads = lambda box: pg.eval_on_selector_all(box + " .item > summary", "e => e.map(s => [s.querySelector('.r-name').textContent, s.querySelector('.r-target').textContent])")
+                pg.wait_for_selector("#counters .item", timeout=30000)
+                self.assertEqual(heads("#counters"), [["Stadtbank Kontokorrent", "→ Kapitalkonto B"], ["Von A", "→ Kapitalkonto A"]])
+                # renamed in MoneyMoney, the next sync reads it; nothing of the settings was touched
+                for a in MockBridge.state["accounts"]:
+                    k = next((k for k in now if F.uid(k) == a["uuid"]), None)
+                    a["name"] = now.get(k, a["name"])
+                app.do_run(False, True); app.rebuild_report(wait=True)
+                self.assertEqual(app.config["counter_bookings"][0]["target"], ref("gb.kap.b", "Kapitalkonto B"))
+                pg.goto("about:blank"); pg.goto(url + "#accounts/rules"); pg.wait_for_selector("#counters .item", timeout=30000)
+                self.assertEqual(heads("#counters"), [["Neu Kontokorrent Beta", "→ Neu Verrechnung B"], ["Von A", "→ Neu Verrechnung A"]])
+                self.assertEqual(pg.get_attribute("#counters .b-name >> nth=0", "placeholder"), "Neu Kontokorrent Beta")
+                self.assertEqual(heads("#loans"), [["Verkäuferdarlehen", "→ Neu Kaufpreisdarlehen"]])          # (the rule's own name is yours: it stays)
+                self.assertEqual(pg.inner_text(".gk-row summary .r-name"), "Neu Darlehen ⇄ Neu Kapital Alpha B")
+                self.assertEqual(pg.eval_on_selector_all(".co-card summary .r-target", "e => e.map(x => x.textContent)"), ["→ Neu Anteil Alpha", "→ Neu Anteil Beta"])
+                self.assertTrue(pg.is_disabled("#save-rules"))                          # (named anew, not changed: nothing to save)
+                # every page: no old name anywhere -- in its texts, a menu's choices, what a pointer or VoiceOver is told
+                said = "[...document.querySelectorAll('#main, #main *')].flatMap((e, i) => (i ? [] : [e.textContent]).concat(['title', 'aria-label', 'placeholder'].map(a => e.getAttribute(a) || ''))).join('\\n')"
+                for h in ("#accounts/rules", "#accounts/areas", "#accounts", "#properties", "#properties/o1", "#overview", "#balance", "#bookings", "#tax"):
+                    pg.evaluate("h => { location.hash = h; }", h); TT.settle(pg)
+                    text = pg.evaluate(said)
+                    self.assertEqual([n for n in was if n in text.replace("heißt jetzt", "")], [], h)
+                    if h == "#accounts/areas":          # the letterhead's account: still chosen, not "not found"
+                        self.assertEqual(pg.evaluate("(() => { const s = [...document.querySelectorAll('.b-lh-acc')].find(s => s.value); return s.selectedOptions[0].textContent.split(' · ')[0]; })()"), "Neu Kontokorrent Alpha")
+                    if h == "#properties":              # the one hidden: shown again under the name it has now
+                        self.assertIn("Neu Wohnung", pg.inner_text(".inv-hidden"))
+                # deleted in MoneyMoney: the name kept beside its id says which one is missing
+                MockBridge.state["accounts"] = [a for a in MockBridge.state["accounts"] if a["uuid"] != F.uid("gb.kap.b")]
+                app.do_run(False, True); app.rebuild_report(wait=True)
+                pg.goto("about:blank"); pg.goto(url + "#accounts/rules"); pg.wait_for_selector("#counters .item", timeout=30000)
+                self.assertEqual(heads("#counters")[0], ["Neu Kontokorrent Beta", "→ Kapitalkonto B"])
+                self.assertEqual(errors, [])
+                b.close()
+        finally:
+            self._close(d, app, srv)
+
     def test_investments_are_linked_by_hand(self):
         """Investitionen: a property counts only what you linked -- a category named by a word of its name is a suggestion with
         "Übernehmen", never counted before (not everything called "Immobilie" is an investment); one with further categories of

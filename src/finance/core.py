@@ -1368,14 +1368,6 @@ def main_bereich(bereiche: List[dict]) -> Optional[dict]:
 # Konfiguration pruefen
 # ---------------------------------------------------------------------------
 
-def _acct_name(ledger, ref: str) -> str:
-    """An account's name for a message (the reference itself if it is gone)."""
-    try:
-        return ledger.resolve(ref).name
-    except KeyError:
-        return str(ref).split("|")[-1].strip()
-
-
 def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Optional[Dict[str, List[dict]]] = None) -> List[Dict[str, str]]:
     """What does not fit between the settings and MoneyMoney (accounts and categories gone, values out of range). steps: filled
     with the same findings by the setup's step whose page settles them (App.setup_steps)."""
@@ -1539,7 +1531,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Op
         rs = parse_start(g.get("retroactive_from")) if g.get("retroactive_from") else ""
         if rs is None or (rs not in ("", "all") and rs > date.today()):
             add("error", tr("s_s_rueckwirkend_ungueltig") % (n, g["retroactive_from"]))
-        for e in valuation.problems(g):              # its method: what it lacks to value the company
+        for e in valuation.problems(g, ledger.name_of):              # its method: what it lacks to value the company
             add("error", tr("s_wert_verfahren_pruefen") % (tr("s_regel_beteiligung") % n, valuation.text(e)))
         targets = []
         if g.get("participation"):
@@ -1567,7 +1559,7 @@ def check_config(ledger: Ledger, categories: List[dict], config: dict, steps: Op
         ends = frozenset(str(m.get(f) or "").split("|")[0].strip() for f in ("a", "b"))
         if ends in pairs_seen and len(ends) == 2 and ends not in twice:          # said once per pair
             twice.add(ends)
-            add("warning", tr("s_spiegel_doppelt") % (tr("s_regel_gegenkonto") % _acct_name(ledger, m["a"])))
+            add("warning", tr("s_spiegel_doppelt") % (tr("s_regel_gegenkonto") % ledger.name_of(m["a"])))
         pairs_seen.add(ends)
     for i, m in enumerate(rules.mirrors(config)):          # only mirrors that book: the other side an offline account, no group, one currency
         try:
