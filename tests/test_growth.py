@@ -159,12 +159,14 @@ class Grown:
         return out
 
     def asked(self):
-        """{request: steps}, each from the state a sync leaves behind: nothing kept from the one before."""
+        """{request: steps}, each from the state a sync leaves behind: nothing kept from the one before -- nor what it reads of the
+        report's (the leases, kept on the ledger): whether the report or a page had worked them out last was chance."""
         out = {}
         self.held(True)
         try:
             for path in requests(self.info):
                 self.app.kept.clear()
+                self.app.ledger.__dict__.get("_results", {}).pop("leases", None)
                 (code, _), out[named_in(out, path)] = steps(lambda: self.r.call(path, raw=True))
                 assert code == 200, (path, code)
         finally:

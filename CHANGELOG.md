@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.19.11 (2027-01-01 19:15)
+- Immobilien: Mietkonten werden für Auswertung und Seiten nur noch einmal berechnet
+
 ## 3.19.10 (2027-01-01 18:20)
 - Cashflow und Planung: Kategorien aus MoneyMoney stehen überall klein und grau, auch unter „Investitionen“ – dort sahen sie aus wie ein Konto
 - Cashflow: Lange Kategorienamen unter „Investitionen“ werden in der Mitte gekürzt statt am Ende – der Name der Kategorie bleibt lesbar

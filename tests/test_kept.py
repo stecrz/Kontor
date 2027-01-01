@@ -446,6 +446,27 @@ class KeptByTheService(unittest.TestCase):
             for t, path in paths:
                 t.category_path = path
 
+    def test_the_leases_of_the_report_are_those_of_the_pages(self):
+        """The report works the leases out, the pages ask for the same ones: once for both -- with no price index fetched and no
+        letter made yet as with them --, whoever comes first."""
+        app = self.app
+        self.settled()
+        led, cfg, today = app.ledger, app.config, service.date.today()          # (the day the service takes)
+        areas = core.bereiche_for(led, cfg)
+        state = {core.price_index.STATE: {"months": {"2026-01": 120.0, "2026-02": 120.4}}}
+        for prices, letters in ((None, None), (None, {"issued": [{"kind": "x"}]}), (state[core.price_index.STATE], None)):
+            with mock.patch.object(core, "_lease_rows", side_effect=core._lease_rows) as rows, mock.patch.object(app, "price_state", lambda p=prices: p or {}), \
+                    mock.patch.object(app, "letters_issued", lambda x=letters: list((x or {}).get("issued") or [])):
+                led.__dict__.get("_results", {}).pop("leases", None)
+                said = [core.lease_rows(led, cfg, areas, today, prices, (letters or {}).get("issued")), core.lease_rows(led, cfg, areas, today, app.price_state(), app.letters_issued())]
+                app.kept.clear()
+                for p in cfg["real_estate"]:
+                    app.reminders_now(p["id"])
+                said.append(core.lease_rows(led, cfg, areas, today, prices, (letters or {}).get("issued")))
+                self.assertEqual(rows.call_count, 1, (prices, letters))
+                self.assertEqual(said, said[:1] * 3)
+        led.__dict__.get("_results", {}).pop("leases", None)
+
     def test_the_transfers_the_report_finds(self):
         """Which bookings are a transfer the report finds, once it is built: what was asked while it was being built goes with it
         (the positions: a payment between two of your areas is one of its category, within one area it is none)."""

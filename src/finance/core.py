@@ -2970,6 +2970,9 @@ def lease_rows(ledger: Ledger, config: dict, bereiche: List[dict], today: date, 
     Kept on the ledger by all it reads (LEASES_READ of the settings): a category entered or a setting of something else changed works
     none of it out anew. When the bank was asked last counts: a read that found nothing new leaves the ledger and only moves that
     (App.set_ledger) -- and from then on a rent not there is one not paid."""
+    # no price index and no letter yet are the same however they are said (None, empty): the report and the pages would otherwise
+    # each work them out anew and put the other's out
+    prices, issued = prices or {}, issued or []
     key = (len(ledger.txs), tuple((a.uuid, a.iban, a.refresh) for a in ledger.accounts.values()), today.isoformat(), _bereiche_sig(bereiche),
            json.dumps([[config.get(k) for k in LEASES_READ], prices, issued], sort_keys=True, default=str))
     return _cached(ledger, "leases", key, lambda: _lease_rows(ledger, config, bereiche, today, prices, issued))
