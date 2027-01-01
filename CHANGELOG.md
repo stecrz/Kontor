@@ -1,5 +1,8 @@
 # Änderungen
 
+## 3.19.5 (2027-01-01 16:47)
+- Entwicklung: Fahrplan – der Wertvorschlag nach der Miete ist bestätigt, die gemeinsame Tabelle je Immobilie abgelehnt
+
 ## 3.19.4 (2027-01-01 16:31)
 - Schnellsuche: Hat ein Abgleich einen geplanten Umsatz inzwischen gebucht, öffnet ihn der Klick trotzdem – bisher passierte nichts; gibt es ihn nicht mehr, sagt Kontor es
 

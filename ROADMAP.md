@@ -2577,13 +2577,12 @@ anhängen – nie löschen.
   seinem Klick – kein neuer Weg nach MoneyMoney. Nettokaltmiete allein, wie beim Kaufpreisfaktor üblich; vereinbart, nicht gezahlt (ein
   Rückstand ändert den Wert nicht). Die zwölf Monate statt „Dezember × 12“: vorsichtiger, und ein Auszug im Dezember macht das Haus
   nicht wertlos. Ein Monat ganz ohne Mietvertrag: unbekannt. Kein Schalter unter den Hinweisen: das leere Vielfache ist der Schalter.
+  Vom Nutzer bestätigt (2027-01-01: „Nur Wertvorschlag“).
+- **„Rechnung“, „Jahrestabelle“ und „Ergebnis“ einer Immobilie bleiben getrennte Reiter** (Nutzer, 2027-01-01): Vorgelegt waren zwei Ideen,
+  der Wertvorschlag (oben) und eine gemeinsame Tabelle „Rechnung“ mit „Ergebnis“ als Block darunter; seine Antwort: „Nur Wertvorschlag“.
+  Die Zusammenlegung ist damit abgelehnt, einen Grund nannte er nicht – nicht von selbst wieder vorschlagen, nur wenn er darauf zurückkommt.
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
-- Reiter einer Immobilie: „Rechnung“ (Ist und Plan je Jahr als Spalten), „Jahrestabelle“ (der Plan, Jahre als Zeilen) und „Ergebnis“
-  (was hineinging und zurückkam) zeigen Verwandtes an drei Stellen; „Erste Jahre“ unter Kalkulation ein viertes Mal. Empfehlung: eine
-  Tabelle „Rechnung“ als erster Reiter (Jahre als Spalten wie in seiner Tabellenkalkulation, der Plan darin, die Zusatzspalten der
-  Jahrestabelle als weitere Zeilen), „Ergebnis“ als Block darunter – erst nach seinem Ja, weil Reiter und ihre Tests auf früheren
-  Entscheidungen beruhen („Investitionen“, „Immobilienverwaltung“).
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,
   „Umsatzsteuer-Voranmeldung vervollständigt“; die Aufteilung nach § 15 Abs. 4 UStG bewusst nicht, siehe „Steuer fertigstellen“; die
   Vorsteuer aus § 13b gilt als voll abziehbar): die Berichtigung der Vorsteuer nach § 15a (Wechsel der Nutzung in den zehn Jahren nach
