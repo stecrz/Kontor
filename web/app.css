@@ -168,6 +168,10 @@ input[type=checkbox], input[type=radio] { accent-color:var(--check); }      /* a
 button.busy { position:relative; color:transparent !important; pointer-events:none; }
 button.busy::after { content:""; box-sizing:border-box; position:absolute; left:50%; top:50%; width:14px; height:14px; margin:-7px 0 0 -7px; border:2px solid rgba(0,0,0,.25); border-top-color:var(--accent-ink); border-radius:50%; animation:spin .8s linear infinite; }
 button.secondary.busy::after { border-color:var(--faint); border-top-color:var(--accent); }
+tr.going { opacity:.4; transition:opacity .15s; }
+/* what comes of a category on its way into MoneyMoney, under the field it was chosen in (drCatSay) */
+.cw-say { margin-top:7px; line-height:1.4; color:var(--muted); } .cw-say:empty { display:none; } .cw-say .spin { margin-right:6px; }
+.cw-say.ok { color:var(--pos); } .cw-say.err { color:var(--neg); }
 .working { display:inline-flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; padding:6px 0; }
 /* Schnellsuche (app.js: SEEK): the field in the menu, and the window -- a field over its hits, near the top like Spotlight; on the
    iPhone the whole width from the top, as high as the keyboard leaves free (--vh, --vt) */

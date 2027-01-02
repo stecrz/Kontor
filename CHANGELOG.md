@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.19.13 (2027-01-02 03:49)
+- Umsätze: „In MoneyMoney eintragen“ antwortet sofort und sagt darunter, was daraus wurde – eingetragen oder warum nicht
+- Umsätze: Neues aus MoneyMoney und neue Kategorien stehen sofort in Liste, Suche und Kategorisieren, nicht erst mit dem neuen Bericht
+- Auto-Buchungen: Gebuchtes steht gleich nach dem Freigeben in der Liste und lässt sich zuordnen
+- Abgleich: bei geöffnetem Kontor am Mac alle 10 Sekunden ein Blick in MoneyMoney; was du dort von Hand buchst, kommt sofort
+- Kategorisieren: Eintragen, Rückgängig und Konflikte melden das Ergebnis, sobald es feststeht
+- Oberfläche: jeder Knopf mit MoneyMoney zeigt beim Klick, dass er arbeitet
+
 ## 3.19.12 (2027-01-01 19:49)
 - Buchungsregeln: umbenannte Konten stehen überall sofort mit dem aktuellen Namen
 - Briefkopf: ein umbenanntes Konto bleibt gewählt, statt als fehlend zu gelten

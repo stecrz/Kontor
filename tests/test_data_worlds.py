@@ -412,7 +412,8 @@ def get_requests(w, ds):
            "/api/assistant/changes", "/api/help", "/api/categories/proposals", "/api/categories/written", "/api/categories/positions",
            "/api/categories/unassigned?min=", "/api/categories/unassigned?year=%s&min=" % year, "/api/offline/verifier", "/api/timemachine", "/api/python", "/api/accounting",
            "/api/transactions", "/api/transactions?limit=5000", "/api/transactions?q=" + urllib.parse.quote(D.LONG_WORD[:20]),
-           "/api/transactions?q=" + urllib.parse.quote("99.999.999,99"), "/api/package/export"]
+           "/api/transactions?q=" + urllib.parse.quote("99.999.999,99"), "/api/package/export",
+           "/api/categories/outcome?wait=1&ids=" + ",".join([str(x["id"]) for x in w.txs[:3]] + ["1", "987654321"])]
     for key in ds.get("areas") or {}:
         q = urllib.parse.quote(key)
         out += ["/api/transactions?year=%s&uncategorized=1&limit=1&entity=%s" % (year, q),

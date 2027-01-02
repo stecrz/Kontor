@@ -203,7 +203,19 @@ geladen" / "fehlt" (linked file not on the Mac / not found), and the user's note
 60 MB – dropped, chosen, at the iPhone a photo, at the Mac pasted with ⌘V, e.g. a screenshot named "Bildschirmfoto" and the time –,
 a file already in the receipt folder, or a link to a file on the Mac). The field with "In MoneyMoney eintragen" sets or changes the category in MoneyMoney –
 for every transaction in MoneyMoney, with a category or without, as for a selection (not for one Kontor only plans); a category
-MoneyMoney shows that Kontor did not set is replaced only after a question.
+MoneyMoney shows that Kontor did not set is replaced only after a question. The category counts in Kontor at once: the line
+"Kategorie" above and the row in the list show it before MoneyMoney has it.
+
+## transactions.catsay — Was aus der Kategorie wurde
+The line under the field with "In MoneyMoney eintragen", only after a click there (or ↩ in the field). "Wird in MoneyMoney
+eingetragen …" from the click on; then what came of it: "In MoneyMoney eingetragen" (MoneyMoney shows it now, also when it was
+set there already) · "MoneyMoney läuft nicht" or "ist gesperrt" (entered by itself within seconds of opening or unlocking it) ·
+"antwortet gerade nicht" (usually a window is open there; tried again after two minutes) · "Nicht eingetragen: In MoneyMoney steht
+inzwischen eine andere Kategorie" (chosen there since; the user decides under Kategorisieren → Konflikte) · "inzwischen geändert
+oder gelöscht" (the transaction is another one by now: nothing written) · "Die Kategorie gibt es in MoneyMoney nicht mehr" · or
+why Kontor refused it (no such category) · "trägt es im Hintergrund ein" (what came of it did not reach the page, e.g. Kontor
+started anew: Kategorisieren → Eingetragen shows it). The panel closed meanwhile: a note at the foot of the window says the same. For
+several transactions at once and under Kategorisieren only such a note: how many were entered (or set back), then what stayed as it was.
 
 ## transactions.vat — Umsatzsteuer der Zahlung
 In the side panel of a payment of an area that files a VAT return (set under Konten & Regeln → Steuer), below the category: how

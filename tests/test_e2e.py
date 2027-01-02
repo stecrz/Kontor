@@ -25594,6 +25594,216 @@ class DrawerPlacesBrowserTest(unittest.TestCase):
 
 
 
+class MoneyMoneyAtOnceBrowserTest(unittest.TestCase):
+    """Everything that goes to MoneyMoney answers the click at once -- however long MoneyMoney takes -- and says what came of it the
+    moment it is known; what is new there stands on the open page without waiting for the report."""
+
+    class Slow(MockBridge):
+        gate, on = None, True            # MoneyMoney takes its time: every write waits for it; closed: nothing answers
+
+        def export_accounts(self):
+            if not self.on:
+                raise mm_bridge.MoneyMoneyNotRunning("x")
+            return super().export_accounts()
+
+        def export_transactions(self, *a, **kw):
+            if not self.on:
+                raise mm_bridge.MoneyMoneyNotRunning("x")
+            return super().export_transactions(*a, **kw)
+
+        def set_transaction(self, tx_id, category=None):
+            if self.gate is not None:
+                self.gate.wait(30)
+            super().set_transaction(tx_id, category)
+
+        def add_transaction(self, *a, **kw):
+            if self.gate is not None and not self.dry_run:
+                self.gate.wait(30)
+            super().add_transaction(*a, **kw)
+
+    def page(self, check, phone=False, change=None):
+        """check(pg, app, dialogs) with a MoneyMoney that runs unless Slow.on says otherwise; a few shops without a category."""
+        Slow = self.Slow
+        Slow.gate, Slow.on = None, True
+
+        def go(pg, app, store, dialogs):
+            app.bridge_factory, app.mm_ready = Slow, lambda: Slow.on
+            MockBridge.extra_cats = [("Haushalt", 0, True, {}), ("Werkzeug", 1, False, {}), ("Garten", 1, False, {})]
+            new = [F.tx("priv.giro", date(2026, 10, 24 + n), -20.0 - n, name, "Einkauf") for n, name in enumerate(("Samenhandel", "Eisenwaren", "Gartenmarkt", "Blumenladen", "Holzhandel"))]
+            MockBridge.state["txs"] += new
+            self.raw, self.ids = {t["name"]: t for t in new}, {t["name"]: t["id"] for t in new}
+            synced(app, True, False, full=True); app.rebuild_report(wait=True)
+            quiet(pg); pg.evaluate("location.hash = '#transactions'"); pg.wait_for_selector("#ums-rows tr[data-id='%d']" % self.ids["Holzhandel"]); quiet(pg)
+            check(pg, app, dialogs)
+        PageFlowsBrowserTest._page(self, go, phone=phone, change=change)
+
+    def panel(self, pg, name):
+        row = "#ums-rows tr[data-id='%d'] td.c-name" % self.ids[name]
+        pg.click(row); until(pg, "DRW.key === 'tx:%d' && !!document.querySelector('#drawer #dr-kat')" % self.ids[name])
+
+    SAY = "(e => e ? [['busy', 'ok', 'note', 'err'].find(k => e.classList.contains(k)) || '', e.textContent.trim()] : null)(document.querySelector('#dr-cat-say'))"
+
+    def send(self, pg, cat, enter=False):
+        """The category typed and sent: what the panel says by the end of the very click -- before anything was asked of the service."""
+        pg.fill("#dr-kat", cat)
+        said = pg.evaluate("""enter => { const el = document.querySelector('#dr-cat-say'), b = document.querySelector('#dr-cat-btn'); el.textContent = '';
+            if (enter) document.querySelector('#dr-kat').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})); else b.click();
+            return [el.className, el.textContent.trim(), b.classList.contains('busy')]; }""", enter)
+        self.assertTrue(said[1], said)
+        return said
+
+    def test_the_side_panels_button(self):
+        def check(pg, app, dialogs):
+            Slow, raw = self.Slow, self.raw
+            row = lambda name: pg.inner_text("#ums-rows tr[data-id='%d']" % self.ids[name])
+            # MoneyMoney slow, a report on its way: said at once, and the category counts in the panel and in the list
+            Slow.gate = threading.Event(); self.panel(pg, "Samenhandel")
+            self.assertEqual(self.send(pg, "Haushalt › Garten"), ["cw-say small busy", "Wird in MoneyMoney eingetragen …", True])
+            until(pg, "document.querySelector('#dr-cat-now').textContent.includes('Haushalt › Garten')")
+            until(pg, "document.querySelector('#ums-rows tr[data-id=\"%d\"]').textContent.includes('Garten')" % self.ids["Samenhandel"])
+            self.assertEqual(raw["Samenhandel"]["categoryPath"], ""); self.assertEqual(pg.evaluate(self.SAY)[0], "busy")
+            self.assertEqual(pg.get_attribute("#dr-cat-say", "role"), "status")          # (VoiceOver reads it)
+            Slow.gate.set(); until(pg, self.SAY + "[0] === 'ok'")
+            self.assertEqual(pg.evaluate(self.SAY)[1], "✓ In MoneyMoney eingetragen"); self.assertEqual(raw["Samenhandel"]["categoryPath"], "Haushalt\\Garten")
+            self.assertFalse(pg.evaluate("document.querySelector('#dr-cat-btn').classList.contains('busy')")); Slow.gate = None
+            # Enter is the button; what cannot be is refused at once, nothing sent
+            n = len([w for b in MockBridge.instances for w in b.written])
+            self.assertEqual(self.send(pg, "", True)[0], "cw-say small err")
+            self.send(pg, "Gibt es nicht"); until(pg, self.SAY + "[0] === 'err'"); self.assertTrue(pg.evaluate(self.SAY)[1])
+            self.assertEqual(len([w for b in MockBridge.instances for w in b.written]), n)
+            self.send(pg, "Haushalt › Werkzeug", True); until(pg, self.SAY + "[0] === 'ok'"); self.assertEqual(raw["Samenhandel"]["categoryPath"], "Haushalt\\Werkzeug")
+            # another one chosen in MoneyMoney meanwhile: not written over -- with the way to decide
+            self.panel(pg, "Eisenwaren"); raw["Eisenwaren"].update(category="Garten", categoryPath="Haushalt\\Garten")
+            self.send(pg, "Haushalt › Werkzeug"); until(pg, self.SAY + "[0] === 'note'")
+            self.assertIn("Nicht eingetragen: In MoneyMoney steht inzwischen eine andere Kategorie", pg.evaluate(self.SAY)[1])
+            self.assertEqual(pg.get_attribute("#dr-cat-say a", "href"), "#categories/conflicts"); self.assertEqual(raw["Eisenwaren"]["categoryPath"], "Haushalt\\Garten")
+            # MoneyMoney closed: said at once what it waits for, entered once it is open
+            Slow.on = False; self.panel(pg, "Gartenmarkt")
+            self.send(pg, "Haushalt › Garten"); until(pg, self.SAY + "[0] === 'note'")
+            self.assertEqual(pg.evaluate(self.SAY)[1], "MoneyMoney läuft nicht – Kontor trägt es ein, sobald du es öffnest")
+            Slow.on = True; self.send(pg, "Haushalt › Garten"); until(pg, self.SAY + "[0] === 'ok'"); self.assertEqual(raw["Gartenmarkt"]["categoryPath"], "Haushalt\\Garten")
+            # the panel closed while it is on its way: a note says it
+            Slow.gate = threading.Event(); self.panel(pg, "Holzhandel"); self.send(pg, "Haushalt › Werkzeug")
+            until(pg, "!document.querySelector('#dr-cat-btn.busy')"); pg.keyboard.press("Escape"); until(pg, "!document.querySelector('#drawer').classList.contains('open')")
+            Slow.gate.set(); until(pg, "(e => !e.classList.contains('hidden') && e.textContent === 'In MoneyMoney eingetragen')(document.querySelector('#toast'))")
+            self.assertIn("Werkzeug", row("Holzhandel")); self.assertEqual(dialogs, [])
+            self.assertTrue(app.writing_done())
+        self.page(check)
+
+    def test_only_what_was_sent_and_what_the_first_note_said(self):
+        """Chosen with others, but left as it stands in MoneyMoney: the note counts only what was entered, and goes on saying what was not
+        -- however quickly MoneyMoney answers. Taken back: it says so, also of one changed there meanwhile."""
+        def check(pg, app, dialogs):
+            a, b, raw = self.ids["Samenhandel"], self.ids["Blumenladen"], self.raw
+            T = "document.querySelector('#toast').textContent"
+
+            def both(cat):
+                for i in (a, b):
+                    pg.check("#ums-rows tr[data-id='%d'] input.sel" % i)
+                pg.wait_for_selector("#bulk-cat"); pg.fill("#bulk-cat", cat); pg.click("#bulk-cat-btn", delay=HELD)
+            both("Haushalt › Garten"); until(pg, T + " === '2 Kategorien in MoneyMoney eingetragen'"); quiet(pg)
+            raw["Samenhandel"].update(category="Werkzeug", categoryPath="Haushalt\\Werkzeug"); raw["Blumenladen"].update(category="", categoryPath="")
+            synced(app, True, False, full=True); app.rebuild_report(wait=True); pg.evaluate("pollStatus()"); quiet(pg)
+            both("Haushalt › Garten"); pg.wait_for_selector(".dlg-t"); pg.click(".dlg-t ~ .actions button[data-v='']")
+            until(pg, T + " === 'In MoneyMoney eingetragen · 1 behält die Kategorie aus MoneyMoney'")
+            self.assertEqual((raw["Samenhandel"]["categoryPath"], raw["Blumenladen"]["categoryPath"]), ("Haushalt\\Werkzeug", "Haushalt\\Garten")); quiet(pg)
+            # taken back, one of the two changed in MoneyMoney without Kontor knowing yet
+            both("Haushalt › Werkzeug"); until(pg, T + ".startsWith('2 Kategorien in MoneyMoney')"); app.writing_done(); quiet(pg)
+            pg.evaluate("location.hash = '#categories/written'"); pg.wait_for_selector(".kw-sel[data-id='%d']" % b); quiet(pg)
+            raw["Blumenladen"].update(category="Garten", categoryPath="Haushalt\\Garten")
+            c = self.ids["Holzhandel"]; app.writing_done()
+            code = pg.evaluate("i => api('/api/categories/assign', {ids: [i], category: 'Haushalt / Garten', background: true}).then(r => r.mm.later)", c); self.assertEqual(code, 1)
+            self.assertTrue(app.writing_done()); pg.evaluate("route()"); pg.wait_for_selector(".kw-sel[data-id='%d']" % c); quiet(pg)
+            for i in (b, c):
+                pg.check(".kw-sel[data-id='%d']" % i)
+            pg.click("#kw-undo", delay=HELD)
+            until(pg, T + " === 'In MoneyMoney zurückgesetzt · In MoneyMoney inzwischen geändert – es bleibt, wie es dort steht'")
+            self.assertEqual((raw["Blumenladen"]["categoryPath"], raw["Holzhandel"]["categoryPath"]), ("Haushalt\\Garten", "Unkategorisiert"))
+            self.assertEqual(dialogs, [])
+        self.page(check)
+
+    def test_the_outcome_not_known(self):
+        """Kontor started anew while it was entering, or the connection lost: never "being entered" for good -- what the transaction's row
+        says, else where to look. A button held meanwhile is not drawn away."""
+        def check(pg, app, dialogs):
+            real = app.category_outcome
+            app.category_outcome = lambda ids, wait=0.0: (app.writing_done(), {"items": {str(i): "" for i in ids}, "settled": True, "mm": ""})[1]
+            self.panel(pg, "Samenhandel"); self.send(pg, "Haushalt › Garten"); until(pg, self.SAY + "[0] === 'ok'")
+            self.assertEqual(pg.evaluate(self.SAY)[1], "✓ In MoneyMoney eingetragen"); self.assertFalse(pg.evaluate("CW.say.size"))
+            app.category_outcome = lambda ids, wait=0.0: {"items": {str(i): "" for i in ids}, "settled": True, "mm": ""}
+            self.Slow.gate = threading.Event(); self.panel(pg, "Holzhandel"); self.send(pg, "Haushalt › Garten"); until(pg, self.SAY + "[0] === 'note'")
+            self.assertIn("steht unter Kategorisieren → Eingetragen", pg.evaluate(self.SAY)[1]); self.assertEqual(pg.get_attribute("#dr-cat-say a", "href"), "#categories/written")
+            self.Slow.gate.set(); self.assertTrue(app.writing_done()); app.category_outcome = real
+            self.assertEqual(pg.evaluate("""(async () => { await route(); let done = false; HELD.btn = document.body; const p = quietFree().then(() => { done = true; });
+                await new Promise(f => setTimeout(f, HOLD_MS + 50)); const held = done; HELD.btn = null; await p; return [held, done]; })()"""), [False, True])
+            # locked while it is on its way, the page kept for something typed: nothing left saying "being entered" after the next sign-in
+            self.Slow.gate = threading.Event(); self.panel(pg, "Gartenmarkt"); self.send(pg, "Haushalt › Garten")
+            until(pg, "document.querySelector('#ums-rows tr[data-id=\"%d\"]').textContent.includes('Garten') && document.querySelector('#dr-cat-now').textContent.includes('Garten')" % self.ids["Gartenmarkt"])
+            pg.evaluate("(() => { const i = document.querySelector('#dr-kat'); i.focus(); i.value = ''; })()"); pg.keyboard.type("Haush"); self.assertEqual(pg.evaluate(self.SAY)[0], "busy")
+            self.assertTrue(pg.evaluate("lockKeeps()")); pg.evaluate("lockNow()"); pg.wait_for_selector("#login:not(.hidden)"); self.Slow.gate.set()
+            until(pg, "!CW.on && !CW.say.size"); self.assertEqual(pg.evaluate(self.SAY)[0], "note")
+            PageLogicBrowserTest._sign_in(pg); quiet(pg); self.assertEqual(pg.evaluate(self.SAY)[0], "note")
+            # Enter while a suggestion is being chosen with the arrow keys belongs to the browser: the letters typed are not the category
+            self.panel(pg, "Eisenwaren"); pg.fill("#dr-kat", "Haushalt")
+            sent = pg.evaluate("""(() => { const i = document.querySelector('#dr-kat'), key = k => { const e = new KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}); i.dispatchEvent(e); return e.defaultPrevented; };
+                const on = () => document.querySelector('#dr-cat-btn').classList.contains('busy'), out = [];
+                key('ArrowDown'); out.push(key('Enter'), on()); i.value = 'Haushalt › Werkzeug'; i.dispatchEvent(new Event('input', {bubbles: true})); out.push(key('Enter'), on()); return out; })()""")
+            self.assertEqual(sent, [False, False, True, True]); until(pg, self.SAY + "[0] === 'ok'"); self.assertEqual(self.raw["Eisenwaren"]["categoryPath"], "Haushalt\\Werkzeug")
+        self.page(check)
+
+    def test_the_side_panel_on_the_iphone_and_dark(self):
+        """Narrow: the line stands under the field, nothing wider than the screen."""
+        def check(pg, app, dialogs):
+            self.Slow.on = False; self.panel(pg, "Samenhandel"); self.send(pg, "Haushalt › Garten"); until(pg, self.SAY + "[0] === 'note'")
+            until(pg, "document.querySelector('#drawer').getBoundingClientRect().right <= innerWidth + 1")          # (slid in)
+            got = pg.evaluate("""(() => { const b = s => document.querySelector(s).getBoundingClientRect(); return [b('#dr-cat-say').top >= b('#dr-kat').bottom, b('#dr-cat-say').right <= innerWidth,
+                document.documentElement.scrollWidth <= innerWidth + 1]; })()""")
+            self.assertEqual(got, [True, True, True])
+        self.page(check, phone=True)
+
+    def test_several_at_once_and_a_booking_that_comes_meanwhile(self):
+        """Chosen ones: the button turns at once, the list shows them while the report is still held back, and a note says what came of
+        it; a booking made in MoneyMoney stands in the open list with the next look, before the report."""
+        import service
+
+        def check(pg, app, dialogs):
+            a, b = self.ids["Samenhandel"], self.ids["Blumenladen"]
+            with service.REPORT_LOCK:
+                for i in (a, b):
+                    pg.click("#ums-rows tr[data-id='%d'] input.sel" % i)
+                pg.wait_for_selector("#bulk-cat"); pg.fill("#bulk-cat", "Haushalt › Garten")
+                self.Slow.gate = threading.Event()
+                pg.click("#bulk-cat-btn", delay=HELD)
+                for i in (a, b):
+                    until(pg, "document.querySelector('#ums-rows tr[data-id=\"%d\"]').textContent.includes('Garten')" % i)
+                self.assertEqual({self.raw[n]["categoryPath"] for n in ("Samenhandel", "Blumenladen")}, {""})
+                self.Slow.gate.set()
+                until(pg, "document.querySelector('#toast').textContent === '2 Kategorien in MoneyMoney eingetragen'")
+                new = F.tx("priv.giro", date(2026, 10, 30), -48.0, "Fahrradladen Nord", "Schlauch"); MockBridge.state["txs"].append(new)
+                synced(app, True, False, full=True)
+                pg.evaluate("pollStatus()"); until(pg, "!!document.querySelector('#ums-rows tr[data-id=\"%d\"]')" % new["id"])
+            quiet(pg)
+            # Kategorisieren the same: open, and nothing of it worked on yet -- the new one comes by itself
+            pg.evaluate("location.hash = '#categories'"); until(pg, "!!KZ.open && KZ.open.groups.some(g => g.name === 'Fahrradladen Nord')"); quiet(pg)
+            MockBridge.state["txs"].append(F.tx("priv.giro", date(2026, 10, 31), -5.0, "Kiosk am Hafen", "Zeitung"))
+            synced(app, True, False, full=True); pg.evaluate("pollStatus()"); until(pg, "KZ.open.groups.some(g => g.name === 'Kiosk am Hafen')")
+        self.page(check)
+
+    def test_the_approvals_buttons(self):
+        """Auto-Buchungen: "Freigeben" says what it does on the button the moment it is held long enough; "nicht buchen" takes the row at once."""
+        def check(pg, app, dialogs):
+            pg.evaluate("location.hash = '#bookings'"); pg.wait_for_selector("#run-live"); quiet(pg)
+            rows = pg.evaluate("document.querySelectorAll('.bk-rej').length"); self.assertGreater(rows, 1)
+            took = pg.evaluate("""(() => { const r = document.querySelector('.bk-rej').closest('tr'); document.querySelector('.bk-rej').click(); return [r.classList.contains('going'), r.inert]; })()""")
+            self.assertEqual(took, [True, True]); until(pg, "document.querySelectorAll('.bk-rej').length < %d && !document.querySelector('tr.going')" % rows); quiet(pg)
+            self.Slow.gate = threading.Event(); n = len(MockBridge.state["txs"])
+            pg.click("#run-live", delay=HELD)
+            self.assertTrue(pg.evaluate("document.querySelector('#run-live').disabled")); self.assertNotIn("(", pg.inner_text("#run-live"))
+            self.Slow.gate.set(); until(pg, "/gebucht/.test(document.querySelector('#toast').textContent)")
+            self.assertGreater(len(MockBridge.state["txs"]), n)
+        self.page(check, change=lambda c: c.update(dry_run=True))
+
+
 class TransitPanelBrowserTest(unittest.TestCase):
     """Money in transit in the balance sheet: a figure of its row opens what was under way at that month's end, a second click on
     the same figure closes the side panel and it stays closed (the click beside it closed it first, the same click must not open

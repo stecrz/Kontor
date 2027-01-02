@@ -1445,6 +1445,14 @@ class Walk:
                     if "Target page, context or browser has been closed" in str(e):
                         raise
                     self.problem(broke(e))
+            if self.c.assigns and len(self.problems) < 8 and random.Random("side %d %d" % (self.c.seed, self.n)).random() < 0.15:
+                try:                                     # (in the step's line, as above)
+                    self.tidy()
+                    self.do_side(random.Random("side way %d %d" % (self.c.seed, self.n)))
+                except Exception as e:
+                    if "Target page, context or browser has been closed" in str(e):
+                        raise
+                    self.problem(broke(e))
             if self.c.syncs and len(self.problems) < 8 and random.Random("sync %d %d" % (self.c.seed, self.n)).random() < 0.15:
                 try:                                     # (in the step's line, as above)
                     self.tidy()
@@ -4296,6 +4304,67 @@ class Walk:
             self.problem("Suchoption: danach %r statt %r" % (self.js("document.querySelector('#ufq-join').value"), j))
         if got != [True, "", k, "1" if neg else "", False]:
             self.problem("Suchoption %s: danach offen, Text, Feld, wie: %r" % (k, got))
+        self.check()
+
+    def do_side(self, rnd):
+        """A booking's side window -> "In MoneyMoney eintragen" (the button, or Enter in the field): the line under the field says at once
+        that it is on its way, then what came of it; the panel stays open, it and the row in the list behind it show the category the
+        service has for that booking by then -- and the button is free again."""
+        self.js("location.hash = '#transactions'")
+        if not self.until("S.tab === 'transactions' && !!document.querySelector('#ums-rows tr[data-id]')", 12) or not self.settle():
+            return
+        rows = self.js("""[...document.querySelectorAll('#ums-rows tr[data-id]')].filter(r => +r.dataset.id > 0 && (b => b.top > 120 && b.bottom < innerHeight - 90)(r.getBoundingClientRect())).map(r => +r.dataset.id)""")
+        if not rows:
+            return
+        i, tap = rnd.choice(rows), (lambda sel: self.pg.locator(sel).first.tap(timeout=5000)) if self.mobile else (lambda sel: self.pg.locator(sel).first.click(timeout=5000))
+        tap("#ums-rows tr[data-id='%d'] td.c-name" % i)
+        if not self.until(DRAWER_READY + " && !!document.querySelector('#drawer #dr-kat')", 8):
+            self.problem("Seitenfenster: öffnet nicht für Umsatz %d" % i)
+            return
+        cats = self.js("[...document.querySelectorAll('#drawer #dr-kats option')].map(o => o.value)")
+        if not cats:
+            return self.tidy()
+        cat, enter = rnd.choice(cats), rnd.random() < 0.4
+        self.note("Seitenfenster: Umsatz %d → %s%s" % (i, cat, " (Enter)" if enter else ""))
+        self.pg.locator("#drawer #dr-kat").fill(cat)
+        self.js("""() => { const el = document.querySelector('#dr-cat-say'), asked = () => performance.getEntriesByType('resource').filter(e => e.name.includes('/api/categories/assign')).length, n = asked();
+            window.__said = null; performance.setResourceTimingBufferSize(100000);
+            new MutationObserver(() => { if (window.__said == null && el.textContent) window.__said = asked() - n; }).observe(el, {childList: true, subtree: true, characterData: true}); }""")
+        if enter:
+            self.pg.locator("#drawer #dr-kat").press("Enter")
+        else:
+            tap("#drawer #dr-cat-btn")
+        self.snaps.clear(); self.latest.clear()          # what the pages show changes with it
+        if self.ref:
+            self.ref["stale"] = True
+        if not self.until("window.__said != null", 3):
+            self.problem("Seitenfenster: „In MoneyMoney eintragen“ sagt nichts")
+        elif self.js("window.__said"):
+            self.problem("Seitenfenster: „In MoneyMoney eintragen“ meldet sich erst mit der Antwort des Dienstes")
+        # (another category there, or one of yours waits: asked -- answered either way)
+        done = "!CW.on && !document.querySelector('#dr-cat-btn.busy') && !document.querySelector('.dlg-back')"
+        for _ in range(3):
+            self.until("document.querySelector('.dlg-back') || (%s)" % done, 20)
+            if not self.js("!!document.querySelector('.dlg-back')"):
+                break
+            tap(rnd.choice([".dlg-back [data-v='']", ".dlg-back [data-v]:not([data-v=''])"]))
+            self.pg.wait_for_timeout(100)
+        if not self.until(done, 20):
+            self.problem("Seitenfenster: kein Ergebnis nach „In MoneyMoney eintragen“")
+            return
+        look = lambda: self.js("""async i => { const u = (await api('/api/transactions?limit=1&ids=' + i)).transactions[0], p = document.querySelector('#dr-cat-now'), r = document.querySelector(`#ums-rows tr[data-id="${i}"]`),
+            say = document.querySelector('#dr-cat-say'), c = CP(u.category);
+            return {open: document.querySelector('#drawer').classList.contains('open') && !!p, want: c, panel: p ? p.textContent : null, row: r ? r.textContent : null, say: say ? say.textContent : null, busy: !!say && say.classList.contains('busy')}; }""", i)
+        end, got = time.time() + 8, look()
+        fits = lambda g: g["open"] and not g["busy"] and g["say"] and g["want"] in g["panel"]
+        while not fits(got) and time.time() < end:
+            self.pg.wait_for_timeout(200)
+            got = look()
+        if not fits(got):
+            self.problem("Seitenfenster nach dem Eintragen: %s" % got)
+        self.pg.keyboard.press("Escape") if not self.mobile else tap("#drawer .close")
+        self.until("!document.querySelector('#drawer').classList.contains('open')", 3)
+        self.settle()
         self.check()
 
     def do_assign(self, rnd):

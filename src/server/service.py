@@ -43,6 +43,7 @@ import sys
 import tempfile
 import threading
 import time
+import weakref
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -112,7 +113,7 @@ from core import calculated_loans, forget_calculations
 from core import shape as shape_config
 from core import lease_status          # noqa: E402 (area_report_figures)
 from core import beside_rent, lease_rows  # noqa: E402 (vat_beside, reminders_now)
-from core import (DEFAULT_CONFIG, booked_sides, categories_new, categories_seen, ENTRY_LOCK, REPORT_LOCK, day_order, konten_neu, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
+from core import (DEFAULT_CONFIG, booked_sides, compact_transactions, categories_new, categories_seen, ENTRY_LOCK, REPORT_LOCK, day_order, konten_neu, with_property_categories, assign_period, assign_skipped, check_file_version, positions_overview, save_positions, category_tree, category_moves, follow_categories, prune_account_settings, account_sig, all_fetched, fetched_at, account_tree, bank_accounts, bereiche_for, build_report, abruf_arten, check_config, diagnose, earliest_needed, export_package, fetch, freeze_assignments, immo_for_plan, days_of, merge_days, merge_snapshots, record_days, record_snapshot,
                      follow_plan, immo_active, immo_afa_map, immo_results, import_package, property_inputs, keep_documents, keep_logos, ledger_fp, merge_holdings, merge_mm_history, merged_config, merged_groups, not_booked_entry, not_booked_known, plan_pending, plan_today, read_transactions, refresh_accounts, rule_accounts, run_once, unavailable_text, version, version_on_disk, by_hand_booking, write_by_hand, MM_HISTORY_FILE)
 from rules import present_marks
 from model import AMOUNT_MAX, Account, Ledger, Tx, accounts_from_export, ledger_from_bytes, ledger_to_bytes, tx_from_export
@@ -253,10 +254,16 @@ ROUND_LOOK = 10                    # while MoneyMoney fetches (new data seen, th
 ROUND_STALE_DAYS = 7               # an account fetched that much before the latest one is not waited for (connection dead, account closed)
 ROUND_MAX = 600                    # a fetch in MoneyMoney not through after this long (a code not entered): not waited for any more;
                                    # ... and how far apart the fetch times of one fetch of all accounts may lie (core.all_fetched)
+WATCHED = 45                       # Kontor open and in front at the Mac (its page asked for the status this recently): a look every ROUND_LOOK
+                                   # as well -- a booking typed in MoneyMoney is there while you look
 LOOK_AGAIN = 5                     # back to Kontor (/api/sync/look): no new look when the last one is younger than this
 SCHEDULE_AFTER_ERROR = 30          # a pass of the schedule failed: the next this much later
 RETURN_SYNC = 60                   # back to Kontor: a sync when MoneyMoney was last read longer ago than this -- what the look cannot
                                    # see (a category or a text changed there, no balance moved) is there when you look
+WRITER_FIRST = 3.0                 # what you assign goes into MoneyMoney first: a new report and what is worked out ahead wait for that, at most
+                                   # this long (all at once, they took the processor from it: written after six seconds instead of one)
+OUTCOME_WAIT = 10.0                # /api/categories/outcome waits at most this long for what becomes of categories on their way
+OUTCOMES_MAX = 5000                # ... which are kept for this many transactions (in memory only)
 WRITE_RETRY = 120                  # what waits to be written in MoneyMoney and could not be: tried again this much later, once it runs
 WRITE_LOOK = 2.0                   # ... found MoneyMoney closed or locked: looked at this often (only whether its process runs) --
 WRITE_UNLOCK_LOOK = 5.0            # written within seconds of opening it; while it runs locked, asked this often whether it is unlocked --
@@ -1885,11 +1892,12 @@ def assign_categories(app: "App", ids: List[int], pfad: str, modus: str = "auto"
             go.append(i)
         cat_id = (idx.get(pfad) or {}).get("uuid") or ""
         ids_of = {p: c["uuid"] for p, c in idx.items() if c["uuid"]}
+        app.sent_off(go)
         categorize.set_waiting(kat, go, pfad, only_empty=empty, by_id=by_id, cat_id=cat_id, expect=expect, expect_ids=ids_of)
         categorize.save(app.store, kat)
         app.conflicts_count(kat)
     mm["later_ids"] += go
-    if go and app.mm_write_allowed(local) and app.ledger is not None:
+    if (go or background and mm["later_ids"]) and app.mm_write_allowed(local) and app.ledger is not None:          # (what waited already: tried anew)
         if background:
             app.write_waiting()                          # in the background: the answer at once
             mm["queued"] = True                          # (written as soon as MoneyMoney can be asked -- not only at the next sync)
@@ -1915,7 +1923,7 @@ def resolve_conflicts(app: "App", ids: List[int], take: str, local: bool, confir
     waits again to be written, only over exactly the category the list showed (confirmed: transaction -> that category; else
     MoneyMoney's as last read) -- background (the page): written as soon as MoneyMoney can be asked; else before the answer. Shows
     MoneyMoney another one by now, the conflict comes back with it (changed); MoneyMoney not reachable: yours waits (open)."""
-    out = {"ok": True, "kept": 0, "written": 0, "changed": 0, "open": 0, "error": 0, "queued": 0}
+    out: Dict[str, Any] = {"ok": True, "kept": 0, "written": 0, "changed": 0, "open": 0, "error": 0, "queued": 0, "queued_ids": []}
     queued: List[int] = []
     with categorize.LOCK:
         kat = categorize.load(app.store)
@@ -1944,6 +1952,7 @@ def resolve_conflicts(app: "App", ids: List[int], take: str, local: bool, confir
             if not app.mm_write_allowed(local) or app.ledger is None:
                 out["open"] += len(gids)
                 continue
+            app.sent_off(gids)
             shown = {i: categorize.norm_cat(str(confirmed[str(i)])) if str(i) in confirmed else categorize.mm_of(by_id[i]) for i in gids}
             categorize.set_waiting(kat, gids, path, by_id=by_id, cat_id=(idx.get(path) or {}).get("uuid") or "", expect=shown, expect_ids=ids_of)
             for i in gids:                               # yours waits instead (under Eingetragen, "ausstehend"); shows MoneyMoney
@@ -1951,7 +1960,7 @@ def resolve_conflicts(app: "App", ids: List[int], take: str, local: bool, confir
             queued += gids
         categorize.save(app.store, kat)
         app.conflicts_count(kat)
-    out["queued"] = len(queued)
+    out["queued"], out["queued_ids"] = len(queued), queued          # (which: the page asks only for these -- category_outcome)
     if queued and background:
         app.write_waiting()
     elif queued:
@@ -1975,7 +1984,7 @@ def undo_written(app: "App", ids: List[int], withdraw: List[int], background: bo
     still shows Kontor's category; background (the page): as soon as MoneyMoney can be asked, else before the answer. A change of
     yours that still waits (withdraw) is dropped: nothing was written for it. Not for an entry with a newer change waiting (that
     one first)."""
-    out: Dict[str, Any] = {"undone": 0, "changed": 0, "error": 0, "open": 0, "undone_ids": [], "queued": 0, "withdrawn": 0, "busy": 0}
+    out: Dict[str, Any] = {"undone": 0, "changed": 0, "error": 0, "open": 0, "undone_ids": [], "queued": 0, "queued_ids": [], "withdrawn": 0, "busy": 0}
     led = app.ledger
     if led is None:
         raise ValueError(tr("s_noch_kein_lauf_moneymoney_lesen"))
@@ -2011,13 +2020,14 @@ def undo_written(app: "App", ids: List[int], withdraw: List[int], background: bo
             expect[i] = mine
             backs.setdefault(back, []).append(i)
         for back, bids in backs.items():
+            app.sent_off(bids)
             categorize.set_waiting(kat, bids, back, by_id=by_id, cat_id=(idx.get(back) or {}).get("uuid") or "", expect=expect,
                                    expect_ids=ids_of, undo=True)
             category_rules.touch(kat, [by_id[i] for i in bids])          # (nor enters it again)
             queued += bids
         categorize.save(app.store, kat)
         app.conflicts_count(kat)
-    out["queued"] = len(queued)
+    out["queued"], out["queued_ids"] = len(queued), queued          # (which: the page asks only for these -- category_outcome)
     if queued and background:
         app.write_waiting()
     elif queued:
@@ -2771,6 +2781,11 @@ class App:
         self._writer_guard = threading.Lock()            # the writer in the background (write_waiting): whether it runs, whether due
         self._writer_on, self._write_due = False, False
         self._inflight: set = set()                      # the transactions being written right now (writing_now)
+        self._came: Dict[int, str] = {}                  # what became of the last ones sent (category_outcome): transaction -> word
+        self._list_lock = threading.RLock()              # the list of transactions brought up to date, one at a time (umsatzliste)
+        self._list_from, self._list_cat, self._list_rev = None, None, 0          # the state read it was made of (weak); the categories it has; counted up as it changes
+        self._read_rev = 0                               # counted up with each new state from MoneyMoney (the page draws its lists anew)
+        self._watched = 0.0                              # when the page at the Mac last asked for the status (_next_look)
         self._rules_ready: Optional[tuple] = None        # the state and the accounts' areas the last whole report was built from (apply_rules)
         self.rules_due = True                            # something came since your category rules last looked (_apply_rules)
         self.rebuild_rules = False                       # the report asked for lets your category rules run after it (request_rebuild)
@@ -3362,7 +3377,8 @@ class App:
                     self._note_seen(old)
                 return
         self.ledger, self.ledger_time, self.ledger_from_cache = ledger, datetime.now(), False
-        self.rules_due = True
+        self.rules_due = True                            # (the list of transactions follows at the next look at it: umsatzliste)
+        self._read_rev += 1
         self.kept.clear()                               # what was worked out from the state before holds its bookings in memory
         if not self._save_ledger_cache(ledger):         # the same data as cached (a new day, changed rules, an approval): the
             self._note_seen(ledger)                     # cache stays -- this read's time kept beside it
@@ -3452,7 +3468,7 @@ class App:
         with REPORT_LOCK:       # one report at a time (dataset.json); a run (reading, rules, booking) goes on beside it
             st = self.store.load("state.json", {}) or {}
             self._lease_series = price_index.known(st.get(price_index.STATE))       # (its leases' hints reckon with this index)
-            led, cfg = self.ledger, self.config
+            led, cfg, cat = self.ledger, self.config, self.store.stamp(categorize.FILE)
             try:
                 warn = list((st.get("last_run") or {}).get("warnings") or [])       # the notes of the last run stay in the report
                 # ... and what a sync dropped of your waiting assignments, until you have seen it (a sync's new last run comes
@@ -3460,9 +3476,9 @@ class App:
                 warn += [n for n in self._kept_notes(st, unseen=True) if n not in warn]
                 ds = build_report(self.store, led, cfg, st, date.today(), warn, self.categories_raw, progress)
                 self._rules_ready = (led, self.area_of(led, cfg))          # (which of its bookings are transfers is known now, in every area)
-                self.umsaetze = ds.pop("_transactions", None)
-                self.tx_lists.clear()                    # (the lists cut from the bookings before: of no use, they would only keep those in memory)
-                self._quick_tx = self._quick_rec = None
+                with self._list_lock:                    # (a state read or a category assigned while this was built: put on top at the next look)
+                    self._list_put(ds.pop("_transactions", None))
+                    self._list_from, self._list_cat = weakref.ref(led) if led is not None else None, cat
             except Exception as e:  # pragma: no cover
                 log.exception("Report from last data failed")
                 return False, tr("s_bericht_fehlgeschlagen_s") % e
@@ -3484,6 +3500,7 @@ class App:
                 rules, self.rebuild_rules = self.rebuild_rules, False
             t0 = time.time()
             log.debug("Rebuilding report (%s)", ", ".join(reasons) or "requested")
+            self.writing_done(WRITER_FIRST)
             try:
                 ok, err = self._rebuild_now()
             except Exception as e:      # anything unexpected (disk full, a file that does not open): said in the report; the worker goes on
@@ -4818,13 +4835,14 @@ class App:
             ledger = res.pop("_ledger", None)
             if ledger is not None:                        # the state in MoneyMoney (the report shows the planned bookings)
                 ledger = ledger.without_planned(res.pop("_booked", None) or ())
-            self._note_bookings(res.pop("_made", None), ledger)
+            made = res.pop("_made", None)
+            self._note_bookings(made, ledger)
+            if ledger is not None and made and made[0]:
+                ledger = self._read_back(ledger, made[0])
             cats = res.pop("_categories", None)
             ums = res.pop("_transactions", None)
             if ums is not None:
-                self.umsaetze = ums
-                self.tx_lists.clear()                    # (as above)
-                self._quick_tx = self._quick_rec = None
+                self._list_put(ums)
             failed = None
             if cats:                                      # (before the new state: what a renamed category was for stands in the old one)
                 try:
@@ -4862,6 +4880,19 @@ class App:
             return self.last_result
         finally:
             self.running, self.run_step = False, None
+
+    def _read_back(self, ledger: Ledger, rows: List[dict]) -> Ledger:
+        """What the rules just booked, as MoneyMoney holds it: its accounts read once more, so that each booking stands in Kontor at
+        once under MoneyMoney's own number -- to be given a category, proposed one, found like any other. (Until the next sync it
+        was a stand-in without a number.) Not readable now, or not all of them there yet: as it was, the next sync reads them."""
+        self.run_step = {"step": "read", "n": 0, "date_from": 0}
+        try:
+            got = refresh_accounts(self.bridge_factory(True), ledger, self.config, date.today(), {r["account_id"] for r in rows})
+        except MoneyMoneyError as e:
+            log.info("What was booked is read with the next sync (%s)", type(e).__name__)
+            return ledger
+        there = present_marks(got)
+        return got if all((r["account_id"], r["tag"]) in there for r in rows) else ledger
 
     def currency_of(self, account: str) -> str:
         a = self.ledger.accounts.get(account) if self.ledger is not None else None
@@ -5405,7 +5436,7 @@ class App:
             return
         first = not self._captured_once
         self._captured_once = True
-        known = self._capture_sig is not None
+        known, was = self._capture_sig is not None, self._capture_sig
         before, now_at = self._capture_refresh, fetched_at(accs)
         self._capture_sig = sig
         self._note_fetched(now_at)
@@ -5420,6 +5451,12 @@ class App:
             # ein weiterer Abgleich), spaetestens SETTLE_MAX nach der ersten Aenderung. Was waehrend des Lesens noch kommt,
             # verwirft das Lesen selbst (core.fetch: Kontenliste davor und danach gleich)
             now = time.time()
+            # only accounts without a bank changed, nothing else waits: no fetch, a booking typed there by hand -- at once (booking fully
+            # automatically as always: no rule books on one still being typed)
+            # -- not for what Kontor booked itself and read back: it holds that already, the sync after it comes as always
+            held = set(account_sig(self.ledger.accounts)) if self.ledger is not None else set()
+            by_hand = self._change_since is None and self._round_since is None and bool(self.config.get("dry_run", True)) \
+                and {x[0] for x in set(was or ()) ^ set(sig)} <= self._offline() and bool(set(sig) - set(was or ()) - held)
             if self._change_since is None or now - self._change_since > SETTLE_MAX:      # (one left from a sync that could not run)
                 self._change_since = now
             online = self._online()
@@ -5428,7 +5465,7 @@ class App:
             done = self._round_since is not None and all_fetched(now_at, online, self._prev_refresh, ROUND_MAX, ROUND_STALE_DAYS)
             if done:
                 self._round_since = None
-            self.mm_retry_at = now if done else min(now + SETTLE_SECONDS, self._change_since + SETTLE_MAX)
+            self.mm_retry_at = now if done or by_hand else min(now + SETTLE_SECONDS, self._change_since + SETTLE_MAX)
             self.retry_reason = "new data"
 
     def _note_fetched(self, now_at: Dict[str, datetime]) -> None:
@@ -5439,23 +5476,28 @@ class App:
                 self._prev_refresh[u] = old
         self._capture_refresh = now_at
 
-    def _online(self) -> set:
+    def _online(self, kind: str = "online") -> set:
         """The accounts MoneyMoney fetches, as the last full read shows them (Datenstand: "online"; your own choice first)."""
         led = self.ledger
         if led is None:
             return set()
         try:
-            return {u for u, a in led.accounts.items() if not a.group and led.fetch_kind(u, self.config)[0] == "online"}
+            return {u for u, a in led.accounts.items() if not a.group and led.fetch_kind(u, self.config)[0] == kind}
         except Exception:  # pragma: no cover - a reference that does not resolve: then nothing is waited for
             return set()
 
+    def _offline(self) -> set:
+        """The accounts kept by hand in MoneyMoney (Datenstand: "offline")."""
+        return self._online("offline")
+
     def _next_look(self) -> float:
-        """Seconds until the scheduler looks again: 30 while MoneyMoney runs, else 60; while a fetch runs there or new data
-        wait for their sync every ROUND_LOOK s -- and never past the moment that sync is due. At least a second."""
+        """Seconds until the scheduler looks again: 30 while MoneyMoney runs, else 60; while a fetch runs there, new data
+        wait for their sync or Kontor is open in front at the Mac (_watched) every ROUND_LOOK s -- and never past the moment that sync is due. At least a second."""
         wait = 30.0 if self._mm_seen else 60.0
         if not (self.config.get("schedule") or {}).get("automatic", True):
             return wait
-        if self._mm_seen and self.mm_probe[1] is not True and (self._change_since is not None or self._round_since is not None):
+        if self._mm_seen and self.mm_probe[1] is not True and (self._change_since is not None or self._round_since is not None
+                                                               or abs(time.time() - self._watched) < WATCHED):
             wait = ROUND_LOOK                            # (not while MoneyMoney is locked: then as usual)
         if self.mm_retry_at is not None:
             wait = min(wait, self.mm_retry_at - time.time())
@@ -5802,6 +5844,7 @@ class App:
         it said "as read", so a sync that found MoneyMoney without that category again (taken back there by hand, nothing else
         changed) took what it read for what Kontor held, and Kontor went on showing the category."""
         from core import fingerprint
+        self._list_cat = None                            # (the list of transactions looks at the categories again)
         if self.ledger is not None:
             self.ledger.fp = fingerprint(self.ledger)
             self._save_ledger_cache(self.ledger, force=True)
@@ -6267,6 +6310,8 @@ class App:
                     self._name_dropped({}, True)
                     if res["written"]:
                         self.relearn()
+                        if self.config.get("dry_run", True):
+                            replan_waiting(self, now=False)          # (what rests on a category -- a value, interest -- is proposed at once)
                 except Exception:  # pragma: no cover - the service keeps running
                     log.exception("Writing categories")
                 try:
@@ -6362,6 +6407,7 @@ class App:
                     return
                 self._warm_due = False
             try:
+                self.writing_done(WRITER_FIRST)
                 if self.ledger is None or not self.store.is_open or self.stop.is_set():
                     continue
                 reminders_of(self)                       # (the first page: the VAT returns and leases behind its cards are kept, keep)
@@ -6379,6 +6425,33 @@ class App:
         """The transactions whose waiting change is being written into MoneyMoney right now (asked under categorize.LOCK: set and
         cleared under it) -- not to be withdrawn: it is in MoneyMoney in a moment, to be taken back from there."""
         return self._inflight
+
+    def sent_off(self, ids: Iterable[int]) -> None:
+        """These go to MoneyMoney (anew): what became of them before no longer counts (category_outcome; under categorize.LOCK)."""
+        for i in ids:
+            self._came.pop(i, None)
+
+    def category_outcome(self, ids: List[int], wait: float = 0.0) -> dict:
+        """What became of categories on their way into MoneyMoney -- asked by the page right after you assigned, so that it says so
+        the moment it is known: waits up to `wait` seconds until none of them is on its way any more. items: transaction ->
+        "waiting", "written", "equal" (MoneyMoney showed it already), "conflict" (another one there by now: Kategorisieren ->
+        Konflikte), "foreign" (another one there, it stays), "gone" (another transaction by now, or none), "lacking" (the category is
+        no longer there), "error", "" (not known: nothing waits). settled: nobody is writing now -- what still waits, waits for
+        MoneyMoney (mm: "off", "locked", "busy": it did not answer). Only looks: nothing is written or changed here."""
+        end = time.time() + max(0.0, min(OUTCOME_WAIT, wait))
+        while True:
+            with self._writer_guard:
+                settled = not (self._writer_on or self._write_due)
+            if not self.store.is_open:                   # (signed out meanwhile)
+                return {"items": {}, "settled": True, "mm": ""}
+            doc = self.store.load_shared(categorize.FILE, {}) or {}
+            mine, conf = doc.get("assignment") or {}, doc.get("conflicts") or {}
+            items = {i: "waiting" if categorize.waiting(mine.get(str(i))) else "conflict" if str(i) in conf else self._came.get(i, "") for i in ids}
+            if settled or all(w not in ("waiting", "") for w in items.values()) or time.time() >= end or self.stop.wait(0.05):
+                break
+        mm = "" if "waiting" not in items.values() or not settled else "off" if not self.mm_ready() \
+            else "locked" if self._write_waits_for == "start" else "busy"
+        return {"items": {str(i): w for i, w in items.items()}, "settled": settled, "mm": mm}
 
     def writing_done(self, timeout: float = 30.0) -> bool:
         """Has the background writing finished (tests, the demo)? Waits at most `timeout` seconds."""
@@ -6437,9 +6510,16 @@ class App:
         forget: List[int] = []                            # taken back: out of Kontor's log
         todo: Dict[Tuple[str, str], Dict[int, dict]] = {}
         changed = False                                   # (what counts changed: the figures follow)
+        came: Dict[int, str] = {}                         # what the page that asks is told (category_outcome)
+
+        def told() -> None:                               # (under the lock, with what waits saved: never neither waiting nor told)
+            self._came.update(came)
+            for i in list(self._came)[:max(0, len(self._came) - OUTCOMES_MAX)]:
+                self._came.pop(i, None)
 
         def meanwhile(kat: dict, t, z: dict, mm: str) -> None:
             """MoneyMoney shows another category than when you decided."""
+            came[t.id] = "foreign" if z.get("e") or ask or z.get("undo") else "conflict"
             if z.get("e"):
                 return                                    # the card: MoneyMoney's counts
             if ask:
@@ -6465,6 +6545,8 @@ class App:
                 if t is None or z.get("t") != categorize.tx_sig(t):
                     kat["assignment"].pop(tid, None)          # never written to another transaction than the one you assigned
                     other.append(z.get("t"))
+                    if num is not None:
+                        came[num] = "gone"
                     dirty = changed = True
                     continue
                 now, goal = categorize.mm_of(t), categorize.target(z)
@@ -6473,6 +6555,7 @@ class App:
                 elif goal and now == goal:                 # set so in MoneyMoney meanwhile (by hand there)
                     kat["assignment"].pop(tid, None)
                     out["equal"].append(t.id)
+                    came[t.id] = "equal"
                     forget += [t.id] if z.get("undo") else []
                     dirty = True
                     continue
@@ -6488,6 +6571,7 @@ class App:
             if still != (kat.get("conflicts") or {}):
                 kat["conflicts"] = still
                 dirty = True
+            told()
             if dirty:
                 categorize.save(self.store, kat)
             self.conflicts_count(kat)
@@ -6545,10 +6629,12 @@ class App:
                     return False
                 for path, mode, zs, res in results:
                     for w in res["written"]:
-                        done(w["id"], zs, w["new"])
+                        if done(w["id"], zs, w["new"]):
+                            came[w["id"]] = "written"
                         out["written"].append(w["id"])
                     for i in res["equal"]:
-                        done(i, zs, path)
+                        if done(i, zs, path):
+                            came[i] = "equal"
                         out["equal"].append(i)
                         forget += [i] if mode == "undo" else []
                     for f in res["foreign"]:              # set in MoneyMoney between Kontor's read and now
@@ -6558,6 +6644,7 @@ class App:
                     for e in res["error"]:
                         if done(e["id"], zs):
                             out["error"].append(e)
+                            came[e["id"]] = {"folder": "lacking", "default": "lacking", "not_found": "gone", "differs": "gone", "unknown": "gone"}.get(e["reason"], "error")
                             changed = True
                             if e["reason"] in ("not_found", "differs"):      # changed there since Kontor read it
                                 other.append(zs[e["id"]].get("t"))
@@ -6566,10 +6653,12 @@ class App:
                     for i in res["waiting"]:              # the category is not (any more) in MoneyMoney
                         if done(i, zs):
                             out["lacking"].append(i)
+                            came[i] = "lacking"
                             lacking.append(path)
                             changed = True
                     out["open"] += list(res["open"])
                 kat["conflicts"] = categorize.open_conflicts(kat, self.ledger)
+                told()
                 categorize.save(self.store, kat)
                 self.conflicts_count(kat)
                 self._inflight = set()
@@ -6787,9 +6876,66 @@ class App:
     def umsatzliste(self) -> list:
         """Kompakte Umsatzliste des aktuellen Berichts (schreibgeschuetzt): aus dem Speicher, sonst aus transactions.json."""
         if self.umsaetze is None:
-            # (in the list's order -- a file written before pending ones stood above the booked ones of their day)
-            self.umsaetze = sorted(self.store.load_shared("transactions.json", []) or [], key=day_order, reverse=True)
+            with self._list_lock:
+                if self.umsaetze is None:                # (not the first report's, come just now)
+                    # (in the list's order -- a file written before pending ones stood above the booked ones of their day)
+                    rows, led = sorted(self.store.load_shared("transactions.json", []) or [], key=day_order, reverse=True), self.ledger
+                    # the state kept over a restart is the one the file was made of -- a category may have come after it
+                    self._list_from, self._list_cat = weakref.ref(led) if led is not None and self.ledger_from_cache else None, None
+                    self.umsaetze = rows
+        if self.ledger is not None and (not self._list_is_of(self.ledger) or self._list_cat != self.store.stamp(categorize.FILE)):
+            self._list_follow()
         return self.umsaetze
+
+    def _list_is_of(self, led: Ledger) -> bool:
+        return self._list_from is not None and self._list_from() is led
+
+    def _list_put(self, rows: Optional[list]) -> None:
+        """Another list of transactions: what was made of the one before goes (the page's lists cut from it, what the searches
+        read) -- it would only keep those bookings in memory."""
+        with self._list_lock:
+            self._list_rev += rows != self.umsaetze
+            self.umsaetze = rows
+            self.tx_lists.clear()
+            self._quick_tx = self._quick_rec = None
+
+    def _list_follow(self) -> None:
+        """The list of transactions as MoneyMoney was last read and as you assigned since -- at once, not only with the next
+        report (seconds later, longer with many bookings): a new state read makes it anew, a category only changes its rows.
+        Which bookings are transfers between your accounts is known as of the last report; the next one puts it right."""
+        with self._list_lock:
+            led, rows, cat = self.ledger, self.umsaetze, self.store.stamp(categorize.FILE)
+            new = led is not None and not self._list_is_of(led)
+            if led is None or rows is None or not (new or cat != self._list_cat):
+                return                                   # (another request just did it)
+            self._list_from, self._list_cat = weakref.ref(led), cat          # (first: what comes while this works is seen at the next look)
+            try:
+                if new:
+                    cfg = with_property_categories(self.config, led)
+                    now = compact_transactions(led, bereiche_for(led, cfg), self.store, bank_accounts(account_roles(led, cfg)))
+                else:
+                    kat, by_id, now = categorize.load(self.store), {t.id: t for t in led.txs}, []
+                    for r in rows:
+                        t = by_id.get(r["id"])
+                        path, src = categorize.effective(kat, t) if t is not None else (r["category"], r["source"])
+                        now.append(r if (path, src) == (r["category"], r["source"]) else dict(r, category=path, source=src))
+            except StoreLocked:                          # (signed out meanwhile)
+                raise
+            except Exception as e:                       # (an area that names an account no longer there): the report brings it
+                log.info("List of transactions waits for the report (%s)", type(e).__name__)
+                return
+            if now != rows:
+                self._list_put(now)
+
+    def list_rev(self) -> int:
+        """Counted up whenever the list of transactions changed (/api/status: the page draws it anew then, without waiting for the
+        report). Nobody looked at the list yet: nothing is read for this."""
+        try:
+            if self.umsaetze is not None:
+                self.umsatzliste()
+        except StoreError:                               # (signed out meanwhile, a file that does not open)
+            pass
+        return self._list_rev
 
     def dataset(self, shared: bool = False) -> dict:
         """The report with your planning (_planned) and what is due now. shared: the one kept, for who only reads it (an answer,
@@ -7055,6 +7201,7 @@ class App:
             "last_run": st.get("last_run"),
             "last_result": self.last_result,
             "report": self.bericht_status(),
+            "lists": {"transactions": self.list_rev(), "read": self._read_rev},          # (changed: the page's lists are drawn anew, before the report)
             "restart_pending": self.code_changed(),
             "update": self.update_info,
             "touchid": auth.touchid_available() and loopback, "touchid_active": self.touchid_on(),
@@ -7133,7 +7280,7 @@ DEMO_GET = frozenset(("/api/status", "/api/dataset", "/api/config", "/api/accoun
                       "/api/transactions", "/api/transactions/balance", "/api/transaction", "/api/receipts", "/api/receipts/auto", "/api/receipts/file", "/api/receipts/invoice", "/api/export/property.xlsx", "/api/package/export",
                       "/api/assistant/status", "/api/assistant/example", "/api/assistant/chats", "/api/assistant/chat", "/api/assistant/changes", "/api/assistant/poll", "/api/assistant/file",
                       "/api/assistant/invoice", "/api/find", "/api/find/meaning",
-                      "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written",
+                      "/api/help", "/api/check/status", "/api/history", "/api/categories/positions", "/api/categories/written", "/api/categories/outcome",
                       "/api/categories/conflicts", "/api/categories/unassigned", "/api/categories/proposals", "/api/categories/doubts", "/api/properties/template",
                       "/api/price_index", "/api/reminders", "/api/deadlines", "/api/vat", "/api/vat/rates", "/api/tax/forms", "/api/tax/distribution", "/api/tax/package",
                       "/api/properties/invoices", "/api/properties/invoice.pdf", "/api/properties/index_letter.pdf", "/api/letterhead/sample.pdf", "/api/properties/depreciation",
@@ -9940,6 +10087,7 @@ def make_handler(app: App):
                 a = getattr(app, "_assistant", None)            # the mark beside "KI-Assistent": its last answer (never started: none)
                 st["assistant"] = a.activity() if a is not None and self._assistant_ok(s) and assistant_mod.settings(app.config)["enabled"] else None
                 if self._is_local(s):
+                    app._watched = time.time()           # (open in front at the Mac -- its page asks only then: App._next_look)
                     st["read_only"], st["confirm"] = False, False
                 else:                                    # from another device: changes only from an added iPhone, each with Face ID (also in the demo)
                     dsess = self._device_session(s)
@@ -10395,6 +10543,11 @@ def make_handler(app: App):
                 return self._json(200, dict(got, new=[c["id"] for c in app.categories_new()]))
             if path == "/api/categories/written":
                 return self._json(200, dict(app.categories_written(q.get("rule") or ""), local=self._may_change(s)))
+            if path == "/api/categories/outcome":
+                ids = id_list([x for x in str(q.get("ids") or "").split(",") if x])
+                if not ids or len(ids) > 2000:
+                    return self._json(400, {"error": tr("s_keine_umsaetze_angegeben" if not ids else "s_hoechstens_2000")})
+                return self._json(200, app.category_outcome(ids, int(q["wait"]) if re.fullmatch(r"[0-9]{1,2}", str(q.get("wait") or "")) else 0))
             if path == "/api/categories/conflicts":
                 return self._json(200, dict(app.categories_conflicts(), local=self._may_change(s)))
             if path == "/api/categories/unassigned":
@@ -13458,6 +13611,7 @@ class _Server(ThreadingHTTPServer):
 def serve(app: App) -> None:
     """Oberflaeche auf 127.0.0.1 (immer, http -- fuer den Mac mit Touch ID) und zusaetzlich auf der
     eingestellten Tailscale-Adresse (fuer das iPhone; mit TLS, wenn ein Zertifikat eingetragen ist)."""
+    sys.setswitchinterval(0.0005)           # a click is answered at once while a report is worked out beside it (Python lets a busy thread go on ten times as long)
     ui = app.config.get("ui", {}) or {}
     extra = (ui.get("bind") or "127.0.0.1").strip()
     if not bind_allowed(extra):

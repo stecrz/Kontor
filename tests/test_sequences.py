@@ -290,6 +290,10 @@ class Sequence:
             self.note("replace %d" % len(pend))
             code2, r2 = self.call("/api/categories/assign", dict(body, ids=[x["id"] for x in pend], replace=True))
             self.t.assertEqual(((r2.get("mm") or {}).get("pending") if code2 == 200 else []), [], "asked again after replacing")
+        if code == 200 and (r.get("mm") or {}).get("queued"):
+            self.what_came(ids)
+            if not pend:                                      # (else another answer may have sent them anew)
+                self.what_came(r["mm"]["later_ids"], cat)
         self.done_writing()
         foreign = ((r.get("mm") or {}).get("foreign") or []) if code == 200 else []
         if foreign and self.rnd.random() < 0.6:   # the question: yes, overwrite what MoneyMoney showed
@@ -300,6 +304,60 @@ class Sequence:
             self.call("/api/categories/assign", {"ids": [f["id"] for f in foreign], "category": cat, "mode": "overwrite", "confirmed": conf, "wait": True,
                                                  "background": back})
             self.done_writing()
+
+    def what_came(self, ids, cat=None):
+        """What the page is told of what it just sent (/api/categories/outcome), asked at once: answered within seconds, a word for
+        each -- and it is true: "waiting" waits, "conflict" stands under Konflikte, "entered" and "there already" are in MoneyMoney.
+        cat: these went out with this category -- "entered" means just that one stands there now."""
+        ids = list(dict.fromkeys(i for i in ids if isinstance(i, int) and not isinstance(i, bool) and i > 0))[:2000]
+        t0 = time.time()
+        code, r = self.call("/api/categories/outcome?wait=10&ids=" + ",".join(map(str, ids)))
+        self.t.assertEqual(code, 200, r)
+        self.t.assertEqual(set(r["items"]), set(map(str, ids)), "told of others than asked")
+        self.t.assertLess(time.time() - t0, 20, "the outcome takes too long")
+        self.t.assertLessEqual(set(r["items"].values()), {"", "waiting", "written", "equal", "conflict", "foreign", "gone", "lacking", "error"})
+        if not r["settled"]:
+            return
+        kat = categorize.load(self.run.app.store)
+        waits, conf = {i for i, z in kat["assignment"].items() if categorize.waiting(z)}, set(kat.get("conflicts") or {})
+        with self.w.lock:
+            there = {str(x["id"]): x["categoryPath"] for x in self.w.txs}
+        self.t.assertEqual(r["mm"] if "waiting" in r["items"].values() else "", r["mm"], "why it waits, though nothing does")
+        for i, word in r["items"].items():
+            self.t.assertEqual(word == "waiting", i in waits, "%s: %r" % (i, word))
+            self.t.assertTrue(word != "conflict" or i in conf, i)
+            self.t.assertTrue(word not in ("written", "equal") or there.get(i), "%s: %r, MoneyMoney shows no category" % (i, word))
+            if cat is not None and word in ("written", "equal"):
+                self.t.assertEqual(categorize.norm_cat(there.get(i) or ""), categorize.norm_cat(cat), "%s: %r, MoneyMoney shows another one" % (i, word))
+        if self.offline_mm:
+            self.t.assertEqual({w for w in r["items"].values()} & {"written", "error"}, set(), "MoneyMoney is closed")
+
+    def check_list(self, settled=True):
+        """Umsätze right after the step, the report still on its way (settled=False): every booking Kontor read, with the category it
+        counts with now -- which accounts belong to an area is the report's to say (areas changed: with the next one)."""
+        app = self.run.app
+        if app.ledger is None or app.umsatzliste() is None:
+            return
+
+        def counts(led):
+            kat = categorize.load(app.store)
+            return {t.id: categorize.effective(kat, t) for t in led.txs}
+        for _ in range(20):                        # (the writer works beside it: a state that holds from before the list to after it)
+            led = app.ledger
+            now, rows = counts(led), app.umsatzliste()
+            if led is app.ledger and counts(led) == now and all((x["category"], x["source"]) == now.get(x["id"]) for x in rows):
+                break
+            time.sleep(0.02)
+        try:
+            inside = {a.uuid for b in service.bereiche_for(led, app.config) for a in b["leaves"]}
+        except Exception:                          # (an area that names an account no longer there: the list waits for the settings)
+            return
+        if not settled:
+            inside &= {x["account"] for x in rows}
+            rows = [x for x in rows if x["account"] in inside]
+        self.t.assertEqual({x["id"] for x in rows}, {t.id for t in led.txs if t.account_uuid in inside}, "the list is not what was read")
+        for x in rows:
+            self.t.assertEqual((x["category"], x["source"]), now[x["id"]], "the list shows another category than counts: %s" % x["id"])
 
     def done_writing(self):
         """The writing in the background has ended (it never stops, nor writes twice)."""
@@ -465,7 +523,9 @@ class Sequence:
             body["background"] = True
         self.note("undo %s%s" % (str(ids)[:60], " withdraw %s" % body["withdraw"] if body.get("withdraw") else ""))
         self.remember(ids, "")
-        self.call("/api/categories/undo", body)
+        code, r = self.call("/api/categories/undo", body)
+        if code == 200 and r.get("queued_ids") and body.get("background"):
+            self.what_came(r["queued_ids"])
         self.done_writing()
 
     def conflicts(self):
@@ -475,7 +535,11 @@ class Sequence:
         take = self.rnd.choice(["mm", "mine", "mine", "x", None])
         self.note("conflicts %s %r" % (str(ids)[:40], take))
         self.remember(ids, "")
-        self.call("/api/categories/conflicts", {"ids": ids, "take": take, "background": self.queue_rnd.random() < 0.5})
+        code, r = self.call("/api/categories/conflicts", {"ids": ids, "take": take, "background": self.queue_rnd.random() < 0.5})
+        if code == 200:
+            self.t.assertLessEqual(set(r["queued_ids"]), set(items), "sent, though it was no conflict")
+            if r["queued_ids"]:
+                self.what_came(r["queued_ids"])
         self.done_writing()
 
     def sync(self):
@@ -1652,6 +1716,7 @@ class Sequence:
     def check(self, sync=False, every_request=False):
         self.check_writes(sync)
         self.check_journal()
+        self.check_list(settled=False)
         run, app = self.run, self.run.app
         if app.ledger is not None:                           # (while the report of the step is still being built: check_kept looks again after it)
             for p in self.few_pages():
@@ -1662,6 +1727,7 @@ class Sequence:
             read = {u: round(a.balance, 2) for u, a in app.ledger.fork().without_planned().accounts.items() if u in held}
             self.t.assertEqual(read, {u: v for u, v in held.items() if u in read}, "balances after the sync")
         run.wait_report()
+        self.check_list()
         ds = app.dataset()
         no_nan(json.dumps(ds, default=str))
         finite(ds, "dataset")

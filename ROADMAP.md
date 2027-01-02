@@ -2610,6 +2610,18 @@ anhängen – nie löschen.
   Investitionen, wo die Kategorie selbst die Zeile ist (Sparen, Kaufkosten, „→ kein Konto in MoneyMoney“) – bisher so groß wie ein Konto.
   Normal groß bleiben Positionen, Konten, Darlehen, Beteiligungen und andere Bereiche: Das sind andere Dinge. Die Überschrift einer Art
   bleibt es auch, wenn eine einzige, gleichnamige Kategorie sie füllt. Planung ebenso (dieselbe Tabelle). (umgesetzt in 3.19.10)
+- **Was mit MoneyMoney zu tun hat, antwortet sofort** (Nutzer, 2027-01-02: „In MoneyMoney eintragen … sehr lange keine Reaktion. Sollte
+  sofort bestätigt oder verneint werden … der Umsatz sofort auch in Kontor entstehen, sobald er in MoneyMoney gebucht wurde … in
+  Auswertungen angezeigt oder vorgeschlagen werden wie alle anderen … insbesondere sofortiges Feedback“): Jeder Knopf, der MoneyMoney
+  braucht, zeigt mit dem Klick, dass er arbeitet; was daraus wurde, sagt Kontor in dem Moment, in dem es feststeht (eingetragen, läuft
+  nicht, gesperrt, dort steht inzwischen etwas anderes …) – im Seitenfenster unter dem Feld, sonst als Meldung. Das Seitenfenster
+  trägt deshalb wie alles andere im Hintergrund ein. Die Umsatzliste wartet nicht mehr auf den Bericht: Was gelesen, zugeordnet oder
+  gebucht ist, steht sofort unter Umsätze, in der Suche und unter Kategorisieren; die Auswertungen folgen Sekunden später. Was die
+  Buchungsregeln buchen, liest Kontor gleich danach aus MoneyMoney zurück (bisher stand bis zum nächsten Abgleich ein Platzhalter da,
+  der sich nicht kategorisieren ließ). Selbst entschieden: Das Eintragen geht vor, ein Bericht wartet höchstens drei Sekunden darauf;
+  ist Kontor am Mac offen, sieht es alle 10 statt 30 Sekunden in die Kontenliste; haben sich dort nur Offline-Konten geändert, liest es
+  sofort – nicht beim vollautomatischen Buchen: Keine Regel soll auf eine Buchung antworten, die noch getippt wird. Mehrere Kategorien
+  gehen weiter einzeln nach MoneyMoney (etwa eine je Sekunde): gebündelt ließe sich nicht jede direkt vor dem Schreiben prüfen. (umgesetzt in 3.19.13)
 
 ## Offen (Entscheidung steht aus – mit Empfehlung vorlegen, wenn der Punkt dran ist)
 - Umsatzsteuer, was die Voranmeldung noch nicht kann (die Sondervorauszahlung und § 13b beim Grundstückskauf stehen – oben,

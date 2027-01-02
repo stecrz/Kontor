@@ -179,7 +179,8 @@ class SeekBrowserTest(unittest.TestCase):
         T.reset_mock()
         T.patch_today()
         cls.app = T.App(store, cls.dir, bridge_factory=T.MockBridge)
-        cls.app.do_run(False, True)
+        with mock.patch.object(T.App, "_read_back", lambda self, ledger, rows: ledger):          # (MoneyMoney not to be asked right after booking:
+            cls.app.do_run(False, True)                                                            # what was booked stands there without its number until the next sync)
         TA.install(cls.app, speech=True)
         cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), T.make_handler(cls.app))
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()

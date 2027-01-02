@@ -379,7 +379,7 @@ def requests(info: dict) -> List[str]:
     big, home, let = info["areas"][1], info["areas"][0], info["areas"][-1]
     out = ["/api/status", "/api/dataset", "/api/config", "/api/accounts", "/api/categories", "/api/sync", "/api/runs", "/api/receipts",
            "/api/reminders", "/api/deadlines", "/api/help", "/api/categories/unassigned?limit=300", "/api/categories/proposals", "/api/categories/doubts",
-           "/api/categories/positions", "/api/categories/written", "/api/categories/conflicts",
+           "/api/categories/positions", "/api/categories/written", "/api/categories/conflicts", "/api/categories/outcome?wait=1&ids=1,2,3",
            "/api/transactions?limit=300", "/api/transactions?limit=300&entity=" + q(big), "/api/transactions?limit=300&q=" + q(named(42) + " GmbH"),
            "/api/transactions?limit=300&q=nirgends-zu-finden", "/api/transactions?limit=300&q=123", "/api/transactions?limit=300&year=%s&entity=%s" % (y, q(big)),
            "/api/find?q=" + q(named(42) + " GmbH"), "/api/find?q=1.200", "/api/find?q=nirgends-zu-finden",

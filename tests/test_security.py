@@ -1706,6 +1706,12 @@ class LinkedDocuments(unittest.TestCase):
         for key in said:
             self.assertIn('"%s":[' % key, words)
 
+    def test_what_came_of_a_category_is_never_kept_offline(self):
+        """The outcome of a category on its way to MoneyMoney is true for that moment only: kept, the iPhone would say "entered" of a
+        later one it lost the connection to -- and every assignment would leave an answer of its own behind."""
+        with open(os.path.join(ROOT, "web", "sw.js"), encoding="utf-8") as fh:
+            self.assertIn("'/api/categories/outcome'", re.search(r"const NO_CACHE = \[([^\]]*)\]", fh.read()).group(1))
+
     def test_files_are_never_kept_offline(self):
         """Every request handing out a file of this Mac (a receipt, a linked document: ".../file") or a file Kontor makes (an
         invoice's preview, an export) is one the iPhone's offline copy never keeps (sw.js NO_CACHE)."""

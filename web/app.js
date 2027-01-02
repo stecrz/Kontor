@@ -1404,7 +1404,7 @@ const WIPE_KEEP = {
   AS: ['open', 'prev', 'effort', 'save', 'gen', 'cw', 'taW', 'ptr', 'loadVis', 'openSeq'],          // (the panel open or not, counts and widths -- nothing said or noted)
   SEEK: ['run'], BOOK: ['seq'], FIND: ['tm', 'mt', 'mo', 'fr', 'iv'], BCH: ['ro'], LC: ['ro'], CF: ['ro'], UC: ['ro'], UMSC: ['ro'], NAV: ['n', 'run'], WALK: ['on']};
 const copyOf = v => v instanceof Set ? new Set(v) : v instanceof Map ? new Map(v) : Array.isArray(v) ? v.map(copyOf) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copyOf(x)])) : v;
-const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, BU, DWH, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, LRR, AF, NK, HW, DL, STEPS, WALK, INVS});
+const wipeParts = () => ({SEEK, S, AS, ASB, BOOK, BU, DWH, KZ, IM, RPV, DRW, HD, HC, RB, BCH, LC, CF, UC, UMSC, FIND, REFSEL, QK, CTX, NAV, ATTACH, DOC_FOUND, UMS_STEP, UFQ, UFK, LZ, LSI, LSX, LRR, AF, NK, HW, DL, STEPS, WALK, INVS, CW});
 const wipeFresh = () => { const f = Object.assign({UMS: copyOf(UMS), KB_EFF: copyOf(KB_EFF), KB_KINDS: copyOf(KB_KINDS)}, Object.fromEntries(Object.entries(wipeParts()).map(([k, o]) => [k, copyOf(o)]))); f.S.csrf = null; return f; };
 // Fields typed into since they were drawn (the page's, the side panel's): what waits for its button -- a planned event, a rule, a
 // figure in an open cell -- is not saved yet. A field counts while it is still on the page and holds something else than it was
@@ -1646,7 +1646,7 @@ async function revalidate() {
 }
 function lookMM() {
   // back to Kontor at the Mac: new data in MoneyMoney synced now, not after the wait for the fetch there (App.look_now) -- the status follows
-  api('/api/sync/look', {}).then(r => { if (r && r.started) setTimeout(() => pollStatus().catch(() => {}), 2500); }).catch(() => {});
+  api('/api/sync/look', {}).then(r => { if (r && r.started) for (const ms of [800, 2500]) setTimeout(() => pollStatus().catch(() => {}), ms); }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) revalidate(); });
 window.addEventListener('focus', revalidate);
@@ -2227,8 +2227,12 @@ async function pollStatus(all) {
   // Auto-Buchungen open, and a sync has booked or found something since: drawn anew at once -- it reads the check itself, not the
   // report, which is only being calculated now (it stood unchanged until then, and for good where the side panel was open)
   if (S.tab === 'bookings' && BOOK.runs && run !== runSig(BOOK.runs.last_run) && run !== BER.run) { BER.run = run; BER.redraw = true; await redrawQuiet(); }
+  // transactions new or changed (a sync, a booking, a category): the lists are drawn anew at once, the figures follow with the report
+  // (Zuordnen while you work through it: as it stands)
+  const L = S.STATUS.lists || {}, had = BER.lists || L; BER.lists = L;
+  if (S.tab === 'transactions' ? L.transactions !== had.transactions : S.tab === 'categories' && !S.sub && !KZ.worked && L.read !== had.read) { BER.redraw = true; await redrawQuiet(); }
   clearTimeout(BER.timer);
-  if (b.running || (S.STATUS.service || {}).running) { BER.timer = setTimeout(() => pollStatus(all).catch(() => {}), 3000); return; }
+  if (b.running || (S.STATUS.service || {}).running) { BER.timer = setTimeout(() => pollStatus(all).catch(() => {}), IS_LOCAL ? 1000 : 2000); return; }
   if ((b.as_of || '') !== BER.as_of) {
     BER.as_of = b.as_of || '';
     if (b.error) { toast(t('auswertung_konnte_nicht_aktualisiert_w') + b.error, 6000); return; }
@@ -11050,12 +11054,13 @@ function openByHand(fill = null) {
     if (!day) return err(t('s_hand_datum'));
     err('');
     // (no question: held -- the form shows all of it, the amount as Kontor read it)
-    const b = $('#hb-ok', d); b.disabled = true;
+    const b = $('#hb-ok', d); b.disabled = true; b.classList.add('busy'); b.setAttribute('aria-busy', 'true');
     try {
       const r = await api('/api/transactions/manual', {key, account: acc.uuid, date: day, name, purpose, amount, category: cat ? cat.split(' › ').join(' / ') : ''});
-      if (r.ok) { toast(r.text, r.waits ? 7000 : 4000); closeDrawer(); if (r.waits) route(); else afterRebuild(r); return; }
+      if (r.ok) { toast(r.text, r.waits ? 7000 : 4000); closeDrawer(); if (r.waits || S.tab === 'transactions') quietRoute(); if (!r.waits) afterRebuild(r); return; }          // (it stands in the list already)
       err(r.text); if (!r.unknown) b.disabled = false;          // perhaps booked: this form books no more (a new one may, after a look)
     } catch (e) { err(e.message); b.disabled = false; }
+    finally { b.classList.remove('busy'); b.removeAttribute('aria-busy'); }
   };
   setTimeout(() => { const n = $(pre ? '#hb-name' : '#hb-acc', d); if (n) n.focus(); }, 50);
 }
@@ -11103,9 +11108,9 @@ function bindHand(main) {
   if (!$('.hw', main)) return clearTimeout(HW.timer);
   handWatch(HW.r);
   $$('.hw-drop', main).forEach(b => b.addEventListener('click', async () => {
-    b.disabled = true;
+    b.disabled = true; b.classList.add('busy');
     try { const r = await api('/api/transactions/manual/withdraw', {keys: [b.dataset.key]}); toast(t(r.withdrawn ? 'hw_verworfen' : 'hw_zu_spaet'), 5000); route(); }
-    catch (e) { toast(e.message, 7000); b.disabled = false; }
+    catch (e) { toast(e.message, 7000); b.disabled = false; b.classList.remove('busy'); }
   }));
 }
 // "N Umsätze", with a filter set "N Suchergebnisse" -- the count never breaks inside; "Filter aufheben" right beside it
@@ -11823,8 +11828,8 @@ async function openDrawer(txId, at) {
   const st = S.STATUS;
   const d = $('#drawer');
   d.innerHTML = `${CLOSE_BTN}<h2>${esc(u.name)}</h2><div data-ex="transactions.detail">
-    <div class="kv"><div>${t('datum')}</div><div>${FD(u.date)}</div><div>${t('betrag')}</div><div class="${u.amount < 0 ? 'neg' : 'pos'}" style="font-weight:600;color:var(--${u.amount < 0 ? 'neg' : 'pos'})">${F(u.amount)} ${u.currency ? esc(u.currency) : '€'}</div><div>${t('konto_2')}</div><div>${esc(u.account_name)} · ${esc(BN(u.entity))}</div><div>${t('zweck')}</div><div class="pre">${esc(u.purpose) || '–'}</div>${txDetails(more)}<div>${t('kategorie')}</div><div>${u.category ? esc(CP(u.category)) : u.needs === false || u.transfer ? '–' : `<span class="pill warn">${t('ohne')}</span>`}${u.source ? ' <span class="small muted">· ' + (QUELLE_TIP[u.source] || '') + '</span>' : ''}</div><div>${t('status')}</div><div>${u.booked_count ? t('gebucht') : t('vorgemerkt')}${u.checkmark ? t('abgehakt') : ''}</div><div>${t('id')}</div><div class="mono small">${u.id}</div></div>
-    ${u.id > 0 ? `<div class="row tight" style="margin-top:10px"><input type="text" id="dr-kat" list="dr-kats" value="${esc(CP(u.category))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:240px;flex:1">${katList('dr-kats')}<button id="dr-cat-btn" class="small">${t('in_moneymoney_eintragen')}</button></div>` : ''}
+    <div class="kv"><div>${t('datum')}</div><div>${FD(u.date)}</div><div>${t('betrag')}</div><div class="${u.amount < 0 ? 'neg' : 'pos'}" style="font-weight:600;color:var(--${u.amount < 0 ? 'neg' : 'pos'})">${F(u.amount)} ${u.currency ? esc(u.currency) : '€'}</div><div>${t('konto_2')}</div><div>${esc(u.account_name)} · ${esc(BN(u.entity))}</div><div>${t('zweck')}</div><div class="pre">${esc(u.purpose) || '–'}</div>${txDetails(more)}<div>${t('kategorie')}</div><div id="dr-cat-now">${drCatNow(u)}</div><div>${t('status')}</div><div>${u.booked_count ? t('gebucht') : t('vorgemerkt')}${u.checkmark ? t('abgehakt') : ''}</div><div>${t('id')}</div><div class="mono small">${u.id}</div></div>
+    ${u.id > 0 ? `<div class="row tight" style="margin-top:10px"><input type="text" id="dr-kat" list="dr-kats" value="${esc(CP(u.category))}" placeholder="${t('kategorie_aus_moneymoney')}" style="min-width:240px;flex:1">${katList('dr-kats')}<button id="dr-cat-btn" class="small">${t('in_moneymoney_eintragen')}</button></div><div id="dr-cat-say" class="cw-say small" role="status" data-ex="transactions.catsay"></div>` : ''}
     ${u.vat ? vatPayHTML(u.vat) : ''}
     <h3>${t('belege_n', mine.length)}</h3>
     ${mine.map(e => `<div class="beleg" data-id="${e.id}"><span class="n" title="${esc(e.path)}">${e.external ? `<span class="tag" title="${t('verknuepfung_zu_einer_datei_ausserhalb')}">${t('mac')}</span>` : ''}${esc(e.path.split('/').pop())}</span><span class="small muted">${e.auto ? `<span class="tag" title="${esc(t('ra_auto_tip'))}">${t('ra_auto')}</span> ` : ''}${e.external ? (e.status === 'icloud' ? `<span class="pill warn asis">${t('icloud_nicht_geladen')}</span>` : e.status === 'lacking' ? `<span class="pill err">${t('fehlt')}</span>` : '') : (e.size_bytes / 1024).toFixed(0) + ' KB'}</span>${blView(e, t('ansehen'), ' data-see="1"')}${st.local ? `<button class="ghost small bl-show" title="${t('im_finder_zeigen_2')}">${t('finder')}</button>` : ''}<button class="ghost small bl-note" title="${t('notiz')}">✎</button><button class="ghost small bl-del" title="${e.external ? t('verknuepfung_entfernen_datei_bleibt') : t('zuordnung_entfernen')}">✕</button></div>${blMeta(e)}${e.note ? `<div class="small muted" style="padding:0 0 6px">${esc(e.note)}</div>` : ''}`).join('') || `<div class="muted small">${t('noch_kein_beleg')}</div>`}
@@ -11838,7 +11843,50 @@ async function openDrawer(txId, at) {
   blMetaBind(d, () => refreshUms(txId));
   if (bl.reading) blAwait(d, txId, mine);
   vatPayBind(d, txId);
-  const cb = $('#dr-cat-btn', d); if (cb) cb.onclick = async () => { const kat = $('#dr-kat', d).value.trim(); if (!kat) return toast(t('kategorie_fehlt')); try { const r = await assignCats([txId], kat, {wait: true}); toast(assignMsg(r), 5000); await loadAll(); await refreshUms(txId); } catch (e) { toast(e.message, 5000); } };
+  const cb = $('#dr-cat-btn', d); if (cb) {
+    cb.onclick = () => drCatSend(txId);
+    onEnter($('#dr-kat', d), () => drCatSend(txId));
+    if (CW.say.has(txId)) drCatSay(txId, ...CW.say.get(txId));          // (on its way, and its panel drawn anew)
+  }
+}
+const drCatNow = u => (u.category ? esc(CP(u.category)) : u.needs === false || u.transfer ? '–' : `<span class="pill warn">${t('ohne')}</span>`) + (u.source ? ' <span class="small muted">· ' + (QUELLE_TIP[u.source] || '') + '</span>' : '');
+// A category from the side panel: it counts at once -- the panel and the row in the list say so --, Kontor enters it in MoneyMoney
+// beside it, and the line under the field says what came of it the moment it is known: entered, MoneyMoney closed, another one there
+// by now ... The panel closed meanwhile: a note says it
+function drCatSay(txId, kind, html) {
+  if (kind === 'busy') CW.say.set(txId, [kind, html]); else CW.say.delete(txId);
+  const el = DRW.key === 'tx:' + txId && $('#dr-cat-say'); if (!el) return false;
+  el.className = 'cw-say small ' + kind;
+  el.innerHTML = (kind === 'busy' ? '<span class="spin xs"></span>' : kind === 'ok' ? '<span aria-hidden="true">✓</span> ' : '') + html;
+  return $('#drawer').classList.contains('open');          // (false: not seen -- a note says it; the panel behind the lock holds it for after the sign-in)
+}
+async function drCatSend(txId) {
+  const d = $('#drawer'), btn = $('#dr-cat-btn', d), inp = $('#dr-kat', d), kat = inp.value.trim();
+  if (btn.classList.contains('busy')) return;
+  if (!kat) { drCatSay(txId, 'err', t('kategorie_fehlt')); return inp.focus(); }
+  // the row as the service has it: in the panel -- and in the list, where the panel stays as the page is drawn anew (route)
+  const now = async () => {
+    const u = ((await api('/api/transactions?limit=1&ids=' + txId)).transactions || [])[0], el = DRW.key === 'tx:' + txId && $('#dr-cat-now');
+    if (u && el) el.innerHTML = drCatNow(u);
+    if (['transactions', 'categories'].includes(S.tab)) await quietFree();
+    return u;
+  };
+  btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true'); drCatSay(txId, 'busy', t('cw_geht'));
+  let r;
+  try { r = await assignCats([txId], kat); }
+  catch (e) { if (!drCatSay(txId, 'err', esc(e.message))) toast(e.message, 6000); return; }
+  finally { btn.classList.remove('busy'); btn.removeAttribute('aria-busy'); }
+  const m = r.mm;
+  if (!m.queued) { if (!drCatSay(txId, 'note', esc(assignMsg(r)))) toast(assignMsg(r), 6000); return now().catch(() => {}); }
+  if (!m.running) drCatSay(txId, 'note', tn('cw_off', 1));          // (said at once: nothing to wait for)
+  catWatch([txId], async lot => {
+    const [kind, text] = catSaid(lot), say = (k, x) => { if (!drCatSay(txId, k, x)) toast(cwPlain(x), k === 'ok' ? 3500 : 8000); };
+    if (text) say(kind, text);
+    // what came of it is not known (Kontor started anew meanwhile, the connection lost): as its row says -- never "being entered" for good
+    const u = await now().catch(() => null);
+    if (!text) { if (u && u.source === 'moneymoney' && [kat, CP(kat)].includes(CP(u.category))) say('ok', tn('cw_ok', 1)); else say('note', t('cw_unklar')); }
+  });
+  afterRebuild(r); await now().catch(() => {});
 }
 // A payment of an area that files VAT returns (service.vat_payment): its own VAT for the return -- as its category (the category's
 // shown), another rate or side, a plot bought with the option (§ 13b), the special prepayment, not in the return, or a correction
@@ -12339,20 +12387,20 @@ function coToday(card, unsaved) {
   b.title = why || holdTip(t('co_heute_tip'));
 }
 async function coTodayBook(card) {
-  card.dataset.busy = '1'; coToday(card, false);
+  const b = $('.c-heute', card);
+  card.dataset.busy = '1'; coToday(card, false); b.classList.add('busy');
   try {
     const r = await api('/api/rules/today', {area: card.dataset.b, soll: Number(card.dataset.soll)});
     if (!r.started) { toast(r.text || t('s_heute_nichts'), 4000); return; }
     toast(t('abgleich_mit_buchung_gestartet'));
-    let tries = 0;
-    do { await new Promise(res => setTimeout(res, tries ? 1000 : 600)); S.STATUS = await api('/api/status'); statusMini(); } while (S.STATUS.service.running && tries++ < 300);
+    await runEnd();
     const l = S.STATUS.last_result || {};
     toast(l.booked_count ? t('x_gebucht', l.booked_count) : ((l.warnings || [])[0] || l.text || t('abgleich_beendet')), 5000);
     card.dataset.busy = '';
     await routeKeeping(`.co-card[data-b="${CSS.escape(card.dataset.b)}"]`);          // the card anew: what is booked, today's mark
     pollStatus().catch(() => {});                      // the figures follow
   } catch (e) { toast(e.message, 5000); }
-  finally { card.dataset.busy = ''; if (card.isConnected) coToday(card, false); }
+  finally { card.dataset.busy = ''; b.classList.remove('busy'); if (card.isConnected) coToday(card, false); }
 }
 // How a company is valued (companies[].valuation, valuation.py): the method, below it only what it needs -- what was entered for
 // another one stays in the form, hidden, and is saved with it. fwOf reads a card as Kontor keeps it (valuation.clean): a form left
@@ -12853,6 +12901,7 @@ function bindAuffaellig(main) {
       const r = await assignCats(g.ids, kat, {mode: 'overwrite', confirmed: Object.fromEntries(g.ids.map(i => [i, g.category]))}), m = r.mm;
       await gone;
       if (m.kept || m.planned || m.error || m.waiting || m.mac_only || m.unreachable || !m.queued || !m.running) toast(assignMsg(r), 7000);
+      else catWatch(m.ids, lot => { const [kind, text] = catSaid(lot); if (kind !== 'ok' && text) toast(cwPlain(text), 9000); });
       if (m.planned || m.kept) { KZ.doubts = null; return route(); }            // (the row: as it was)
       kdDone(main, g);
     } catch (er) { toast(er.message, 6000); await gone; KZ.doubts = null; route(); }
@@ -12925,6 +12974,7 @@ async function vKonflikte() {
     + '</tbody></table></div>';
   return h;
 }
+const mmRuns = () => !((S.STATUS || {}).moneymoney && !S.STATUS.moneymoney.running);
 function bindKonflikte(main) {
   const bm = $('#kc-mm', main), bk = $('#kc-mine', main); if (!bm || !bk) return;
   const upd = () => { const n = KZ.csel.size; bm.disabled = bk.disabled = !n || !KZ.c.local;
@@ -12943,12 +12993,12 @@ function bindKonflikte(main) {
       const p = [];
       if (r.kept) p.push(tn('kz_konflikt_behalten', r.kept, r.kept));
       if (r.written) p.push(t('0_in_moneymoney_gesetzt', r.written));
-      if (r.queued) p.push(tn((S.STATUS || {}).moneymoney && !S.STATUS.moneymoney.running ? 'kz_sobald_mm_laeuft' : 'kz_wird_eingetragen', r.queued));
       if (r.changed) p.push(tn('kz_konflikt_geaendert', r.changed, r.changed));
       if (r.open) p.push(tn('n_mm_nicht_erreichbar', r.open));
       if (r.error) p.push(tn('kz_rueckgaengig_fehler', r.error, r.error));
-      toast(p.join(' · ') || t('nichts_eingetragen'), 7000);
-      await loadAll(); route();
+      const rest = p.join(' · '), on = mmRuns(); if (r.queued) p.unshift(tn(on ? 'kz_wird_eingetragen' : 'kz_sobald_mm_laeuft', r.queued));
+      catTell({queued: !!r.queued, running: on, ids: r.queued_ids}, p.join(' · ') || t('nichts_eingetragen'), rest);
+      await route(); pollStatus().catch(() => {});          // (the figures follow with the report)
     } catch (e) { toast(e.message, 7000); btn.classList.remove('busy'); upd(); }
   };
   bm.addEventListener('click', () => go(bm, 'mm'));
@@ -12986,7 +13036,7 @@ async function vEingetragen() {
 }
 // while something waits and MoneyMoney runs: written in the background in a moment -- the list follows (looked at again now and
 // then while the page is open, drawn anew only when what waits changed)
-function kwWatch(r, wait = 4000) {
+function kwWatch(r, wait = 1000) {
   clearTimeout(KZ.wt);
   if (!r.pending || !r.mm_running) return;
   const was = r.items.filter(x => x.pending).map(x => x.id + (x.back ? 'b' : '')).join();
@@ -13017,12 +13067,12 @@ function bindEingetragen(main) {
       const p = [];
       if (r.withdrawn) p.push(tn('kz_verworfen', r.withdrawn));
       if (r.busy) p.push(tn('kz_gerade_eingetragen', r.busy));
-      if (r.queued) p.push(tn(r.mm_running ? 'kz_wird_zurueckgesetzt' : 'kz_zuruecksetzen_sobald', r.queued));
       if (r.undone) p.push(tn('kz_rueckgaengig_ok', r.undone, r.undone));
       if (r.changed) p.push(tn('kz_rueckgaengig_geaendert', r.changed, r.changed));
       if (r.error) p.push(tn('kz_rueckgaengig_fehler', r.error, r.error));
-      toast(p.join(' · ') || t('nichts_eingetragen'), 7000);
-      await loadAll(); route();
+      const rest = p.join(' · '); if (r.queued) p.unshift(tn(r.mm_running ? 'kz_wird_zurueckgesetzt' : 'kz_zuruecksetzen_sobald', r.queued));
+      catTell({queued: !!r.queued, running: r.mm_running, ids: r.queued_ids}, p.join(' · ') || t('nichts_eingetragen'), rest, true);
+      await route(); pollStatus().catch(() => {});
     } catch (e) { toast(e.message, 7000); btn.classList.remove('busy'); upd(); }
   });
   upd();
@@ -13409,11 +13459,12 @@ async function assignCats(ids, kat, extra = {}) {
   // Gefragt wird: wartet für einen Umsatz schon eine Änderung von dir (was in MoneyMoney steht, was vorgesehen ist – ersetzen?),
   // und steht dort eine andere Kategorie, die nicht von Kontor ist (ersetzen? – sonst bleibt sie, MoneyMoney ist maßgeblich).
   const KEYS = ['written', 'later', 'error', 'waiting', 'mac_only', 'unreachable'];
-  const mm = Object.fromEntries(KEYS.map(k => [k, 0])), f = [], p = [];
+  const mm = Object.fromEntries(KEYS.map(k => [k, 0])), f = [], p = []; mm.ids = [];          // (ids: what goes to MoneyMoney -- not what stays as it is)
+  let report = '';
   const send = async (part, more = {}) => {
     const r = await api('/api/categories/assign', Object.assign({ids: part, category: kat, background: true}, extra, more)), m = r.mm || {};
     for (const k of KEYS) mm[k] += m[k] || 0;
-    mm.running = m.mm_running; mm.queued = mm.queued || m.queued;
+    mm.running = m.mm_running; mm.queued = mm.queued || m.queued; mm.ids.push(...(m.later_ids || [])); if (r.report) report = r.report;
     return r;
   };
   const parts = (xs, fn) => xs.reduce((q, _, i) => i % 2000 ? q : q.then(() => fn(xs.slice(i, i + 2000))), Promise.resolve());
@@ -13433,20 +13484,64 @@ async function assignCats(ids, kat, extra = {}) {
     if (v) await parts(f, async part => { const r2 = (await send(part.map(x => x.id), {mode: v, confirmed: Object.fromEntries(part.map(x => [x.id, x.mm]))})).mm || {}; mm.error += (r2.foreign || []).length + (r2.pending || []).length; });
     else mm.kept = f.length;
   }
-  return Object.assign({}, r, {count: ids.length, mm});
+  return Object.assign({}, r, {count: ids.length, mm, report: report || r.report});          // (a report for any of the parts, also one sent after a question)
 }
-function assignMsg(r) {
+function assignMsg(r, rest = false) {          // (rest: only what is not on its way -- catTell says it again with what came of the others)
   // Rückmeldung: in MoneyMoney eingetragen · wird eingetragen (gleich, sobald MoneyMoney läuft, beim nächsten Abgleich am Mac) · behalten · abweichend
   const m = r.mm || {}, p = [];
-  if (m.written) p.push(t('0_in_moneymoney_gesetzt', m.written));
-  if (m.later) p.push(m.queued ? tn(m.running ? 'kz_wird_eingetragen' : 'kz_sobald_mm_laeuft', m.later) : t('0_beim_naechsten_abgleich', m.later));
+  if (m.written && !rest) p.push(t('0_in_moneymoney_gesetzt', m.written));
+  if (m.later && !rest) p.push(m.queued ? tn(m.running ? 'kz_wird_eingetragen' : 'kz_sobald_mm_laeuft', m.later) : t('0_beim_naechsten_abgleich', m.later));
   if (m.kept) p.push(tn('0_moneymoney_behalten', m.kept));
   if (m.planned) p.push(tn('kz_vorgesehen_bleibt', m.planned));
   if (m.mac_only) p.push(tn('n_nur_am_mac_aendern', m.mac_only));
   if (m.unreachable) p.push(tn('n_mm_nicht_erreichbar', m.unreachable));
   if (m.error) p.push(t('0_in_moneymoney_abweichend', m.error));
   if (m.waiting) p.push(t('0_in_moneymoney_abweichend', m.waiting));
-  return p.join(' · ') || t('nichts_eingetragen');
+  return p.join(' · ') || (rest ? '' : t('nichts_eingetragen'));
+}
+// What becomes of categories on their way into MoneyMoney: asked at once and until it is known (/api/categories/outcome answers the
+// moment it is) -- one lot after the other, as Kontor writes them. done(lot): lot.n -- how many of each word --, lot.left -- what still
+// waits, lot.mm -- why: MoneyMoney closed, locked or not answering. CW.say: what stands under the side panel's field meanwhile
+const CW = {lots: [], on: false, say: new Map()};
+function catWatch(ids, done) { CW.lots.push({ids, left: new Set(ids), n: {}, mm: '', done, auth: AUTH.n}); if (!CW.on) catWatchRun(); }
+async function catWatchRun() {
+  CW.on = true;
+  while (CW.lots.length) {
+    const lot = CW.lots.shift(), until = Date.now() + 15 * 60000; let miss = 0;
+    while (lot.left.size && Date.now() < until && lot.auth === AUTH.n) {
+      const part = [...lot.left].slice(0, 1000); let r;
+      try { r = await api('/api/categories/outcome?wait=8&ids=' + part.join()); miss = 0; }
+      catch (e) { if (lot.auth !== AUTH.n || e.status === 401 || ++miss > 3) break; await new Promise(f => setTimeout(f, 1500)); continue; }
+      for (const i of part) { const w = (r.items || {})[i]; if (w === 'waiting' || (!w && !r.settled)) continue; lot.left.delete(i); if (w) lot.n[w] = (lot.n[w] || 0) + 1; }
+      if (r.settled && part.some(i => lot.left.has(i))) { lot.mm = r.mm; break; }
+    }
+    // locked meanwhile: nothing of it into the page -- emptied; or kept for what is typed there, and then no "being entered" left standing
+    if (lot.auth === AUTH.n && S.csrf) lot.done(lot); else for (const i of lot.ids) if (CW.say.has(i)) drCatSay(i, 'note', t('cw_unklar'));
+  }
+  CW.on = false;
+}
+// what came of a lot: [ok | note | err, its words] -- '' where nothing is known. back: categories set back, not entered
+function catSaid(lot, back = false) {
+  const n = lot.n, good = (n.written || 0) + (n.equal || 0), p = [];
+  for (const k of ['conflict', 'foreign', 'gone', 'lacking', 'error']) if (n[k]) p.push(tn(`cw_${k}`, n[k]));
+  if (lot.left.size && lot.mm) p.push(tn(back && lot.mm !== 'busy' ? `cw_${lot.mm}_back` : `cw_${lot.mm}`, lot.left.size));
+  if (good) p.unshift(tn(back ? 'cw_zurueck' : 'cw_ok', good));
+  return [p.length > (good ? 1 : 0) ? n.gone || n.lacking || n.error ? 'err' : 'note' : 'ok', p.join(' · ')];
+}
+const cwPlain = html => { const x = document.createElement('div'); x.innerHTML = html; return x.textContent; };
+// ... and in a note, for what was sent elsewhere than in the side panel: taken at once (first), then what came of it -- in place of
+// the first note, or where something is to be told. Asked for only what went to MoneyMoney (mm.ids: what you left as it is there keeps
+// what came of it once). rest: what the first note says besides (stays as it is, only at the Mac ...) -- said again with the outcome,
+// the first note may have stood for a moment only
+function catTell(mm, first, rest = '', back = false) {
+  toast(first, 7000);
+  if (!mm.queued || !(mm.ids || []).length) return;
+  catWatch(mm.ids, lot => {
+    const [kind, text] = catSaid(lot, back), el = $('#toast'); if (!text || (lot.mm === 'off' && !mm.running)) return;          // (said already)
+    const all = cwPlain(text) + (rest ? ' · ' + rest : '');
+    if (kind !== 'ok') return toast(all, 9000);
+    if (el.textContent === first || !el._until || Date.now() > el._until) toast(all, rest ? 7000 : 3500);
+  });
 }
 // Zuordnen at once: what you assign leaves the list the moment you click -- the service keeps it and enters it in MoneyMoney in
 // the background, the report follows. KZ.fly: on its way to the service; KZ.landed: [n, ids] taken by it (numbered, KZ.n) -- a
@@ -13532,6 +13627,17 @@ function kzRulesLater() {
   }, 1500);
 }
 // Kategorien zum Zuordnen: die aus MoneyMoney (keine Ordner, nicht „Unkategorisiert“)
+// Enter in a field with suggestions sends what stands in it -- not while one of them is being chosen with the arrow keys: Safari tells
+// the page of that Enter before it puts the suggestion in, and the letters typed so far would be sent as the category
+function onEnter(inp, send) {
+  let picking = false;
+  inp.addEventListener('input', () => { picking = false; });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') picking = !!(inp.list && inp.value);
+    else if (e.key === 'Enter' && !e.repeat) { if (picking) { picking = false; return; } e.preventDefault(); send(); }
+    else if (e.key === 'Escape') picking = false;
+  });
+}
 const katList = id => `<datalist id="${id}">${(S.KATS || []).filter(k => !k.group && !k.default).map(k => `<option value="${esc(CP(k.path))}">`).join('')}</datalist>`;
 // Kontor's suggestions have a level (how often such a one was right: wahrscheinlich, möglich, unsicher) -- the groups the level filter shows,
 // and their chosen transactions whose suggestion is at least as sure as taking them all at once allows: sure ones, and in the
@@ -13726,7 +13832,7 @@ function bindZuordnen(main) {
     const sent = kzSend(ids, kat);
     await gone; await kzLocal();
     let r; try { r = await sent; } catch (e) { toast(e.message, 6000); return quietRoute(); }
-    KZ.said = assignMsg(r); toast(KZ.said, 7000);
+    KZ.said = assignMsg(r); catTell(r.mm || {}, KZ.said, assignMsg(r, true));
     const m = r.mm || {}; afterRebuild(r);
     if (m.planned || m.kept || m.error || m.mac_only || m.unreachable) return quietRoute();
     kzRulesLater();
@@ -13734,7 +13840,7 @@ function bindZuordnen(main) {
   $$('.kz-save', main).forEach(b => b.addEventListener('click', e => { const box = e.target.closest('.kz-group'); assign(box, $('.kz-kat', box).value.trim()); }));
   // between two of your areas: a contribution or withdrawal gets your transfer category in one click
   $$('.kz-umb', main).forEach(b => b.addEventListener('click', e => assign(e.target.closest('.kz-group'), KZ.open.transfer)));
-  $$('.kz-kat', main).forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) { const box = e.target.closest('.kz-group'); assign(box, e.target.value.trim()); } }));
+  $$('.kz-kat', main).forEach(i => onEnter(i, () => assign(i.closest('.kz-group'), i.value.trim())));
   const all = $('#kz-alle', main); if (all) all.addEventListener('click', async () => {
     // alle Vorschläge auf einmal, je Umsatz sein eigener Vorschlag (dieselben Prüfungen wie einzeln); Abgewähltes bleibt
     const items = vorschlagIds(KZ.open), by = {};
@@ -13742,12 +13848,12 @@ function bindZuordnen(main) {
     if (!items.length) return;          // (no question: held -- the button says how many)
     // they leave the list at once, as one by one; entered in the background
     kzDrop(KZ.open, items.map(x => x[0])); KZ.aus = {}; KZ.worked = true; const drawn = kzLocal();
-    const sum = {written: 0, later: 0, error: 0, kept: 0, planned: 0, mac_only: 0, unreachable: 0, waiting: 0};
+    const sum = {written: 0, later: 0, error: 0, kept: 0, planned: 0, mac_only: 0, unreachable: 0, waiting: 0}, out = [];
     let err = '', last = null;          // one category failed (gone in MoneyMoney meanwhile): said with what the others came to, not replaced by it
-    try { for (const [k, ids] of Object.entries(by)) { last = await kzSend(ids, k); const r = last.mm || {}; for (const x in sum) sum[x] += r[x] || 0; sum.queued = sum.queued || r.queued; sum.running = r.running; } }
+    try { for (const [k, ids] of Object.entries(by)) { last = await kzSend(ids, k); const r = last.mm || {}; for (const x of Object.keys(sum)) if (x !== 'queued' && x !== 'running') sum[x] += r[x] || 0; sum.queued = sum.queued || r.queued; sum.running = r.running; out.push(...(r.ids || [])); } }
     catch (e) { err = e.message; }
     await drawn;
-    KZ.said = assignMsg({mm: sum}); toast((err ? err + ' · ' : '') + KZ.said, err ? 9000 : 6000); afterRebuild(last);
+    KZ.said = assignMsg({mm: sum}); if (err) toast(err + ' · ' + KZ.said, 9000); else catTell(Object.assign(sum, {ids: out}), KZ.said, assignMsg({mm: sum}, true)); afterRebuild(last);
     if (err || sum.planned || sum.kept || sum.error || sum.mac_only || sum.unreachable) return quietRoute();
     kzRulesLater();
   });
@@ -13796,7 +13902,7 @@ function bindKzRegeln(main) {
   const send = async (body, said) => {
     try { const r = await api('/api/categories/rules', body); if (r.entered) said = tn((S.STATUS || {}).moneymoney && !S.STATUS.moneymoney.running ? 'kz_sobald_mm_laeuft' : 'kz_wird_eingetragen', r.entered); if (said) toast(said, 5000); }
     catch (er) { toast(er.message, 6000); }
-    KZ.rules = null; try { await loadAll(); } catch (er) { /* the page says it */ } route();
+    KZ.rules = null; await route(); pollStatus().catch(() => {});          // (what it enters counts at once; the figures follow with the report)
   };
   const rule = box => KZ.r.rules.find(x => x.id === box.dataset.id);
   each('.kr-more', 'click', b => { KZ.expanded[b.dataset.k] = !KZ.expanded[b.dataset.k]; route(); });
@@ -15325,6 +15431,7 @@ const softRoute = () => { if (DIRTY.on || immoAt() || (typedOn() && !ufqHeld()))
 // figures new in the background (a report rebuilt): the page on screen stays as it is, without a note, until the new one is
 // ready -- then it takes its place
 const quietRoute = () => { NAV.quiet = true; return route(); };
+const quietFree = async () => { while (HELD.btn) await new Promise(f => setTimeout(f, HOLD_MS)); return quietRoute(); };          // (a button being held: after it, the hold would be lost)
 const SCROLL = {key: '', pos: {}};
 // A page opened again stands where it was left -- also when parts of it arrive after it is drawn (the previews of the booking
 // rules, pictures): they change heights above that place, or only they make the page long enough for it. Until the user
@@ -15713,12 +15820,13 @@ function bind(main) {
         const l = (BOOK.runs || {}).last_run || {}, v = (l.proposals || []).find(x => x.key === r.dataset.key) || {}, other = v.pair && (l.proposals || []).some(x => x.key === v.pair) ? v.pair : null;
         // (no question: the click is the answer -- it can be proposed again under "Not booked", which the note names)
         const keys = other ? [r.dataset.key, other] : [r.dataset.key];
+        r.classList.add('going'); r.inert = true;          // (taken at once; the list planned without it follows)
         try {
           // (with the selection the list is shown with: a row it brought only with it, "new", is kept as shown)
           await api('/api/bookings/reject', BOOK.calc ? {keys, hold: [...BOOK.off], changes: bkChanges()} : {keys}); keys.forEach(k => { BOOK.off.delete(k); delete BOOK.edits[k]; delete BOOK.extra[k]; });
           toast(t(other ? 'verworfen_paar_ok' : 'verworfen_ok')); BOOK.calc = null; await route();
           if (BOOK.off.size || Object.keys(BOOK.edits).length) bkRecalc();
-        } catch (er) { toast(er.message, 5000); }
+        } catch (er) { toast(er.message, 5000); r.classList.remove('going'); r.inert = false; }
       }
     });
     marks(); count();
@@ -15727,10 +15835,10 @@ function bind(main) {
   $$('.re-book', main).forEach(b => b.addEventListener('click', async () => {
     // propose again: off the list; if it is still needed it waits for approval (planned again at once) -- "Not booked" stays
     // open and in its place, so several can be proposed again one after the other
-    try { b.disabled = true; await api('/api/bookings/restore', {key: b.dataset.key}); toast(t('wieder_vorgeschlagen'), 3000); await routeKeeping('#nb-list'); nbRefresh(); } catch (e) { b.disabled = false; toast(e.message, 5000); }
+    try { b.disabled = true; b.classList.add('busy'); await api('/api/bookings/restore', {key: b.dataset.key}); toast(t('wieder_vorgeschlagen'), 3000); await routeKeeping('#nb-list'); nbRefresh(); } catch (e) { b.disabled = false; b.classList.remove('busy'); toast(e.message, 5000); }
   }));
   const all = $('#re-book-all', main); if (all) all.addEventListener('click', async () => {
-    try { all.disabled = true; await api('/api/bookings/restore', {deleted: true}); toast(t('wieder_vorgeschlagen'), 3000); await routeKeeping('#nb-list'); nbRefresh(); } catch (e) { all.disabled = false; toast(e.message, 5000); }
+    try { all.disabled = true; all.classList.add('busy'); await api('/api/bookings/restore', {deleted: true}); toast(t('wieder_vorgeschlagen'), 3000); await routeKeeping('#nb-list'); nbRefresh(); } catch (e) { all.disabled = false; all.classList.remove('busy'); toast(e.message, 5000); }
   });
   // (drawn anew: the heading keeps its place and the focus -- the keyboard sorts on)
   $$('.bk-made .th-sort', main).forEach(b => b.addEventListener('click', async () => { const by = b.dataset.sort; bkSortBy(by); await routeKeeping('.bk-made');
@@ -15754,6 +15862,7 @@ function bind(main) {
     // (a mirrored booking: also the day shown -- another one now, nothing is written)
     const freigabe = {}; pick.forEach(r => { freigabe[r.k] = {...(BOOK.edits[r.k] || {}), shown: r.b, ...(r.v.kind === 'mirror' ? {shown_day: r.e.date ?? r.v.date} : {})}; });
     BOOK.time = null;                 // what stays waiting starts a new round (all ticked, no changes)
+    rl.disabled = true; $('span', rl).textContent = runStep();          // (said on the button at once, step by step from there on)
     startRun(false, freigabe);
   });
 
@@ -15859,8 +15968,8 @@ function bind(main) {
   const bb = $('#bulk-beleg', main); if (bb) bb.addEventListener('click', () => { if (!drawerAgain('sel')) openSelDrawer().catch(e => toast(e.message, 5000)); });          // (a second click closes it, as on a row)
   const bk = $('#bulk-cat-btn', main); if (bk) bk.addEventListener('click', async () => { const kat = $('#bulk-cat').value.trim(), ids = [...S.sel].filter(i => i > 0); if (!kat) return toast(t('kategorie_waehlen')); if (!ids.length) return toast(t('kategorie_nur_mm'), 5000);          // (a booking Kontor plans: not in MoneyMoney yet)
     // (no question: held -- the bar shows how many, the field which category)
-    bk.disabled = true;
-    try { const r = await assignCats(ids, kat, {wait: true}); toast(assignMsg(r), 6000); ids.forEach(i => S.sel.delete(i)); await loadAll(); route(); } catch (e) { toast(e.message, 6000); } finally { bk.disabled = false; } });          // (one ticked while it ran stays ticked)
+    bk.disabled = true; bk.classList.add('busy');
+    try { const r = await assignCats(ids, kat); ids.forEach(i => S.sel.delete(i)); catTell(r.mm || {}, assignMsg(r), assignMsg(r, true)); await quietRoute(); afterRebuild(r); } catch (e) { toast(e.message, 6000); } finally { bk.disabled = false; bk.classList.remove('busy'); } });          // (one ticked while it ran stays ticked)
   const bf = $('#bl-folder', main); if (bf) bf.addEventListener('click', async () => { try { await belegeApi('/api/receipts/open', {}); } catch (e) { toast(e.message, 5000); } });
   // the selection's exports: its receipts as an archive, the bookings as an Excel file (all chosen, also those not on the page)
   const be = $('#bulk-bl-export', main); if (be) be.addEventListener('click', async () => { if (!S.sel.size) return; be.disabled = true; try { const r = await belegeApi('/api/receipts/export', {tx_ids: [...S.sel]}); toast(t('export_erstellt') + r.file, 9000); } catch (e) { toast(e.message, 6000); } finally { be.disabled = false; } });
@@ -16080,7 +16189,9 @@ function bind(main) {
     const cfg = JSON.parse(JSON.stringify(S.CFG)); cfg.ui = Object.assign({}, cfg.ui, {setup_done: done}, done ? {setup_known: MODULES.map(m => m.id)} : {});
     await saveConfig(cfg, $('#findings-e', main), false, null, false, () => { if (id === '#setup-done') go('#overview'); else route(); }); }); }
   const cb = $('#check-btn', main); if (cb) cb.addEventListener('click', async () => {
-    toast(t('pruefe')); let r; try { r = await api('/api/check', {}); } catch (e) { showFindings($('#findings-e'), [], e.message, 'error'); return; }
+    toast(t('pruefe')); let r; cb.classList.add('busy'); cb.disabled = true;
+    try { r = await api('/api/check', {}); } catch (e) { showFindings($('#findings-e'), [], e.message, 'error'); return; }
+    finally { cb.classList.remove('busy'); cb.disabled = false; }
     if (!r.available) { showFindings($('#findings-e'), [], r.text, 'error'); return; }
     S.KONTEN = r.accounts; S.KATS = r.categories || S.KATS; if (S.tab !== 'setup') return;
     await route(); setupChecked(r.accounts.filter(k => !k.group).length); });
@@ -16321,6 +16432,15 @@ function planPut(held) {
   const f = (held || {}).focus, nth = f && f.nth >= 0 ? planStops()[f.nth] : null, e = f && (f.pk ? by(f.pk) : f.id ? document.getElementById(f.id) : nth && nth.tagName + ' ' + nth.className === f.as ? nth : null), a = document.activeElement;
   if (e && $('#main').contains(e) && !e.disabled && (!a || a === document.body)) { e.focus({preventScroll: true}); if (f.sel) try { e.setSelectionRange(f.sel[0], f.sel[1]); } catch (x) { /* (a field without a selection) */ } }
 }
+// A run just asked for, until it is through: a short one is known within half a second, one that books many is looked at every second.
+// The first look may come before it has begun -- its "not running" alone is no end
+async function runEnd() {
+  for (let n = 0; n < 310; n++) {
+    await new Promise(r => setTimeout(r, n < 2 ? 300 : n < 10 ? 400 : 1000));
+    S.STATUS = await api('/api/status'); statusMini();
+    if (n && !S.STATUS.service.running) return;
+  }
+}
 async function syncNow(voll, page) {
   // page: asked for by you (the Sync button): the open page is drawn again when something changed
   // Wie der automatische Abgleich, nur sofort: MoneyMoney lesen, Regeln anwenden (Testmodus laut Einstellung), Auswertung bauen.
@@ -16334,8 +16454,7 @@ async function syncNow(voll, page) {
       if (e.status !== 409) throw e;
       if (voll) { await syncEnd(); try { await go(); } catch (e2) { if (e2.status !== 409) throw e2; } }
     }
-    let tries = 0;
-    do { await new Promise(r => setTimeout(r, tries ? 1000 : 600)); S.STATUS = await api('/api/status'); statusMini(); } while (S.STATUS.service.running && tries++ < 300);
+    await runEnd();
     const r = S.STATUS.last_result || {};
     const n = proposalsN(r);
     const msg = r.status === 'unchanged' ? t('synchronisiert_keine_aenderung_in_mone')
@@ -16355,13 +16474,13 @@ async function syncNow(voll, page) {
   finally { SYNC.busy = false; statusMini(); }
 }
 async function startRun(dry, freigabe, anchor) {
-  try { await api('/api/run', {dry_run: dry, force: true, ...(freigabe ? {approval: freigabe} : {})}); toast(dry ? t('abgleich_gestartet_test') : t('abgleich_mit_buchung_gestartet')); } catch (e) { toast(e.message, 4000); return; }
+  try { await api('/api/run', {dry_run: dry, force: true, ...(freigabe ? {approval: freigabe} : {})}); toast(dry ? t('abgleich_gestartet_test') : t('abgleich_mit_buchung_gestartet')); } catch (e) { toast(e.message, 4000); if (S.tab === 'bookings') route(); return; }
   let tries = 0;
   const poll = async () => {
     try { S.STATUS = await api('/api/status'); } catch (e) { return setTimeout(poll, 1500); }
     statusMini();
     const rl = $('#run-live', $('#main'));
-    if (S.STATUS.service.running) { if (rl) { rl.disabled = true; $('span', rl).textContent = runStep(S.STATUS); } return setTimeout(poll, tries++ < 300 ? 1000 : 5000); }          // (as long as it takes: what the run before it said is not this one's result)
+    if (S.STATUS.service.running) { if (rl) { rl.disabled = true; $('span', rl).textContent = runStep(S.STATUS); } return setTimeout(poll, tries++ < 10 ? 400 : tries < 300 ? 1000 : 5000); }          // (as long as it takes: what the run before it said is not this one's result)
     const r = S.STATUS.last_result || {};
     toast(r.booked_count ? t('x_gebucht', r.booked_count) : ((r.warnings || [])[0] || r.text || t('abgleich_beendet')), 5000);
     await (anchor ? routeKeeping(anchor) : route());             // the bookings at once
@@ -18300,7 +18419,7 @@ $('#assist').addEventListener('click', async e => {
   else if (b.classList.contains('as-do')) { const it = (AS.open_items || [])[+b.dataset.i]; if (it) asSend(t(`ki_do_${it[3]}`)); }
   else if (b.classList.contains('as-copy')) { try { await navigator.clipboard.writeText(b.parentNode.querySelector('pre').textContent); b.textContent = t('ki_kopiert'); setTimeout(() => { b.textContent = t('ki_kopieren'); }, 1500); } catch (x) {} }
   else if (b.classList.contains('as-b-yes') || b.classList.contains('as-b-no')) {
-    b.parentNode.querySelectorAll('button').forEach(x => { x.disabled = true; });
+    b.parentNode.querySelectorAll('button').forEach(x => { x.disabled = true; }); b.classList.add('busy');
     const card = AS.msgs.flatMap(m => (m.parts || []).filter(y => y.k === 'batch' && y.id === b.dataset.id).map(y => [m, y]))[0];
     const ids = card ? card[0].parts.filter(y => y.k === 'entry' && (card[1].ids || []).includes(y.id) && !y.off).map(y => y.id) : [];
     try { await api('/api/assistant/confirm', {job: AS.job, id: b.dataset.id, ok: b.classList.contains('as-b-yes'), ids}); }
@@ -18867,9 +18986,9 @@ viewApply(viewLoad());
 let SNAP_T = null;
 window.addEventListener('resize', () => { clearTimeout(SNAP_T); SNAP_T = setTimeout(() => { if (!PRINT.on && ['balance', 'cashflow', 'planning'].includes(S.tab)) $$('#main .wrap.snap').forEach(w => { const l = w.scrollLeft; snapTable(w); w.scrollLeft = snapLeft(w, l); }); }, 150); });
 window.addEventListener('beforeunload', () => { try { LS.set('kontor.ui', JSON.stringify({real: S.real, realB: S.realB, area: S.area})); } catch (e) {} });
-// (every 30 s; on Auto-Buchungen every 10: a sync that booked something shows there soon)
+// (every 30 s; on Auto-Buchungen and, at the Mac, on the pages with figures every 10: what comes in MoneyMoney shows there soon)
 const LOOK = {n: 0};
-setInterval(async () => { if (++LOOK.n % 3 && S.tab !== 'bookings') return; if (S.csrf && !document.hidden && !OFFLINE.mode) { try { await pollStatus(); } catch (e) {} } }, 10000);
+setInterval(async () => { if (++LOOK.n % 3 && S.tab !== 'bookings' && !(IS_LOCAL && !demoOn() && DATA_TABS.includes(S.tab))) return; if (S.csrf && !document.hidden && !OFFLINE.mode) { try { await pollStatus(); } catch (e) {} } }, 10000);
 // a newer version of the assistant found meanwhile (the service looks once a day): marked without a reload -- only the status, asked on this Mac
 setInterval(async () => { if (S.csrf && !document.hidden && asOn() && AS.st.local && !asLoading() && !(S.tab === 'settings' && S.sub === 'assistant')) { try { const st = await api('/api/assistant/status'); if (asOn()) { AS.st = st; statusMini(); } } catch (e) { /* the next time */ } } }, 600000);
 // Zurück im Fenster (z. B. nach MoneyMoney): sofort nachsehen statt bis zu 30 s einen alten Stand zu zeigen
